@@ -19,6 +19,8 @@ export interface LengthMeasurement {
   /** Ceiling height for this wall run (m). Absent in pre-0.3 data — the
    *  panel's default height is used then. */
   wallHeightM?: number;
+  /** Paint code id (PT-1…) from the project's finish schedule. */
+  paintCode?: string;
   createdAt: number;
 }
 
@@ -30,6 +32,8 @@ export interface CeilingMeasurement {
   points: PagePoint[];
   areaM2: number;
   perimeterM: number;
+  /** Paint code id (PT-1…) from the project's finish schedule. */
+  paintCode?: string;
   createdAt: number;
 }
 
@@ -68,6 +72,8 @@ export interface AreaMeasurement {
   maskRect?: { qx: number; qy: number; qw: number; qh: number };
   /** Red overlay for the cut-out regions (same bounds as maskRect). */
   cutoutsDataUrl?: string;
+  /** Paint code id (PT-1…) from the project's finish schedule. */
+  paintCode?: string;
   createdAt: number;
 }
 

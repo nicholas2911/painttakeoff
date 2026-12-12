@@ -15,6 +15,10 @@ const store = new Map<string, string>();
 import { taxRowsFor, loadBusiness, saveBusiness, PROVINCES } from '../app/src/quote/business';
 import { marginFromMarkup, markupFromMargin } from '../app/src/quote/priceBook';
 import { areaLabelsFromLines, printedAreaInRoom } from '../app/src/pdf/areaLabels';
+import { computeGroups, computeQuote, pageTotals } from '../app/src/quote/quote';
+import { ONTARIO_DEFAULTS } from '../app/src/quote/priceBook';
+import { nextPaintCode, loadPaintCodes, savePaintCodes, type PaintCode } from '../app/src/quote/paintCodes';
+import type { Measurement } from '../app/src/measure/measureStore';
 
 const errors: string[] = [];
 export const check = (name: string, ok: boolean, detail = '') => {
@@ -82,6 +86,31 @@ check('finds the label inside the fill, even when its ink is a hole', hit?.label
 const leak = printedAreaInRoom([inRoom, { ...outRoom, x: 90 }], mask, { x: 30, y: 30 });
 check('two labels in one fill → rooms = 2 (leak signal)', leak?.rooms === 2);
 check('no label in the fill → null', printedAreaInRoom([outRoom], mask, { x: 30, y: 30 }) === null);
+
+// ---- paint codes ----
+const pt1: PaintCode = { id: 'a', code: 'PT-1', product: 'Regal Select', colour: 'Chantilly Lace', sheen: 'Eggshell' };
+const pt2: PaintCode = { id: 'b', code: 'PT-2', product: 'Aura', colour: 'Hale Navy', sheen: 'Satin' };
+check('next code skips taken tags', nextPaintCode([pt1, { ...pt2, code: 'pt-3' }]) === 'PT-2' && nextPaintCode([]) === 'PT-1');
+store.clear();
+savePaintCodes('proj', [pt1, { ...pt2, sheen: 'Shiny' as never }]);
+const reloaded = loadPaintCodes('proj');
+check('codes persist per project; unknown sheen → Eggshell', reloaded.length === 2 && reloaded[1].sheen === 'Eggshell' && loadPaintCodes('other').length === 0);
+const items: Measurement[] = [
+  { id: 'w1', kind: 'length', purpose: 'wall', label: 'Hall', points: [], totalMeters: 10, wallHeightM: 2.5, paintCode: 'a', createdAt: 1 },
+  { id: 'w2', kind: 'length', purpose: 'wall', label: 'Den', points: [], totalMeters: 6, wallHeightM: 2.5, paintCode: 'b', createdAt: 2 },
+  { id: 'c1', kind: 'ceiling', label: 'Ceiling', points: [], areaM2: 20, perimeterM: 18, paintCode: 'a', createdAt: 3 },
+  { id: 't1', kind: 'length', purpose: 'trim', label: 'Base', points: [], totalMeters: 12, createdAt: 4 },
+  { id: 'w3', kind: 'length', purpose: 'wall', label: 'Gone', points: [], totalMeters: 4, wallHeightM: 2.5, paintCode: 'deleted', createdAt: 5 },
+  { id: 'd1', kind: 'opening', label: 'D1', openType: 'door', point: { x: 0, y: 0 }, sfM2: 2, assignedTo: null, createdAt: 6 },
+];
+const pages = [{ pageNum: 1, items, defaultHeightM: 2.4, deduct: true }];
+const byCode = computeGroups(pages, ONTARIO_DEFAULTS, 'code', undefined, [pt1, pt2]);
+const total = computeQuote(pageTotals(items, 2.4, true), ONTARIO_DEFAULTS).totalPrice;
+const sum = byCode.reduce((s, g) => s + g.totalPrice, 0);
+check('per-code groups sum exactly to the quote total', Math.abs(sum - total) < 1e-6, `${sum.toFixed(2)} vs ${total.toFixed(2)}`);
+check('groups: PT-1, PT-2, then No paint code', byCode.map((g) => g.title.split(' ·')[0]).join(',') === 'PT-1,PT-2,No paint code', byCode.map((g) => g.title).join(' | '));
+check('PT-1 holds the hall walls and the ceiling', Math.abs(byCode[0].walls.qty - 25 * 10.7639) < 1e-6 && Math.abs(byCode[0].ceilings.qty - 20 * 10.7639) < 1e-6);
+check('a deleted code falls back to No paint code (with trim + door deduction)', byCode[2].detail === '2 measurements' && byCode[2].trim.qty > 0);
 
 console.log('errors:', errors.length ? errors : 'none');
 process.exit(errors.length ? 1 : 0);

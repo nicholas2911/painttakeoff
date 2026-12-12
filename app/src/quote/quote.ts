@@ -1,5 +1,6 @@
 import type { Measurement, OpeningMeasurement } from '../measure/measureStore';
 import type { PriceBook } from './priceBook';
+import { describePaintCode, type PaintCode } from './paintCodes';
 
 const OVERRIDES_PREFIX = 'pt:v1:quoteoverrides:';
 const ADDONS_PREFIX = 'pt:v1:addons:';
@@ -274,7 +275,7 @@ export const fmtMoney = (x: number): string =>
 
 // ---------- grouped breakdowns (per room / per page) ----------
 
-export type QuoteGrouping = 'project' | 'room' | 'page';
+export type QuoteGrouping = 'project' | 'room' | 'page' | 'code';
 
 export interface QuotePageInput {
   pageNum: number;
@@ -343,8 +344,10 @@ export function computeGroups(
   pb: PriceBook,
   grouping: QuoteGrouping,
   labelOfPage?: (pageNum: number) => string,
+  paintCodes: PaintCode[] = [],
 ): QuoteGroup[] {
   const pageName = (n: number) => labelOfPage?.(n) ?? `Page ${n}`;
+  if (grouping === 'code') return groupByCode(computeGroups(pages, pb, 'room', labelOfPage), pages, pb, paintCodes);
   if (grouping === 'project') {
     const t = pages.reduce(
       (acc, pg) => {
@@ -426,6 +429,43 @@ export function computeGroups(
     }
   }
   return groups;
+}
+
+/**
+ * Per paint code: the per-room partition, summed by each row's code. Rows
+ * without a code (and the unassigned-deduction leftovers) land in "No paint
+ * code". Quantities are re-priced per bucket — pricing is linear, so the
+ * buckets still sum exactly to the grand total.
+ */
+function groupByCode(rooms: QuoteGroup[], pages: QuotePageInput[], pb: PriceBook, codes: PaintCode[]): QuoteGroup[] {
+  const codeOf = new Map<string, string>();
+  for (const pg of pages)
+    for (const m of pg.items) if (m.kind !== 'opening' && m.paintCode) codeOf.set(m.id, m.paintCode);
+  const known = new Map(codes.map((c) => [c.id, c]));
+  const buckets = new Map<string, { netWallM2: number; ceilingM2: number; trimM: number; rows: number }>();
+  for (const g of rooms) {
+    const id = codeOf.get(g.id);
+    const key = id && known.has(id) ? id : '';
+    const b = buckets.get(key) ?? { netWallM2: 0, ceilingM2: 0, trimM: 0, rows: 0 };
+    b.netWallM2 += g.walls.qty / SQFT_PER_M2;
+    b.ceilingM2 += g.ceilings.qty / SQFT_PER_M2;
+    b.trimM += g.trim.qty / FT_PER_M;
+    if (!g.id.endsWith('-rest')) b.rows++;
+    buckets.set(key, b);
+  }
+  const order = [...codes.map((c) => c.id), ''];
+  return order
+    .filter((k) => buckets.has(k))
+    .map((k) => {
+      const b = buckets.get(k)!;
+      const c = known.get(k);
+      return {
+        id: k ? `code-${k}` : 'code-none',
+        title: c ? describePaintCode(c) : 'No paint code',
+        detail: `${b.rows} measurement${b.rows === 1 ? '' : 's'}`,
+        ...priceQuantities(b.netWallM2, b.ceilingM2, b.trimM, pb),
+      };
+    });
 }
 
 // ---------- manual add-ons ----------

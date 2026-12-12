@@ -1,33 +1,39 @@
-import { useState } from 'react';
+import { useState } from "react";
+import type { PaintCode } from "../quote/paintCodes";
 import type {
   Measurement,
   OpeningMeasurement,
   OpeningSizes,
-} from '../measure/measureStore';
+} from "../measure/measureStore";
 import {
   formatLength,
   parseLengthToMeters,
   type UnitSystem,
-} from '../measure/units';
+} from "../measure/units";
 
 const SQFT_PER_M2 = 10.7639;
 
 export function formatArea(m2: number, units: UnitSystem): string {
-  if (units === 'metric') return `${m2.toFixed(1)} m²`;
+  if (units === "metric") return `${m2.toFixed(1)} m²`;
   return `${Math.round(m2 * SQFT_PER_M2).toLocaleString()} sq ft`;
 }
 
 /** Gross wall area of a wall/room row, honoring per-row heights. */
 export function rowWallArea(m: Measurement, defaultHeightM: number): number {
-  if (m.kind === 'area') return m.perimeterM * m.wallHeightM;
-  if (m.kind === 'length') return m.totalMeters * (m.wallHeightM ?? defaultHeightM);
+  if (m.kind === "area") return m.perimeterM * m.wallHeightM;
+  if (m.kind === "length")
+    return m.totalMeters * (m.wallHeightM ?? defaultHeightM);
   return 0;
 }
 
 /** Openings assigned to a given row (or unassigned → page-level). */
-export function openingsFor(items: Measurement[], assignedTo: string | null): OpeningMeasurement[] {
+export function openingsFor(
+  items: Measurement[],
+  assignedTo: string | null,
+): OpeningMeasurement[] {
   return items.filter(
-    (m): m is OpeningMeasurement => m.kind === 'opening' && m.assignedTo === assignedTo,
+    (m): m is OpeningMeasurement =>
+      m.kind === "opening" && m.assignedTo === assignedTo,
   );
 }
 
@@ -39,27 +45,27 @@ function AreaInput(props: {
   onCommit(m2: number): void;
 }) {
   const shown =
-    props.units === 'metric'
+    props.units === "metric"
       ? props.m2.toFixed(1)
       : String(Math.round(props.m2 * SQFT_PER_M2));
   const [text, setText] = useState<string | null>(null);
   return (
     <input
       className="mp-height"
-      title={props.title ?? 'Square feet'}
+      title={props.title ?? "Square feet"}
       value={text ?? shown}
       onFocus={() => setText(shown)}
       onChange={(e) => setText(e.target.value)}
       onBlur={() => {
         const x = text !== null ? parseFloat(text) : NaN;
         if (Number.isFinite(x) && x >= 0 && x < 10000) {
-          props.onCommit(props.units === 'metric' ? x : x / SQFT_PER_M2);
+          props.onCommit(props.units === "metric" ? x : x / SQFT_PER_M2);
         }
         setText(null);
       }}
       onKeyDown={(e) => {
-        if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
-        if (e.key === 'Escape') setText(null);
+        if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+        if (e.key === "Escape") setText(null);
       }}
       onClick={(e) => e.stopPropagation()}
     />
@@ -84,13 +90,17 @@ function HeightInput(props: {
       onBlur={() => {
         // Untouched (just focused and left) → no commit: that would pin a
         // wall that follows the default and add a history entry.
-        const parsed = text !== null && text !== shown ? parseLengthToMeters(text, props.units) : null;
-        if (parsed !== null && parsed > 0 && parsed < 100) props.onCommit(parsed);
+        const parsed =
+          text !== null && text !== shown
+            ? parseLengthToMeters(text, props.units)
+            : null;
+        if (parsed !== null && parsed > 0 && parsed < 100)
+          props.onCommit(parsed);
         setText(null);
       }}
       onKeyDown={(e) => {
-        if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
-        if (e.key === 'Escape') setText(null);
+        if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+        if (e.key === "Escape") setText(null);
       }}
       onClick={(e) => e.stopPropagation()}
     />
@@ -103,7 +113,7 @@ interface PanelPage {
   items: Measurement[];
 }
 
-type KindFilter = 'all' | 'walls' | 'ceilings' | 'trim' | 'rooms' | 'openings';
+type KindFilter = "all" | "walls" | "ceilings" | "trim" | "rooms" | "openings";
 
 interface PanelProps {
   items: Measurement[];
@@ -125,6 +135,10 @@ interface PanelProps {
   showNamesOnPlan: boolean;
   onToggleShowNames(): void;
   onSetHeight(id: string, meters: number): void;
+  /** The project's finish schedule (PT-1…) and tagging. */
+  paintCodes: PaintCode[];
+  onSetPaintCode(id: string, codeId: string | null): void;
+  onOpenPaintCodes(): void;
   onSetOpeningSf(id: string, m2: number): void;
   onSetOpeningAssignment(id: string, assignedTo: string | null): void;
   onDelete(id: string): void;
@@ -140,7 +154,7 @@ function Section(props: {
   return (
     <div className="mp-section">
       <button className="mp-section-header" onClick={() => setOpen(!open)}>
-        <span>{open ? '▾' : '▸'}</span>
+        <span>{open ? "▾" : "▸"}</span>
         <span className="mp-section-title">{props.title}</span>
         <span className="mp-section-count">{props.count}</span>
       </button>
@@ -152,78 +166,93 @@ function Section(props: {
 export default function MeasurementsPanel(props: PanelProps) {
   const { items, units, deduct } = props;
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [editText, setEditText] = useState('');
+  const [editText, setEditText] = useState("");
   // Session-only filters. pageChoice null = follow the viewer's page.
-  const [kindFilter, setKindFilter] = useState<KindFilter>('all');
-  const [pageChoice, setPageChoice] = useState<number | 'all' | null>(null);
+  const [kindFilter, setKindFilter] = useState<KindFilter>("all");
+  const [pageChoice, setPageChoice] = useState<number | "all" | null>(null);
 
   const effPage = pageChoice ?? props.currentPage;
   const multiPage = effPage !== props.currentPage;
   const shownPages =
-    effPage === 'all'
+    effPage === "all"
       ? props.pages.filter((p) => p.items.length > 0)
       : props.pages.filter((p) => p.pageNum === effPage);
 
-  const kindOf = (m: Measurement): Exclude<KindFilter, 'all'> =>
-    m.kind === 'opening'
-      ? 'openings'
-      : m.kind === 'ceiling'
-        ? 'ceilings'
-        : m.kind === 'area'
-          ? 'rooms'
-          : (m.purpose ?? 'wall') === 'trim'
-            ? 'trim'
-            : 'walls';
-  const matches = (m: Measurement) => kindFilter === 'all' || kindOf(m) === kindFilter;
+  const kindOf = (m: Measurement): Exclude<KindFilter, "all"> =>
+    m.kind === "opening"
+      ? "openings"
+      : m.kind === "ceiling"
+        ? "ceilings"
+        : m.kind === "area"
+          ? "rooms"
+          : (m.purpose ?? "wall") === "trim"
+            ? "trim"
+            : "walls";
+  const matches = (m: Measurement) =>
+    kindFilter === "all" || kindOf(m) === kindFilter;
 
   // Grand totals cover everything on the pages in view (unfiltered);
   // the filtered totals below use only the rows that match the chips.
   const shownItems = shownPages.flatMap((p) => p.items);
   const grandOf = (list: Measurement[]) => {
-    const ws = list.filter((m) => kindOf(m) === 'walls');
-    const ts = list.filter((m) => kindOf(m) === 'trim');
-    const cs = list.filter((m) => kindOf(m) === 'ceilings');
-    const rs = list.filter((m) => kindOf(m) === 'rooms');
-    const os = list.filter((m): m is OpeningMeasurement => m.kind === 'opening');
-    const gross = [...ws, ...rs].reduce((s, m) => s + rowWallArea(m, props.defaultHeightM), 0);
+    const ws = list.filter((m) => kindOf(m) === "walls");
+    const ts = list.filter((m) => kindOf(m) === "trim");
+    const cs = list.filter((m) => kindOf(m) === "ceilings");
+    const rs = list.filter((m) => kindOf(m) === "rooms");
+    const os = list.filter(
+      (m): m is OpeningMeasurement => m.kind === "opening",
+    );
+    const gross = [...ws, ...rs].reduce(
+      (s, m) => s + rowWallArea(m, props.defaultHeightM),
+      0,
+    );
     const openM2 = os.reduce((s, m) => s + m.sfM2, 0);
     return {
       gross,
       openM2,
       openCount: os.length,
       net: deduct ? Math.max(0, gross - openM2) : gross,
-      trim: ts.reduce((s, m) => s + (m.kind === 'length' ? m.totalMeters : 0), 0),
-      ceiling: cs.reduce((s, m) => s + (m.kind === 'ceiling' ? m.areaM2 : 0), 0),
-      floor: rs.reduce((s, m) => s + (m.kind === 'area' ? m.floorAreaM2 : 0), 0),
+      trim: ts.reduce(
+        (s, m) => s + (m.kind === "length" ? m.totalMeters : 0),
+        0,
+      ),
+      ceiling: cs.reduce(
+        (s, m) => s + (m.kind === "ceiling" ? m.areaM2 : 0),
+        0,
+      ),
+      floor: rs.reduce(
+        (s, m) => s + (m.kind === "area" ? m.floorAreaM2 : 0),
+        0,
+      ),
     };
   };
   const grand = grandOf(shownItems);
   const filtered = grandOf(shownItems.filter(matches));
 
-  const walls = items.filter(
-    (m) => m.kind === 'length' && (m.purpose ?? 'wall') === 'wall',
-  ).filter(matches);
-  const trims = items.filter(
-    (m) => m.kind === 'length' && m.purpose === 'trim',
-  ).filter(matches);
-  const ceilings = items.filter((m) => m.kind === 'ceiling').filter(matches);
-  const rooms = items.filter((m) => m.kind === 'area').filter(matches);
-  const openings = items.filter(
-    (m): m is OpeningMeasurement => m.kind === 'opening',
-  ).filter(matches);
+  const walls = items
+    .filter((m) => m.kind === "length" && (m.purpose ?? "wall") === "wall")
+    .filter(matches);
+  const trims = items
+    .filter((m) => m.kind === "length" && m.purpose === "trim")
+    .filter(matches);
+  const ceilings = items.filter((m) => m.kind === "ceiling").filter(matches);
+  const rooms = items.filter((m) => m.kind === "area").filter(matches);
+  const openings = items
+    .filter((m): m is OpeningMeasurement => m.kind === "opening")
+    .filter(matches);
 
   const filterNote: string | null =
-    kindFilter === 'all'
+    kindFilter === "all"
       ? null
-      : kindFilter === 'walls'
+      : kindFilter === "walls"
         ? `Showing walls only — total wall area ${formatArea(filtered.gross, units)}`
-        : kindFilter === 'ceilings'
+        : kindFilter === "ceilings"
           ? `Showing ceilings only — ${formatArea(filtered.ceiling, units)} of ceilings`
-          : kindFilter === 'trim'
+          : kindFilter === "trim"
             ? `Showing trim only — ${formatLength(filtered.trim, units)} of trim`
-            : kindFilter === 'rooms'
+            : kindFilter === "rooms"
               ? `Showing rooms only — ${formatArea(filtered.floor, units)} of floor`
-              : `Showing openings only — ${filtered.openCount} opening${filtered.openCount === 1 ? '' : 's'} (${formatArea(filtered.openM2, units)})`;
+              : `Showing openings only — ${filtered.openCount} opening${filtered.openCount === 1 ? "" : "s"} (${formatArea(filtered.openM2, units)})`;
 
   const commitRename = (id: string) => {
     const label = editText.trim();
@@ -245,8 +274,8 @@ export default function MeasurementsPanel(props: PanelProps) {
         onChange={(e) => setEditText(e.target.value)}
         onBlur={() => commitRename(m.id)}
         onKeyDown={(e) => {
-          if (e.key === 'Enter') commitRename(m.id);
-          if (e.key === 'Escape') setEditingId(null);
+          if (e.key === "Enter") commitRename(m.id);
+          if (e.key === "Escape") setEditingId(null);
         }}
         onClick={(e) => e.stopPropagation()}
       />
@@ -263,7 +292,9 @@ export default function MeasurementsPanel(props: PanelProps) {
           startRename();
         }}
       >
-        {dotClass(m) !== '' && <span className={`mp-dot ${dotClass(m)}`} aria-hidden />}
+        {dotClass(m) !== "" && (
+          <span className={`mp-dot ${dotClass(m)}`} aria-hidden />
+        )}
         {m.label}
       </span>
     );
@@ -271,30 +302,70 @@ export default function MeasurementsPanel(props: PanelProps) {
 
   /** Color-dot class per kind — matches the canvas color language. */
   const dotClass = (m: Measurement): string => {
-    if (m.kind === 'opening') return ''; // openings already have a typed dot
-    if (m.kind === 'ceiling') return 'ceiling';
-    if (m.kind === 'area') return 'room';
-    return (m.purpose ?? 'wall') === 'trim' ? 'trim' : 'wall';
+    if (m.kind === "opening") return ""; // openings already have a typed dot
+    if (m.kind === "ceiling") return "ceiling";
+    if (m.kind === "area") return "room";
+    return (m.purpose ?? "wall") === "trim" ? "trim" : "wall";
   };
 
   /** One-line size for compact (cross-page) rows. */
   const sizeOf = (m: Measurement): string => {
-    if (m.kind === 'length')
-      return (m.purpose ?? 'wall') === 'trim'
+    if (m.kind === "length")
+      return (m.purpose ?? "wall") === "trim"
         ? formatLength(m.totalMeters, units)
-        : formatArea(m.totalMeters * (m.wallHeightM ?? props.defaultHeightM), units);
-    if (m.kind === 'ceiling') return formatArea(m.areaM2, units);
-    if (m.kind === 'area') return formatArea(m.floorAreaM2, units);
+        : formatArea(
+            m.totalMeters * (m.wallHeightM ?? props.defaultHeightM),
+            units,
+          );
+    if (m.kind === "ceiling") return formatArea(m.areaM2, units);
+    if (m.kind === "area") return formatArea(m.floorAreaM2, units);
     return `−${formatArea(m.sfM2, units)}`;
   };
 
+  const codeById = new Map(props.paintCodes.map((c) => [c.id, c]));
   const rowShell = (m: Measurement, children: React.ReactNode) => (
     <div
       key={m.id}
-      className={`mp-row ${m.id === props.selectedId ? 'selected' : ''}`}
+      className={`mp-row ${m.id === props.selectedId ? "selected" : ""}`}
       onClick={() => props.onSelect(m.id)}
     >
-      <div className="mp-main">{children}</div>
+      <div className="mp-main">
+        {children}
+        {m.kind !== "opening" && props.paintCodes.length > 0 && (
+          <label className="mp-code-row" onClick={(e) => e.stopPropagation()}>
+            Paint
+            <select
+              className={`mp-code ${m.paintCode && codeById.has(m.paintCode) ? "set" : ""}`}
+              title="Paint code"
+              aria-label={`Paint code for ${m.label}`}
+              value={
+                m.paintCode && codeById.has(m.paintCode) ? m.paintCode : ""
+              }
+              onClick={(e) => e.stopPropagation()}
+              onChange={(e) =>
+                props.onSetPaintCode(m.id, e.target.value || null)
+              }
+            >
+              <option value="">—</option>
+              {props.paintCodes.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.code}
+                </option>
+              ))}
+            </select>
+            {m.paintCode && codeById.has(m.paintCode) && (
+              <span className="mp-code-desc">
+                {[
+                  codeById.get(m.paintCode)!.colour,
+                  codeById.get(m.paintCode)!.sheen,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </span>
+            )}
+          </label>
+        )}
+      </div>
       <button
         className="mp-trash"
         title="Delete"
@@ -309,19 +380,22 @@ export default function MeasurementsPanel(props: PanelProps) {
   );
 
   /** Wall/room rows with gross → assigned openings → net. */
-  const wallLikeRow = (m: Measurement & { kind: 'length' | 'area' }) => {
+  const wallLikeRow = (m: Measurement & { kind: "length" | "area" }) => {
     const gross = rowWallArea(m, props.defaultHeightM);
     const assigned = openingsFor(items, m.id);
     const openingsM2 = assigned.reduce((s, o) => s + o.sfM2, 0);
     const net = deduct ? Math.max(0, gross - openingsM2) : gross;
-    return rowShell(m, (
+    return rowShell(
+      m,
       <>
         <div className="mp-row-top">
           {labelOf(m)}
           <span className="mp-value">
             {openingsM2 > 0 && deduct ? (
               <>
-                <em className="mp-net-note">−{formatArea(openingsM2, units)}</em>{' '}
+                <em className="mp-net-note">
+                  −{formatArea(openingsM2, units)}
+                </em>{" "}
                 {formatArea(net, units)}
               </>
             ) : (
@@ -329,26 +403,36 @@ export default function MeasurementsPanel(props: PanelProps) {
             )}
           </span>
           <HeightInput
-            meters={m.kind === 'area' ? m.wallHeightM : (m.wallHeightM ?? props.defaultHeightM)}
+            meters={
+              m.kind === "area"
+                ? m.wallHeightM
+                : (m.wallHeightM ?? props.defaultHeightM)
+            }
             units={units}
             onCommit={(h) => props.onSetHeight(m.id, h)}
           />
         </div>
         <span className="mp-sub">
-          {m.kind === 'length'
+          {m.kind === "length"
             ? `${formatLength(m.totalMeters, units)} long`
             : `${formatArea(m.floorAreaM2, units)} floor · ~${formatLength(m.perimeterM, units)} around`}
-          {' · wall area'}
+          {" · wall area"}
         </span>
-      </>
-    ));
+      </>,
+    );
   };
 
   return (
     <div className="measure-panel">
       <div className="mp-header">
         <span>Measurements on this page</span>
-        <button className="mp-close" onClick={props.onClose} title="Close panel">✕</button>
+        <button
+          className="mp-close"
+          onClick={props.onClose}
+          title="Close panel"
+        >
+          ✕
+        </button>
       </div>
       <div className="mp-default-height">
         <span>Default ceiling height</span>
@@ -357,6 +441,19 @@ export default function MeasurementsPanel(props: PanelProps) {
           units={units}
           onCommit={props.onDefaultHeightChange}
         />
+      </div>
+      <div className="mp-codes">
+        <span>
+          {props.paintCodes.length
+            ? `${props.paintCodes.length} paint code${props.paintCodes.length === 1 ? "" : "s"}`
+            : "No paint codes yet"}
+        </span>
+        <button
+          className="tool mp-codes-button"
+          onClick={props.onOpenPaintCodes}
+        >
+          {props.paintCodes.length ? "Edit…" : "Add…"}
+        </button>
       </div>
       <label className="mp-names-toggle">
         <input
@@ -370,17 +467,17 @@ export default function MeasurementsPanel(props: PanelProps) {
         <div className="mp-chips">
           {(
             [
-              ['all', 'All'],
-              ['walls', 'Walls'],
-              ['ceilings', 'Ceilings'],
-              ['trim', 'Trim'],
-              ['rooms', 'Rooms'],
-              ['openings', 'Openings'],
+              ["all", "All"],
+              ["walls", "Walls"],
+              ["ceilings", "Ceilings"],
+              ["trim", "Trim"],
+              ["rooms", "Rooms"],
+              ["openings", "Openings"],
             ] as const
           ).map(([value, label]) => (
             <button
               key={value}
-              className={`mp-chip ${kindFilter === value ? 'active' : ''}`}
+              className={`mp-chip ${kindFilter === value ? "active" : ""}`}
               onClick={() => setKindFilter(value)}
             >
               {label}
@@ -390,9 +487,13 @@ export default function MeasurementsPanel(props: PanelProps) {
         <select
           className="mp-page-filter"
           title="Which pages to list"
-          value={pageChoice === null ? String(props.currentPage) : String(pageChoice)}
+          value={
+            pageChoice === null ? String(props.currentPage) : String(pageChoice)
+          }
           onChange={(e) =>
-            setPageChoice(e.target.value === 'all' ? 'all' : parseInt(e.target.value, 10))
+            setPageChoice(
+              e.target.value === "all" ? "all" : parseInt(e.target.value, 10),
+            )
           }
         >
           <option value="all">All pages</option>
@@ -418,14 +519,16 @@ export default function MeasurementsPanel(props: PanelProps) {
                   {rows.map((m) => (
                     <div
                       key={m.id}
-                      className={`mp-row mp-row-x ${m.id === props.selectedId ? 'selected' : ''}`}
+                      className={`mp-row mp-row-x ${m.id === props.selectedId ? "selected" : ""}`}
                       title="Jump to this measurement"
                       onClick={() => {
                         props.onGotoPage(p.pageNum);
                         props.onSelect(m.id);
                       }}
                     >
-                      <span className={`mp-dot ${m.kind === 'opening' ? 'opening' : dotClass(m)}`} />
+                      <span
+                        className={`mp-dot ${m.kind === "opening" ? "opening" : dotClass(m)}`}
+                      />
                       <span className="mp-label-static">{m.label}</span>
                       <span className="mp-value">{sizeOf(m)}</span>
                     </div>
@@ -436,141 +539,179 @@ export default function MeasurementsPanel(props: PanelProps) {
           </div>
         ) : (
           <>
-        {items.length === 0 && (
-          <div className="mp-empty">
-            Nothing measured on this page yet. Use <strong>Measure</strong>,{' '}
-            <strong>Quick Area</strong>, or <strong>Openings</strong>.
-          </div>
-        )}
-        {items.length > 0 && [...walls, ...rooms, ...ceilings, ...trims, ...openings].length === 0 && (
-          <div className="mp-empty">Nothing matches this filter on this page.</div>
-        )}
-
-        {walls.length > 0 && (
-          <Section title="Walls" count={walls.length}>
-            {walls.map((m) => wallLikeRow(m as Measurement & { kind: 'length' | 'area' }))}
-          </Section>
-        )}
-
-        {rooms.length > 0 && (
-          <Section title="Rooms (Quick Area)" count={rooms.length}>
-            {rooms.map((m) => wallLikeRow(m as Measurement & { kind: 'length' | 'area' }))}
-          </Section>
-        )}
-
-        {ceilings.length > 0 && (
-          <Section title="Ceilings" count={ceilings.length}>
-            {ceilings.map((m) =>
-              m.kind === 'ceiling'
-                ? rowShell(m, (
-                    <>
-                      <div className="mp-row-top">
-                        {labelOf(m)}
-                        <span className="mp-value">{formatArea(m.areaM2, units)}</span>
-                      </div>
-                      <span className="mp-sub">{formatLength(m.perimeterM, units)} around</span>
-                    </>
-                  ))
-                : null,
+            {items.length === 0 && (
+              <div className="mp-empty">
+                Nothing measured on this page yet. Use <strong>Measure</strong>,{" "}
+                <strong>Quick Area</strong>, or <strong>Openings</strong>.
+              </div>
             )}
-          </Section>
-        )}
-
-        {trims.length > 0 && (
-          <Section title="Trim" count={trims.length}>
-            {trims.map((m) =>
-              m.kind === 'length'
-                ? rowShell(m, (
-                    <>
-                      <div className="mp-row-top">
-                        {labelOf(m)}
-                        <span className="mp-value">{formatLength(m.totalMeters, units)}</span>
-                      </div>
-                      <span className="mp-sub">priced per length</span>
-                    </>
-                  ))
-                : null,
-            )}
-          </Section>
-        )}
-
-        <Section title="Openings (deduct)" count={openings.length}>
-          <label className="mp-deduct-toggle" onClick={(e) => e.stopPropagation()}>
-            <input type="checkbox" checked={deduct} onChange={props.onToggleDeduct} />
-            <span>
-              Deduct openings from wall area
-              {!deduct && <em> — paused, net = gross</em>}
-            </span>
-          </label>
-          <div className="mp-opening-sizes">
-            <span>Default sizes ({units === 'metric' ? 'm²' : 'sq ft'}):</span>
-            {(['door', 'window', 'slider'] as const).map((t) => (
-              <label key={t}>
-                <span className="mp-size-name">{t}</span>
-                <AreaInput
-                  m2={props.openingSizes[t]}
-                  units={units}
-                  title={`Default ${t} size`}
-                  onCommit={(m2) =>
-                    props.onOpeningSizesChange({ ...props.openingSizes, [t]: m2 })
-                  }
-                />
-              </label>
-            ))}
-          </div>
-          {openings.map((m) =>
-            rowShell(m, (
-              <>
-                <div className="mp-row-top">
-                  <span className={`mp-opening-dot ${m.openType}`} />
-                  {labelOf(m)}
-                  <AreaInput
-                    m2={m.sfM2}
-                    units={units}
-                    title="Size of this opening"
-                    onCommit={(m2) => props.onSetOpeningSf(m.id, m2)}
-                  />
-                  <select
-                    className="mp-assign"
-                    value={m.assignedTo ?? ''}
-                    title="What does this opening come out of?"
-                    onClick={(e) => e.stopPropagation()}
-                    onChange={(e) =>
-                      props.onSetOpeningAssignment(m.id, e.target.value || null)
-                    }
-                  >
-                    <option value="">Whole page</option>
-                    {[...walls, ...rooms].map((w) => (
-                      <option key={w.id} value={w.id}>
-                        {w.label}
-                      </option>
-                    ))}
-                  </select>
+            {items.length > 0 &&
+              [...walls, ...rooms, ...ceilings, ...trims, ...openings]
+                .length === 0 && (
+                <div className="mp-empty">
+                  Nothing matches this filter on this page.
                 </div>
-                <span className="mp-sub">
-                  {m.openType} · subtracts {formatArea(m.sfM2, units)}
-                  {m.assignedTo
-                    ? ` from ${items.find((w) => w.id === m.assignedTo)?.label ?? 'row'}`
-                    : ' from the page total'}
+              )}
+
+            {walls.length > 0 && (
+              <Section title="Walls" count={walls.length}>
+                {walls.map((m) =>
+                  wallLikeRow(m as Measurement & { kind: "length" | "area" }),
+                )}
+              </Section>
+            )}
+
+            {rooms.length > 0 && (
+              <Section title="Rooms (Quick Area)" count={rooms.length}>
+                {rooms.map((m) =>
+                  wallLikeRow(m as Measurement & { kind: "length" | "area" }),
+                )}
+              </Section>
+            )}
+
+            {ceilings.length > 0 && (
+              <Section title="Ceilings" count={ceilings.length}>
+                {ceilings.map((m) =>
+                  m.kind === "ceiling"
+                    ? rowShell(
+                        m,
+                        <>
+                          <div className="mp-row-top">
+                            {labelOf(m)}
+                            <span className="mp-value">
+                              {formatArea(m.areaM2, units)}
+                            </span>
+                          </div>
+                          <span className="mp-sub">
+                            {formatLength(m.perimeterM, units)} around
+                          </span>
+                        </>,
+                      )
+                    : null,
+                )}
+              </Section>
+            )}
+
+            {trims.length > 0 && (
+              <Section title="Trim" count={trims.length}>
+                {trims.map((m) =>
+                  m.kind === "length"
+                    ? rowShell(
+                        m,
+                        <>
+                          <div className="mp-row-top">
+                            {labelOf(m)}
+                            <span className="mp-value">
+                              {formatLength(m.totalMeters, units)}
+                            </span>
+                          </div>
+                          <span className="mp-sub">priced per length</span>
+                        </>,
+                      )
+                    : null,
+                )}
+              </Section>
+            )}
+
+            <Section title="Openings (deduct)" count={openings.length}>
+              <label
+                className="mp-deduct-toggle"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <input
+                  type="checkbox"
+                  checked={deduct}
+                  onChange={props.onToggleDeduct}
+                />
+                <span>
+                  Deduct openings from wall area
+                  {!deduct && <em> — paused, net = gross</em>}
                 </span>
-              </>
-            )),
-          )}
-        </Section>
+              </label>
+              <div className="mp-opening-sizes">
+                <span>
+                  Default sizes ({units === "metric" ? "m²" : "sq ft"}):
+                </span>
+                {(["door", "window", "slider"] as const).map((t) => (
+                  <label key={t}>
+                    <span className="mp-size-name">{t}</span>
+                    <AreaInput
+                      m2={props.openingSizes[t]}
+                      units={units}
+                      title={`Default ${t} size`}
+                      onCommit={(m2) =>
+                        props.onOpeningSizesChange({
+                          ...props.openingSizes,
+                          [t]: m2,
+                        })
+                      }
+                    />
+                  </label>
+                ))}
+              </div>
+              {openings.map((m) =>
+                rowShell(
+                  m,
+                  <>
+                    <div className="mp-row-top">
+                      <span className={`mp-opening-dot ${m.openType}`} />
+                      {labelOf(m)}
+                      <AreaInput
+                        m2={m.sfM2}
+                        units={units}
+                        title="Size of this opening"
+                        onCommit={(m2) => props.onSetOpeningSf(m.id, m2)}
+                      />
+                      <select
+                        className="mp-assign"
+                        value={m.assignedTo ?? ""}
+                        title="What does this opening come out of?"
+                        onClick={(e) => e.stopPropagation()}
+                        onChange={(e) =>
+                          props.onSetOpeningAssignment(
+                            m.id,
+                            e.target.value || null,
+                          )
+                        }
+                      >
+                        <option value="">Whole page</option>
+                        {[...walls, ...rooms].map((w) => (
+                          <option key={w.id} value={w.id}>
+                            {w.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <span className="mp-sub">
+                      {m.openType} · subtracts {formatArea(m.sfM2, units)}
+                      {m.assignedTo
+                        ? ` from ${items.find((w) => w.id === m.assignedTo)?.label ?? "row"}`
+                        : " from the page total"}
+                    </span>
+                  </>,
+                ),
+              )}
+            </Section>
           </>
         )}
       </div>
 
       {shownItems.length > 0 && (
-        <div className={`mp-totals ${kindFilter !== 'all' || multiPage ? 'muted' : ''}`}>
+        <div
+          className={`mp-totals ${kindFilter !== "all" || multiPage ? "muted" : ""}`}
+        >
           {filterNote && <div className="mp-filter-note">{filterNote}</div>}
           <div className="mp-total-row">
             <span>Gross wall area</span>
             <strong>{formatArea(grand.gross, units)}</strong>
           </div>
           <div className="mp-total-row">
-            <span>{deduct ? `Openings (${grand.openCount})` : 'Openings (paused)'}</span>
-            <strong>{deduct ? `− ${formatArea(grand.openM2, units)}` : '—'}</strong>
+            <span>
+              {deduct ? `Openings (${grand.openCount})` : "Openings (paused)"}
+            </span>
+            <strong>
+              {deduct ? `− ${formatArea(grand.openM2, units)}` : "—"}
+            </strong>
           </div>
           <div className="mp-total-row grand">
             <span>Net wall area</span>
@@ -580,9 +721,13 @@ export default function MeasurementsPanel(props: PanelProps) {
             <div className="mp-total-row mp-total-minor">
               <span>
                 {grand.trim > 0 && <>Trim {formatLength(grand.trim, units)}</>}
-                {grand.trim > 0 && grand.ceiling > 0 && ' · '}
-                {grand.ceiling > 0 && <>Ceiling {formatArea(grand.ceiling, units)}</>}
-                {(grand.trim > 0 || grand.ceiling > 0) && grand.floor > 0 && ' · '}
+                {grand.trim > 0 && grand.ceiling > 0 && " · "}
+                {grand.ceiling > 0 && (
+                  <>Ceiling {formatArea(grand.ceiling, units)}</>
+                )}
+                {(grand.trim > 0 || grand.ceiling > 0) &&
+                  grand.floor > 0 &&
+                  " · "}
                 {grand.floor > 0 && <>Floor {formatArea(grand.floor, units)}</>}
               </span>
             </div>
@@ -591,11 +736,21 @@ export default function MeasurementsPanel(props: PanelProps) {
       )}
 
       <div className="mp-legend">
-        <span><i className="mp-dot wall" /> walls</span>
-        <span><i className="mp-dot ceiling" /> ceilings</span>
-        <span><i className="mp-dot trim" /> trim</span>
-        <span><i className="mp-dot room" /> rooms</span>
-        <span><i className="mp-dot opening" /> openings</span>
+        <span>
+          <i className="mp-dot wall" /> walls
+        </span>
+        <span>
+          <i className="mp-dot ceiling" /> ceilings
+        </span>
+        <span>
+          <i className="mp-dot trim" /> trim
+        </span>
+        <span>
+          <i className="mp-dot room" /> rooms
+        </span>
+        <span>
+          <i className="mp-dot opening" /> openings
+        </span>
       </div>
     </div>
   );

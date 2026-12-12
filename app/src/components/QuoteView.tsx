@@ -121,6 +121,7 @@ export default function QuoteView(props: {
               ['project', 'Whole project'],
               ['room', 'Per room'],
               ['page', 'Per page'],
+              ['code', 'Per paint code'],
             ] as const
           ).map(([value, label]) => (
             <button

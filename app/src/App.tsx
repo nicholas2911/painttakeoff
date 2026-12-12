@@ -44,6 +44,8 @@ import { loadPresets, savePresets, MAX_PRESETS, type ToolPreset } from './measur
 import { findTextAt, plausibleDimension } from './pdf/dimensions';
 import { readSheetScale, type SheetScale } from './pdf/scaleNotes';
 import { printedAreaInRoom, readAreaLabels, type AreaLabel } from './pdf/areaLabels';
+import { loadPaintCodes, savePaintCodes, type PaintCode } from './quote/paintCodes';
+import PaintCodesModal from './components/PaintCodesModal';
 import {
   floodFillFromBarrier,
   maskPixelCount,
@@ -209,6 +211,8 @@ export default function App() {
   const [deduct, setDeduct] = useState(true);
   const [priceBook, setPriceBook] = useState<PriceBook>(() => loadPriceBook());
   const [priceBookOpen, setPriceBookOpen] = useState(false);
+  const [paintCodes, setPaintCodesState] = useState<PaintCode[]>([]);
+  const [paintCodesOpen, setPaintCodesOpen] = useState(false);
   const [business, setBusiness] = useState<BusinessProfile>(() => loadBusiness());
   const [quoteOpen, setQuoteOpen] = useState(false);
   // ---------- projects / dashboard ----------
@@ -998,6 +1002,16 @@ export default function App() {
     [measurements, pageNum, persistMeasurements],
   );
 
+  const setMeasurementPaintCode = useCallback(
+    (id: string, codeId: string | null) => {
+      const items = (measurements[pageNum] ?? []).map((m) =>
+        m.id === id && m.kind !== 'opening' ? { ...m, paintCode: codeId ?? undefined } : m,
+      );
+      persistMeasurements(pageNum, items);
+    },
+    [measurements, pageNum, persistMeasurements],
+  );
+
   const renameMeasurement = useCallback(
     (id: string, label: string) => {
       const items = (measurements[pageNum] ?? []).map((m) => (m.id === id ? { ...m, label } : m));
@@ -1529,11 +1543,28 @@ export default function App() {
     if (currentProject) {
       setQuoteOverridesState(loadQuoteOverrides(currentProject.id));
       setAddOnsState(loadAddOns(currentProject.id));
+      setPaintCodesState(loadPaintCodes(currentProject.id));
     } else {
       setQuoteOverridesState({});
       setAddOnsState([]);
+      setPaintCodesState([]);
     }
   }, [currentProject]);
+
+  const setPaintCodes = useCallback(
+    (codes: PaintCode[]) => {
+      setPaintCodesState(codes);
+      if (currentProject) savePaintCodes(currentProject.id, codes);
+    },
+    [currentProject],
+  );
+  /** How many measurements (in the project's pages) use each paint code. */
+  const paintCodeUsage = useMemo(() => {
+    const out: Record<string, number> = {};
+    for (const pg of quotePages)
+      for (const m of pg.items) if (m.kind !== 'opening' && m.paintCode) out[m.paintCode] = (out[m.paintCode] ?? 0) + 1;
+    return out;
+  }, [quotePages]);
 
   const effectivePriceBook = useMemo<PriceBook>(
     () => ({ ...priceBook, ...quoteOverrides }),
@@ -1659,8 +1690,8 @@ export default function App() {
   // Quote breakdown grouping: whole project (default) / per room / per page.
   const [quoteGrouping, setQuoteGrouping] = useState<QuoteGrouping>('project');
   const quoteGroups = useMemo(
-    () => computeGroups(quotePages, effectivePriceBook, quoteGrouping, pageLabelOf),
-    [quotePages, effectivePriceBook, quoteGrouping, pageLabelOf],
+    () => computeGroups(quotePages, effectivePriceBook, quoteGrouping, pageLabelOf, paintCodes),
+    [quotePages, effectivePriceBook, quoteGrouping, pageLabelOf, paintCodes],
   );
 
   // ---------- card actions + invoice ----------
@@ -2252,6 +2283,9 @@ export default function App() {
             showNamesOnPlan={showNamesOnPlan}
             onToggleShowNames={() => setShowNamesOnPlan((v) => !v)}
             onSetHeight={setMeasurementHeight}
+            paintCodes={paintCodes}
+            onSetPaintCode={setMeasurementPaintCode}
+            onOpenPaintCodes={() => setPaintCodesOpen(true)}
             onSetOpeningSf={setOpeningSf}
             onSetOpeningAssignment={setOpeningAssignment}
             onDelete={deleteMeasurement}
@@ -2443,6 +2477,14 @@ export default function App() {
             </div>
           </div>
         </div>
+      )}
+      {paintCodesOpen && (
+        <PaintCodesModal
+          codes={paintCodes}
+          usage={paintCodeUsage}
+          onChange={setPaintCodes}
+          onClose={() => setPaintCodesOpen(false)}
+        />
       )}
       {priceBookOpen && (
         <PriceBookModal

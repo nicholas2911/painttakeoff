@@ -81,6 +81,34 @@ const profit = (await page.locator('.quote-profit').textContent()) ?? '';
 check('quote shows the real profit margin (30.0%)', profit.includes('30.0% margin'), profit);
 await page.getByRole('button', { name: 'Close' }).click();
 
+// ---------- paint codes ----------
+await page.getByRole('button', { name: /Measurements/ }).click();
+await page.locator('.mp-codes-button').click(); // Add…
+await page.locator('.paintcodes-modal').waitFor();
+await page.getByRole('button', { name: '+ Add paint code' }).click();
+await page.getByRole('button', { name: '+ Add paint code' }).click();
+const rows = page.locator('.pc-table tbody tr');
+check('two codes added as PT-1, PT-2', (await rows.nth(0).locator('.pc-code').inputValue()) === 'PT-1' && (await rows.nth(1).locator('.pc-code').inputValue()) === 'PT-2');
+await rows.nth(0).getByLabel('Product').fill('Regal Select');
+await rows.nth(0).getByLabel('Colour').fill('Chantilly Lace');
+await rows.nth(1).getByLabel('Sheen').selectOption('Semi-gloss');
+if (SHOTS) await page.locator('.paintcodes-modal').screenshot({ path: '__feat-codes-modal.png' });
+await page.locator('.paintcodes-modal').getByRole('button', { name: 'Done' }).click();
+await page.getByLabel('Paint code for Wall 1').selectOption({ label: 'PT-1' });
+await page.getByLabel('Paint code for Trim 1').selectOption({ label: 'PT-2' });
+if (SHOTS) await page.locator('.measure-panel').screenshot({ path: '__feat-codes-panel.png' });
+await page.getByRole('button', { name: 'Quote' }).click();
+await page.locator('.quote-modal').waitFor();
+await page.getByRole('tab', { name: 'Per paint code' }).click();
+const qtext = (await page.locator('.quote-modal').textContent()) ?? '';
+check('quote per paint code lists PT-1 with its product and colour', qtext.includes('PT-1 · Regal Select · Chantilly Lace · Eggshell'));
+check('…PT-2 with its sheen, and No paint code for the ceiling', qtext.includes('PT-2 · Semi-gloss') && qtext.includes('No paint code'));
+await page.getByRole('tab', { name: 'Whole project' }).click();
+await page.getByRole('button', { name: 'Close' }).click();
+await page.reload({ waitUntil: 'networkidle' });
+const codesSaved = await page.evaluate(() => Object.keys(localStorage).some((k) => k.startsWith('pt:v1:paintcodes:') && localStorage.getItem(k).includes('Regal Select')));
+check('codes saved with the project', codesSaved);
+
 console.log('errors:', errors.length ? errors : 'none');
 await browser.close();
 process.exit(errors.length ? 1 : 0);
