@@ -1,0 +1,70 @@
+/* In-app checks for the research-round features (built app on :5199).
+ * Seeds the friend set's page 5 with known measurements (same as quote.mjs). */
+import { chromium } from 'playwright-core';
+import { getDocument } from '../app/node_modules/pdfjs-dist/legacy/build/pdf.mjs';
+import fs from 'node:fs';
+import { chromePath } from './chrome.mjs';
+
+const APP = 'http://localhost:5199/';
+const PDF = 'C:/Users/Nicholas/Desktop/coding/paint-takeoff/friend-examples/2 Drawings - Architectural.pdf';
+const SHOTS = process.argv.includes('--shots');
+
+const errors = [];
+const check = (name, ok, detail = '') => {
+  console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`);
+  if (!ok) errors.push(`check failed: ${name}`);
+};
+
+const PPU = 37.79527559055118; // 1:75
+const SQFT = 10.7639;
+const doc = await getDocument({ data: new Uint8Array(fs.readFileSync(PDF)), verbosity: 0 }).promise;
+const fp = doc.fingerprints[0];
+await doc.destroy();
+const seed = {
+  [`pt:v1:scale:${fp}:5`]: { pointsPerMeter: PPU, verified: true, method: 'preset', axisCheckPassed: true, timestamp: 1 },
+  [`pt:v1:measure:${fp}:5`]: [
+    { id: 'w1', kind: 'length', purpose: 'wall', label: 'Wall 1', points: [{ x: 0, y: 0 }, { x: 378, y: 0 }], totalMeters: 378 / PPU, wallHeightM: 8 * 0.3048, createdAt: 1 },
+    { id: 'c1', kind: 'ceiling', label: 'Ceiling 1', points: [{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 100 }, { x: 0, y: 100 }], areaM2: 10000 / (PPU * PPU), perimeterM: 400 / PPU, createdAt: 2 },
+    { id: 't1', kind: 'length', purpose: 'trim', label: 'Trim 1', points: [{ x: 0, y: 0 }, { x: 61, y: 0 }], totalMeters: 61 / PPU, createdAt: 3 },
+    { id: 'd1', kind: 'opening', label: 'D1', openType: 'door', point: { x: 50, y: 50 }, sfM2: 21 / SQFT, assignedTo: null, createdAt: 4 },
+  ],
+  'pt:v1:business': { name: 'Smith Painting Ltd.', address: '12 Main St, Halifax NS', phone: '902-555-0100', email: 'office@smith.example', taxNumber: '123456789 RT0001', province: 'NS' },
+};
+
+const browser = await chromium.launch({ executablePath: chromePath() });
+const page = await browser.newPage({ viewport: { width: 1500, height: 950 } });
+page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
+await page.goto(APP, { waitUntil: 'networkidle' });
+await page.evaluate((seed) => {
+  localStorage.clear();
+  for (const [k, v] of Object.entries(seed)) localStorage.setItem(k, JSON.stringify(v));
+}, seed);
+await page.reload({ waitUntil: 'networkidle' });
+await page.setInputFiles('input[type=file]', PDF);
+await page.locator('.modal .np-input.big').fill('Harbour Office');
+await page.locator('.modal input').nth(1).fill('Acme Property Mgmt');
+await page.getByRole('button', { name: 'Create project' }).click();
+await page.locator('.picker-modal').waitFor();
+await page.locator('.picker-footer .go-button').click();
+await page.waitForFunction(() => document.querySelector('.pdf-canvas')?.width > 400, null, { timeout: 60000 });
+await page.fill('.page-input', '5');
+await page.locator('.page-input').blur();
+await page.waitForTimeout(800);
+
+// ---------- invoice: your business, bill to, province taxes ----------
+await page.getByRole('button', { name: 'Quote' }).click();
+await page.locator('.quote-modal').waitFor();
+await page.getByRole('button', { name: 'Create invoice' }).click();
+await page.locator('.invoice-modal').waitFor();
+const inv = (await page.locator('.invoice-doc').textContent()) ?? '';
+check('invoice FROM is your business, not the client', inv.includes('Smith Painting Ltd.'));
+check('invoice shows your GST/HST number', inv.includes('123456789 RT0001'));
+check('invoice shows your address and contact', inv.includes('12 Main St, Halifax NS') && inv.includes('902-555-0100'));
+check('client appears under Bill to', /Bill to\s*Acme Property Mgmt/.test(inv), inv.slice(inv.indexOf('Bill to'), inv.indexOf('Bill to') + 40));
+check('Nova Scotia → HST 14%', /HST\s*14\s*%/.test(inv));
+if (SHOTS) await page.screenshot({ path: '__feat-invoice.png' });
+await page.getByRole('button', { name: 'Close' }).click();
+
+console.log('errors:', errors.length ? errors : 'none');
+await browser.close();
+process.exit(errors.length ? 1 : 0);

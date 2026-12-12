@@ -21,3 +21,5 @@ SEND-TO-FRIEND*.zip
 sample-plans/corpus/
 .smoke/bench/.harness.bundle.js
 .smoke/bench/.log-*.txt
+.smoke/__*.png
+research_notes/

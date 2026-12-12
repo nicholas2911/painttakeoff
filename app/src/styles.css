@@ -3412,3 +3412,41 @@ input[type='range'] {
   font-size: 13px;
   vertical-align: baseline;
 }
+
+/* ---------- Your business (Price Book) + invoice from / bill-to ---------- */
+.pb-business-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 18px;
+}
+
+.pb-text input,
+.pb-text select {
+  width: 62%;
+  text-align: left;
+}
+
+.inv-from-line {
+  color: #6d6a60;
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.inv-billto {
+  display: flex;
+  gap: 48px;
+  margin: 14px 0 4px;
+}
+
+.inv-billto-label {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #6d6a60;
+  margin-bottom: 2px;
+}
+
+.inv-billto-name {
+  font-weight: 600;
+}

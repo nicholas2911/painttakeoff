@@ -13,7 +13,7 @@ const ROOT = path.resolve(here, '../..');
 const CORPUS = path.join(ROOT, 'sample-plans/corpus');
 const OUT = path.join(CORPUS, 'rasters');
 const EXE =
-  'C:/Users/Nicholas/AppData/Local/ms-playwright/chromium_headless_shell-1228/chrome-headless-shell-win64/chrome-headless-shell.exe';
+  (await import('../chrome.mjs')).chromePath();
 const POINTS_PER_METER = 72 / 0.0254;
 
 const bundle = path.join(here, '.harness.bundle.js');

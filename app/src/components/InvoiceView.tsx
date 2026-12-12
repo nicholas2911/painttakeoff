@@ -116,11 +116,12 @@ export default function InvoiceView(props: {
                 value={d.fromCompany || 'Your company name'}
                 onChange={(v) => set({ fromCompany: v })}
               />
-              <EditableText
-                className="inv-project"
-                value={d.projectName}
-                onChange={(v) => set({ projectName: v })}
-              />
+              {d.fromDetails?.split('\n').map((line, i) => (
+                <div className="inv-from-line" key={i}>
+                  {line}
+                </div>
+              ))}
+              {d.taxNumber && <div className="inv-from-line">GST/HST no. {d.taxNumber}</div>}
             </div>
             <div className="inv-meta">
               <div className="inv-title">INVOICE</div>
@@ -146,6 +147,25 @@ export default function InvoiceView(props: {
                   onChange={(e) => set({ dueDate: e.target.value })}
                 />
               </div>
+            </div>
+          </div>
+
+          <div className="inv-billto">
+            <div>
+              <div className="inv-billto-label">Bill to</div>
+              <EditableText
+                className="inv-billto-name"
+                value={d.billTo || 'Client name'}
+                onChange={(v) => set({ billTo: v })}
+              />
+            </div>
+            <div>
+              <div className="inv-billto-label">Project</div>
+              <EditableText
+                className="inv-billto-name"
+                value={d.projectName}
+                onChange={(v) => set({ projectName: v })}
+              />
             </div>
           </div>
 

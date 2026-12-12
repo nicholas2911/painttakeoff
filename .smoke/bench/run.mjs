@@ -18,7 +18,7 @@ const ROOT = path.resolve(here, '../..');
 const CORPUS = path.join(ROOT, 'sample-plans/corpus');
 const DEBUG = path.join(CORPUS, 'debug');
 const EXE =
-  'C:/Users/Nicholas/AppData/Local/ms-playwright/chromium_headless_shell-1228/chrome-headless-shell-win64/chrome-headless-shell.exe';
+  (await import('../chrome.mjs')).chromePath();
 const arg = (name, dflt) => {
   const i = process.argv.indexOf(name);
   return i > 0 ? process.argv[i + 1] : dflt;

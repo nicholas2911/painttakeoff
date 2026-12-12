@@ -20,9 +20,16 @@ export interface InvoiceDraft {
   date: string; // ISO
   dueDate: string; // ISO
   fromCompany: string;
+  /** Your address / phone / email under the company name (free text). */
+  fromDetails?: string;
+  /** Your GST/HST registration number — printed when set. */
+  taxNumber?: string;
+  /** The client: who the invoice is billed to. */
+  billTo?: string;
   projectName: string;
   lines: InvoiceLine[];
-  /** Configurable tax rows — nothing is hardcoded. Ships with one HST 13% row. */
+  /** Configurable tax rows — start from your province (Price Book → Your
+   *  business), every row editable. */
   taxRows: TaxRow[];
   notes: string;
   /** Explicit user overrides (flagged in the UI). */

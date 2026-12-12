@@ -1,5 +1,15 @@
 import { useEffect } from 'react';
 import { ONTARIO_DEFAULTS, type PriceBook } from '../quote/priceBook';
+import { PROVINCES, type BusinessProfile, type Province } from '../quote/business';
+
+function Text(props: { label: string; value: string; placeholder?: string; onChange(v: string): void }) {
+  return (
+    <label className="pb-field pb-text">
+      <span>{props.label}</span>
+      <input type="text" value={props.value} placeholder={props.placeholder} onChange={(e) => props.onChange(e.target.value)} />
+    </label>
+  );
+}
 
 function Num(props: {
   label: string;
@@ -62,8 +72,12 @@ function Select<T extends string>(props: {
 export default function PriceBookModal(props: {
   book: PriceBook;
   onChange(book: PriceBook): void;
+  business: BusinessProfile;
+  onBusinessChange(b: BusinessProfile): void;
   onClose(): void;
 }) {
+  const biz = props.business;
+  const setBiz = (patch: Partial<BusinessProfile>) => props.onBusinessChange({ ...biz, ...patch });
   const b = props.book;
   const set = (patch: Partial<PriceBook>) => props.onChange({ ...b, ...patch });
   const setProd = (patch: Partial<PriceBook['production']>) =>
@@ -85,6 +99,28 @@ export default function PriceBookModal(props: {
     <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && props.onClose()}>
       <div className="modal pricebook-modal">
         <div className="modal-title">Price Book <span className="pb-sub">your rates, saved on this computer</span></div>
+
+        <div className="pb-group pb-group-wide pb-business">
+          <div className="pb-group-title">Your business</div>
+          <p className="pb-sub">Goes on your invoices and proposals. Your province sets the starting tax lines.</p>
+          <div className="pb-business-grid">
+            <Text label="Business name" value={biz.name} placeholder="Smith Painting Ltd." onChange={(v) => setBiz({ name: v })} />
+            <Text label="GST/HST number" value={biz.taxNumber} placeholder="123456789 RT0001" onChange={(v) => setBiz({ taxNumber: v })} />
+            <Text label="Address" value={biz.address} placeholder="12 Main St, Toronto ON M1M 1M1" onChange={(v) => setBiz({ address: v })} />
+            <label className="pb-field pb-text">
+              <span>Province</span>
+              <select value={biz.province} onChange={(e) => setBiz({ province: e.target.value as Province })}>
+                {PROVINCES.map(([p, name]) => (
+                  <option key={p} value={p}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <Text label="Phone" value={biz.phone} placeholder="416-555-0100" onChange={(v) => setBiz({ phone: v })} />
+            <Text label="Email" value={biz.email} placeholder="you@yourbusiness.ca" onChange={(v) => setBiz({ email: v })} />
+          </div>
+        </div>
 
         <div className="pb-group pb-group-wide">
           <div className="pb-group-title">Wall pricing</div>

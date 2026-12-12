@@ -85,6 +85,7 @@ import {
   type InvoiceLine,
 } from './invoice/invoiceModel';
 import { loadPriceBook, savePriceBook, type PriceBook } from './quote/priceBook';
+import { loadBusiness, saveBusiness, taxRowsFor, type BusinessProfile } from './quote/business';
 import {
   computeQuote,
   computeGroups,
@@ -202,6 +203,7 @@ export default function App() {
   const [deduct, setDeduct] = useState(true);
   const [priceBook, setPriceBook] = useState<PriceBook>(() => loadPriceBook());
   const [priceBookOpen, setPriceBookOpen] = useState(false);
+  const [business, setBusiness] = useState<BusinessProfile>(() => loadBusiness());
   const [quoteOpen, setQuoteOpen] = useState(false);
   // ---------- projects / dashboard ----------
   const [projects, setProjects] = useState<ProjectMeta[]>(() => loadProjects());
@@ -1735,17 +1737,20 @@ export default function App() {
       invoiceNumber,
       date: new Date().toISOString().slice(0, 10),
       dueDate: due.toISOString().slice(0, 10),
-      fromCompany: currentProject.company,
+      fromCompany: business.name,
+      fromDetails: [business.address, [business.phone, business.email].filter(Boolean).join(' · ')].filter(Boolean).join('\n'),
+      taxNumber: business.taxNumber,
+      billTo: currentProject.company,
       projectName: currentProject.name,
       lines,
-      taxRows: [{ label: 'HST', rate: 0.13, on: true }],
+      taxRows: taxRowsFor(business.province),
       notes: 'Payment due within 30 days. Thank you for your business!',
       subtotalOverride: null,
       totalOverride: null,
     };
     setInvoiceDraft(draft);
     saveInvoiceDraft(currentProject.id, draft);
-  }, [currentProject, buildInvoiceLines]);
+  }, [currentProject, buildInvoiceLines, business]);
 
   const saveInvoicePdf = useCallback(async () => {
     if (!invoiceDraft || !currentProject) return;
@@ -2410,6 +2415,11 @@ export default function App() {
           onChange={(b) => {
             setPriceBook(b);
             savePriceBook(b);
+          }}
+          business={business}
+          onBusinessChange={(b) => {
+            setBusiness(b);
+            saveBusiness(b);
           }}
           onClose={() => setPriceBookOpen(false)}
         />

@@ -1,7 +1,7 @@
 /* Quick Area on an imperial vector set (townhouse, 1/4"=1'-0" = 1:48). */
 import { chromium } from 'playwright-core';
 import { openPdf, reopenProject } from './helpers.mjs';
-const EXE = 'C:/Users/Nicholas/AppData/Local/ms-playwright/chromium_headless_shell-1228/chrome-headless-shell-win64/chrome-headless-shell.exe';
+const EXE = (await import('./chrome.mjs')).chromePath();
 const PDF = 'C:/Users/Nicholas/Desktop/coding/paint-takeoff/sample-plans/residential-permit-chicago-townhouse.pdf';
 const errors = [];
 const check = (n, ok) => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${n}`); if (!ok) errors.push(n); };

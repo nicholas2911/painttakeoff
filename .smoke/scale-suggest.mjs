@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import { openPdf } from './helpers.mjs';
 
 const EXE =
-  'C:/Users/Nicholas/AppData/Local/ms-playwright/chromium_headless_shell-1228/chrome-headless-shell-win64/chrome-headless-shell.exe';
+  (await import('./chrome.mjs')).chromePath();
 const APP = 'http://localhost:5199/';
 const CORPUS = 'C:/Users/Nicholas/Desktop/coding/paint-takeoff/sample-plans/corpus/';
 
