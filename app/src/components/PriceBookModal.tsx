@@ -222,6 +222,17 @@ export default function PriceBookModal(props: {
           <div className="pb-group">
             <div className="pb-group-title">Extras & profit</div>
             <Num label="Trim rate ($/LF)" value={b.trimRate} onChange={(v) => set({ trimRate: v })} />
+            <Num label="Door, both sides ($ each)" value={b.doorRate} onChange={(v) => set({ doorRate: v })} />
+            <Num label="Door frame ($ each)" value={b.frameRate} onChange={(v) => set({ frameRate: v })} />
+            <Num label="Window casing ($ each)" value={b.windowRate} onChange={(v) => set({ windowRate: v })} />
+            <label className="pb-check">
+              <input
+                type="checkbox"
+                checked={b.doorsFrames}
+                onChange={(e) => set({ doorsFrames: e.target.checked })}
+              />
+              <span>Price the doors &amp; windows I mark on the plan</span>
+            </label>
             <Pct label="Markup on cost (%)" value={b.margin} onChange={(v) => set({ margin: v })} />
             <Pct
               label="= profit margin (%)"

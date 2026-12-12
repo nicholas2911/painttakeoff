@@ -44,6 +44,10 @@ export interface PageTotals {
   /** Gross wall area of Quick Area rooms only (the walls that come with a
    *  measured floor). */
   roomWallsGrossM2: number;
+  /** Doors and windows marked on the plan (priced as each-items when the
+   *  Price Book's doorsFrames is on). Sliders are usually prefinished. */
+  doorCount: number;
+  windowCount: number;
 }
 
 /** Aggregate one page's measurements into quote quantities. */
@@ -81,7 +85,33 @@ export function pageTotals(
     ceilingM2,
     floorM2,
     roomWallsGrossM2,
+    ...countOpenings(items),
   };
+}
+
+function countOpenings(items: Measurement[]): { doorCount: number; windowCount: number } {
+  let doorCount = 0;
+  let windowCount = 0;
+  for (const m of items) {
+    if (m.kind !== 'opening') continue;
+    if (m.openType === 'door') doorCount++;
+    else if (m.openType === 'window') windowCount++;
+  }
+  return { doorCount, windowCount };
+}
+
+/** Doors, frames and window casings as each-items (bundled labour +
+ *  material, like trim). Zero unless the Price Book's doorsFrames is on. */
+export interface EachItems {
+  doors: number;
+  windows: number;
+  cost: number;
+  price: number;
+}
+
+function eachItems(doors: number, windows: number, pb: PriceBook): EachItems {
+  const cost = pb.doorsFrames ? doors * (pb.doorRate + pb.frameRate) + windows * pb.windowRate : 0;
+  return { doors, windows, cost, price: cost * (1 + pb.margin) };
 }
 
 export interface QuoteCategory {
@@ -99,6 +129,8 @@ export interface Quote {
   walls: QuoteCategory;
   ceilings: QuoteCategory;
   trim: QuoteCategory;
+  /** Doors + frames and window casings, priced each. */
+  items: EachItems;
   totalGallons: number;
   totalHours: number;
   totalLabourCost: number;
@@ -205,9 +237,11 @@ export function computeQuote(
   };
 
   const heavyPrepCost = pb.heavyPrep ? netWallSF * pb.heavyPrepAdder : 0;
-  const totalCost = walls.cost + ceilings.cost + trim.cost + heavyPrepCost;
-  const totalPrice = walls.price + ceilings.price + trim.price + heavyPrepCost * (1 + pb.margin);
-  const totalLabourCost = walls.labourCost + ceilings.labourCost + trim.labourCost;
+  const items = eachItems(totals.doorCount ?? 0, totals.windowCount ?? 0, pb);
+  const totalCost = walls.cost + ceilings.cost + trim.cost + items.cost + heavyPrepCost;
+  const totalPrice = walls.price + ceilings.price + trim.price + items.price + heavyPrepCost * (1 + pb.margin);
+  // Each-items are bundled labour + material, counted as labour like trim.
+  const totalLabourCost = walls.labourCost + ceilings.labourCost + trim.labourCost + items.cost;
   const totalMaterialCost = walls.materialCost + ceilings.materialCost;
 
   const pricePerWallSF = netWallSF > 0 ? totalPrice / netWallSF : null;
@@ -245,6 +279,7 @@ export function computeQuote(
     walls,
     ceilings,
     trim,
+    items,
     totalGallons: walls.gallons + ceilings.gallons,
     totalHours: walls.hours + ceilings.hours,
     totalLabourCost,
@@ -293,6 +328,7 @@ export interface QuoteGroup {
   walls: QuoteCategory;
   ceilings: QuoteCategory;
   trim: QuoteCategory;
+  items: EachItems;
   heavyPrepCost: number;
   totalCost: number;
   totalPrice: number;
@@ -305,6 +341,8 @@ function priceQuantities(
   ceilingM2: number,
   trimM: number,
   pb: PriceBook,
+  doors = 0,
+  windows = 0,
 ): Omit<QuoteGroup, 'id' | 'title' | 'detail'> {
   const netWallSF = netWallM2 * SQFT_PER_M2;
   const walls = wallMathLinear(netWallSF, pb);
@@ -320,13 +358,15 @@ function priceQuantities(
     price: trimCost * (1 + pb.margin),
   };
   const heavyPrepCost = pb.heavyPrep ? netWallSF * pb.heavyPrepAdder : 0;
+  const items = eachItems(doors, windows, pb);
   return {
     walls,
     ceilings,
     trim,
+    items,
     heavyPrepCost,
-    totalCost: walls.cost + ceilings.cost + trim.cost + heavyPrepCost,
-    totalPrice: walls.price + ceilings.price + trim.price + heavyPrepCost * (1 + pb.margin),
+    totalCost: walls.cost + ceilings.cost + trim.cost + items.cost + heavyPrepCost,
+    totalPrice: walls.price + ceilings.price + trim.price + items.price + heavyPrepCost * (1 + pb.margin),
   };
 }
 
@@ -356,11 +396,15 @@ export function computeGroups(
           netWallM2: acc.netWallM2 + pt.netWallM2,
           ceilingM2: acc.ceilingM2 + pt.ceilingM2,
           trimM: acc.trimM + pt.trimM,
+          doors: acc.doors + pt.doorCount,
+          windows: acc.windows + pt.windowCount,
         };
       },
-      { netWallM2: 0, ceilingM2: 0, trimM: 0 },
+      { netWallM2: 0, ceilingM2: 0, trimM: 0, doors: 0, windows: 0 },
     );
-    return [{ id: 'all', title: 'Whole project', ...priceQuantities(t.netWallM2, t.ceilingM2, t.trimM, pb) }];
+    return [
+      { id: 'all', title: 'Whole project', ...priceQuantities(t.netWallM2, t.ceilingM2, t.trimM, pb, t.doors, t.windows) },
+    ];
   }
 
   const groups: QuoteGroup[] = [];
@@ -370,13 +414,15 @@ export function computeGroups(
       groups.push({
         id: `page-${pg.pageNum}`,
         title: pageName(pg.pageNum),
-        ...priceQuantities(t.netWallM2, t.ceilingM2, t.trimM, pb),
+        ...priceQuantities(t.netWallM2, t.ceilingM2, t.trimM, pb, t.doorCount, t.windowCount),
       });
       continue;
     }
 
     // per-room: one group per wall / room / ceiling / trim measurement.
     let accountedNetWallM2 = 0;
+    let accountedDoors = 0;
+    let accountedWindows = 0;
     for (const m of pg.items) {
       if (m.kind === 'opening') continue;
       let netWallM2 = 0;
@@ -408,23 +454,32 @@ export function computeGroups(
         trimM = m.totalMeters;
       }
       accountedNetWallM2 += netWallM2;
+      const own = countOpenings(
+        pg.items.filter((o) => o.kind === 'opening' && o.assignedTo === m.id),
+      );
+      accountedDoors += own.doorCount;
+      accountedWindows += own.windowCount;
       groups.push({
         id: m.id,
         title: m.label,
         detail: pageName(pg.pageNum),
-        ...priceQuantities(netWallM2, ceilingM2, trimM, pb),
+        ...priceQuantities(netWallM2, ceilingM2, trimM, pb, own.doorCount, own.windowCount),
       });
     }
     // Whatever the named rows don't cover — page-level (unassigned) openings,
     // and the page-level clamp — goes in a leftover group so the sum holds.
-    const pageNet = pageTotals(pg.items, pg.defaultHeightM, pg.deduct).netWallM2;
-    const leftover = pageNet - accountedNetWallM2;
-    if (Math.abs(leftover) > EPS) {
+    const pt = pageTotals(pg.items, pg.defaultHeightM, pg.deduct);
+    const leftover = pt.netWallM2 - accountedNetWallM2;
+    // Openings not assigned to a room (or assigned to one that's gone).
+    const restDoors = pt.doorCount - accountedDoors;
+    const restWindows = pt.windowCount - accountedWindows;
+    const restItems = pb.doorsFrames && restDoors + restWindows > 0;
+    if (Math.abs(leftover) > EPS || restItems) {
       groups.push({
         id: `page-${pg.pageNum}-rest`,
         title: 'Not tied to a room',
-        detail: `${pageName(pg.pageNum)} — unassigned deductions`,
-        ...priceQuantities(leftover, 0, 0, pb),
+        detail: `${pageName(pg.pageNum)} — unassigned ${restItems ? 'doors, windows and deductions' : 'deductions'}`,
+        ...priceQuantities(leftover, 0, 0, pb, restDoors, restWindows),
       });
     }
   }
@@ -442,11 +497,16 @@ function groupByCode(rooms: QuoteGroup[], pages: QuotePageInput[], pb: PriceBook
   for (const pg of pages)
     for (const m of pg.items) if (m.kind !== 'opening' && m.paintCode) codeOf.set(m.id, m.paintCode);
   const known = new Map(codes.map((c) => [c.id, c]));
-  const buckets = new Map<string, { netWallM2: number; ceilingM2: number; trimM: number; rows: number }>();
+  const buckets = new Map<
+    string,
+    { netWallM2: number; ceilingM2: number; trimM: number; doors: number; windows: number; rows: number }
+  >();
   for (const g of rooms) {
     const id = codeOf.get(g.id);
     const key = id && known.has(id) ? id : '';
-    const b = buckets.get(key) ?? { netWallM2: 0, ceilingM2: 0, trimM: 0, rows: 0 };
+    const b = buckets.get(key) ?? { netWallM2: 0, ceilingM2: 0, trimM: 0, doors: 0, windows: 0, rows: 0 };
+    b.doors += g.items.doors;
+    b.windows += g.items.windows;
     b.netWallM2 += g.walls.qty / SQFT_PER_M2;
     b.ceilingM2 += g.ceilings.qty / SQFT_PER_M2;
     b.trimM += g.trim.qty / FT_PER_M;
@@ -463,7 +523,7 @@ function groupByCode(rooms: QuoteGroup[], pages: QuotePageInput[], pb: PriceBook
         id: k ? `code-${k}` : 'code-none',
         title: c ? describePaintCode(c) : 'No paint code',
         detail: `${b.rows} measurement${b.rows === 1 ? '' : 's'}`,
-        ...priceQuantities(b.netWallM2, b.ceilingM2, b.trimM, pb),
+        ...priceQuantities(b.netWallM2, b.ceilingM2, b.trimM, pb, b.doors, b.windows),
       };
     });
 }
@@ -626,6 +686,16 @@ export function explainQuote(q: Quote, pb: PriceBook): string[] {
   if (q.trim.qty > 0) {
     lines.push(
       `Trim: ${Math.round(q.trim.qty).toLocaleString('en-CA')} LF × $${pb.trimRate}/LF = ${fmtMoney(q.trim.cost)} × ${(1 + pb.margin).toFixed(2)} markup = ${fmtMoney(q.trim.price)}.`,
+    );
+  }
+
+  if (q.items.cost > 0) {
+    const parts = [
+      q.items.doors ? `${q.items.doors} door${q.items.doors === 1 ? '' : 's'} × (${pb.doorRate} door + ${pb.frameRate} frame)` : '',
+      q.items.windows ? `${q.items.windows} window${q.items.windows === 1 ? '' : 's'} × ${pb.windowRate}` : '',
+    ].filter(Boolean);
+    lines.push(
+      `Doors & frames: ${parts.join(' + ')} = ${fmtMoney(q.items.cost)} × ${(1 + pb.margin).toFixed(2)} markup = ${fmtMoney(q.items.price)}.`,
     );
   }
 

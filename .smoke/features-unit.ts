@@ -112,5 +112,30 @@ check('groups: PT-1, PT-2, then No paint code', byCode.map((g) => g.title.split(
 check('PT-1 holds the hall walls and the ceiling', Math.abs(byCode[0].walls.qty - 25 * 10.7639) < 1e-6 && Math.abs(byCode[0].ceilings.qty - 20 * 10.7639) < 1e-6);
 check('a deleted code falls back to No paint code (with trim + door deduction)', byCode[2].detail === '2 measurements' && byCode[2].trim.qty > 0);
 
+// ---- doors & frames ----
+const withOpenings: Measurement[] = [
+  ...items,
+  { id: 'd2', kind: 'opening', label: 'D2', openType: 'door', point: { x: 0, y: 0 }, sfM2: 2, assignedTo: 'w1', createdAt: 7 },
+  { id: 'n1', kind: 'opening', label: 'W1', openType: 'window', point: { x: 0, y: 0 }, sfM2: 1.4, assignedTo: 'w2', createdAt: 8 },
+  { id: 's1', kind: 'opening', label: 'S1', openType: 'slider', point: { x: 0, y: 0 }, sfM2: 3.7, assignedTo: null, createdAt: 9 },
+];
+const pagesO = [{ pageNum: 1, items: withOpenings, defaultHeightM: 2.4, deduct: true }];
+const totalsO = pageTotals(withOpenings, 2.4, true);
+check('counts 2 doors + 1 window (sliders are prefinished)', totalsO.doorCount === 2 && totalsO.windowCount === 1);
+const off = computeQuote(totalsO, ONTARIO_DEFAULTS);
+check('off by default: no door line, price unchanged', !ONTARIO_DEFAULTS.doorsFrames && off.items.cost === 0);
+const pbOn = { ...ONTARIO_DEFAULTS, doorsFrames: true };
+const on = computeQuote(totalsO, pbOn);
+const expectCost = 2 * (pbOn.doorRate + pbOn.frameRate) + 1 * pbOn.windowRate;
+check('on: 2 × (door + frame) + 1 window, with markup', Math.abs(on.items.cost - expectCost) < 1e-9 && Math.abs(on.totalPrice - off.totalPrice - expectCost * (1 + pbOn.margin)) < 1e-6);
+for (const grouping of ['project', 'page', 'room', 'code'] as const) {
+  const gs = computeGroups(pagesO, pbOn, grouping, undefined, [pt1, pt2]);
+  const s = gs.reduce((t, g) => t + g.totalPrice, 0);
+  check(`${grouping} groups still sum to the total with doors on`, Math.abs(s - on.totalPrice) < 1e-6, `${s.toFixed(2)} vs ${on.totalPrice.toFixed(2)}`);
+}
+const rooms = computeGroups(pagesO, pbOn, 'room');
+check('a door assigned to a wall is priced in that wall\'s group', rooms.find((g) => g.id === 'w1')?.items.doors === 1);
+check('the unassigned door lands in "Not tied to a room"', rooms.find((g) => g.id.endsWith('-rest'))?.items.doors === 1);
+
 console.log('errors:', errors.length ? errors : 'none');
 process.exit(errors.length ? 1 : 0);

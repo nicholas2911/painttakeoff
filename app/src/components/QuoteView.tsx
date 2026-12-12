@@ -79,7 +79,7 @@ export default function QuoteView(props: {
       </tr>
     ) : null;
 
-  const nothingMeasured = q.walls.qty === 0 && q.ceilings.qty === 0 && q.trim.qty === 0;
+  const nothingMeasured = q.walls.qty === 0 && q.ceilings.qty === 0 && q.trim.qty === 0 && q.items.cost === 0;
 
   /** One group block in per-room / per-page mode. */
   const groupBlock = (g: QuoteGroup) => (
@@ -103,6 +103,7 @@ export default function QuoteView(props: {
       {g.trim.qty !== 0 && (
         <Row label="Trim" value={`${Math.round(g.trim.qty).toLocaleString('en-CA')} LF`} />
       )}
+      {g.items.cost !== 0 && <Row label="Doors & frames" value={[g.items.doors ? `${g.items.doors} door${g.items.doors === 1 ? '' : 's'}` : '', g.items.windows ? `${g.items.windows} window${g.items.windows === 1 ? '' : 's'}` : ''].filter(Boolean).join(', ')} />}
       {g.heavyPrepCost !== 0 && <Row label="Heavy prep" value={fmtMoney(g.heavyPrepCost)} />}
       <Row label="Cost" value={fmtMoney(g.totalCost)} />
       <Row label="Group subtotal" value={fmtMoney(g.totalPrice)} strong />
@@ -161,6 +162,17 @@ export default function QuoteView(props: {
               />
               <span>Heavy prep (${pb.heavyPrepAdder}/SF)</span>
             </label>
+            <label
+              className="quote-opt-check"
+              title={`Doors you marked on the plan: ${pb.doorRate} door (both sides) + ${pb.frameRate} frame each; windows ${pb.windowRate} each`}
+            >
+              <input
+                type="checkbox"
+                checked={pb.doorsFrames}
+                onChange={(e) => props.onOverrideChange({ doorsFrames: e.target.checked })}
+              />
+              <span>Doors &amp; frames</span>
+            </label>
             <label className="quote-opt-check">
               <input
                 type="checkbox"
@@ -194,6 +206,17 @@ export default function QuoteView(props: {
               {cat(pb.wallPricingMode === 'simple' ? 'Walls (simple $/SF)' : 'Walls', 'SF', q.walls)}
               {cat('Ceilings', 'SF', q.ceilings)}
               {cat('Trim', 'LF', q.trim)}
+              {q.items.cost > 0 && (
+                <tr className="quote-cat">
+                  <td>Doors &amp; frames</td>
+                  <td className="num">{[q.items.doors ? `${q.items.doors} door${q.items.doors === 1 ? '' : 's'}` : '', q.items.windows ? `${q.items.windows} window${q.items.windows === 1 ? '' : 's'}` : ''].filter(Boolean).join(', ')}</td>
+                  <td className="num">—</td>
+                  <td className="num">—</td>
+                  <td className="num dim">{fmtMoney(q.items.cost)}</td>
+                  <td className="num price">{fmtMoney(q.items.price)}</td>
+                  <td />
+                </tr>
+              )}
               {q.heavyPrepCost > 0 && (
                 <tr className="quote-cat">
                   <td>Heavy prep</td>

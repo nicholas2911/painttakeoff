@@ -115,6 +115,12 @@ function quoteRows(quote: Quote, pb: PriceBook, addOns: AddOnPriced[]): Cell[][]
       : cat('Walls (net)', 'SF', quote.walls)),
     ...cat('Ceilings', 'SF', quote.ceilings),
     ...cat('Trim', 'LF', quote.trim),
+    ...(quote.items.cost > 0
+      ? [['Doors & frames', quote.items.doors, 'doors', '', '', money(quote.items.cost), money(quote.items.price)]]
+      : []),
+    ...(quote.items.cost > 0 && quote.items.windows > 0
+      ? [['  incl. window casings', quote.items.windows, 'windows', '', '', '', '']]
+      : []),
     ...(quote.heavyPrepCost > 0
       ? [['Heavy prep adder', '', '', '', '', money(quote.heavyPrepCost), money(quote.heavyPrepCost * (1 + pb.margin))]]
       : []),
@@ -159,6 +165,10 @@ function quoteRows(quote: Quote, pb: PriceBook, addOns: AddOnPriced[]): Cell[][]
     ['Waste', pb.wallMethod === 'spray' ? pb.wasteSprayed : pb.wasteRolled],
     ['Trim rate', `$${pb.trimRate}/LF`],
     ['Markup on cost', pb.margin],
+    ['Doors & frames priced', pb.doorsFrames ? 'yes' : 'no'],
+    ['Door ($ each, both sides)', pb.doorRate],
+    ['Door frame ($ each)', pb.frameRate],
+    ['Window casing ($ each)', pb.windowRate],
     ['Profit margin', +marginFromMarkup(pb.margin).toFixed(4)],
     ['Heavy prep', pb.heavyPrep ? `$${pb.heavyPrepAdder}/SF` : 'off'],
     ['High ceiling', pb.highCeiling ? `+${pb.highCeilingAdder * 100}% labour` : 'off'],
@@ -188,6 +198,18 @@ function breakdownRows(groups: QuoteGroup[], quote: Quote, pb: PriceBook, addOns
     if (g.walls.qty !== 0) rows.push(catRow(g, 'Walls (net)', 'SF', g.walls));
     if (g.ceilings.qty !== 0) rows.push(catRow(g, 'Ceilings', 'SF', g.ceilings));
     if (g.trim.qty !== 0) rows.push(catRow(g, 'Trim', 'LF', g.trim));
+    if (g.items.cost !== 0)
+      rows.push([
+        g.title,
+        g.detail ?? '',
+        'Doors & frames',
+        `${g.items.doors} doors, ${g.items.windows} windows`,
+        '',
+        '',
+        '',
+        money(g.items.cost),
+        money(g.items.price),
+      ]);
     if (g.heavyPrepCost !== 0)
       rows.push([
         g.title,

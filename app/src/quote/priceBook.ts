@@ -36,6 +36,15 @@ export interface PriceBook {
   highCeilingAdder: number; // +labour fraction
   /** Trim $ per LF. */
   trimRate: number;
+  /** Price the doors and windows marked on the plan as each-items. Off by
+   *  default so older quotes don't change; switch on per quote. */
+  doorsFrames: boolean;
+  /** $ per door slab, both sides (labour + material). */
+  doorRate: number;
+  /** $ per door frame. */
+  frameRate: number;
+  /** $ per window casing / frame. */
+  windowRate: number;
   /** MARKUP on cost: price = cost × (1 + margin). (Named "margin" for saved
    *  data; the UI shows it as markup alongside the true profit margin.) */
   margin: number;
@@ -66,6 +75,10 @@ export const ONTARIO_DEFAULTS: PriceBook = {
   highCeiling: false,
   highCeilingAdder: 0.3,
   trimRate: 2.5,
+  doorsFrames: false,
+  doorRate: 80,
+  frameRate: 35,
+  windowRate: 30,
   margin: 0.3,
   wallPricingMode: 'detailed',
   simpleWallRate: 4,

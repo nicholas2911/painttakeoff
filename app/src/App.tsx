@@ -1639,9 +1639,21 @@ export default function App() {
           ceilingM2: acc.ceilingM2 + t.ceilingM2,
           floorM2: acc.floorM2 + t.floorM2,
           roomWallsGrossM2: acc.roomWallsGrossM2 + t.roomWallsGrossM2,
+          doorCount: acc.doorCount + t.doorCount,
+          windowCount: acc.windowCount + t.windowCount,
         };
       },
-      { wallsGrossM2: 0, openingsM2: 0, netWallM2: 0, trimM: 0, ceilingM2: 0, floorM2: 0, roomWallsGrossM2: 0 },
+      {
+        wallsGrossM2: 0,
+        openingsM2: 0,
+        netWallM2: 0,
+        trimM: 0,
+        ceilingM2: 0,
+        floorM2: 0,
+        roomWallsGrossM2: 0,
+        doorCount: 0,
+        windowCount: 0,
+      },
     );
     return computeQuote(totals, effectivePriceBook);
   }, [quotePages, effectivePriceBook]);
@@ -1738,6 +1750,12 @@ export default function App() {
         description: 'Trim / baseboard',
         qty: `${Math.round(quote.trim.qty).toLocaleString()} LF`,
         amount: round2(quote.trim.price),
+      });
+    if (quote.items.price > 0)
+      lines.push({
+        description: 'Doors & frames / window casings',
+        qty: [quote.items.doors ? `${quote.items.doors} door${quote.items.doors === 1 ? '' : 's'}` : '', quote.items.windows ? `${quote.items.windows} window${quote.items.windows === 1 ? '' : 's'}` : ''].filter(Boolean).join(', '),
+        amount: round2(quote.items.price),
       });
     if (quote.heavyPrepCost > 0)
       lines.push({

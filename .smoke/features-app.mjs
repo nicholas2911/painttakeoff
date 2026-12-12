@@ -105,9 +105,27 @@ check('quote per paint code lists PT-1 with its product and colour', qtext.inclu
 check('…PT-2 with its sheen, and No paint code for the ceiling', qtext.includes('PT-2 · Semi-gloss') && qtext.includes('No paint code'));
 await page.getByRole('tab', { name: 'Whole project' }).click();
 await page.getByRole('button', { name: 'Close' }).click();
-await page.reload({ waitUntil: 'networkidle' });
 const codesSaved = await page.evaluate(() => Object.keys(localStorage).some((k) => k.startsWith('pt:v1:paintcodes:') && localStorage.getItem(k).includes('Regal Select')));
 check('codes saved with the project', codesSaved);
+
+// ---------- doors & frames ----------
+await page.getByRole('button', { name: 'Quote' }).click();
+await page.locator('.quote-modal').waitFor();
+const before = (await page.locator('.quote-modal').textContent()) ?? '';
+check('no door line until switched on', !before.includes('Doors & frames1 door'));
+await page.locator('.quote-opt-check', { hasText: 'Doors & frames' }).locator('input').check();
+const row = page.locator('.quote-cat', { hasText: 'Doors & frames' });
+await row.waitFor();
+const rowText = (await row.textContent()) ?? '';
+check('switching on adds the seeded door: 1 door, $115 cost', rowText.includes('1 door') && rowText.includes('$115.00'), rowText);
+await page.getByRole('button', { name: 'Create invoice' }).click();
+await page.locator('.invoice-modal').waitFor();
+check('the saved invoice says the quote changed', await page.locator('.invoice-stale').isVisible());
+await page.locator('.invoice-stale').getByRole('button', { name: 'Update from quote' }).click();
+const invText = (await page.locator('.invoice-doc').textContent()) ?? '';
+check('after updating, the invoice carries a doors & frames line', invText.includes('Doors & frames'));
+await page.keyboard.press('Escape');
+await page.waitForTimeout(300);
 
 console.log('errors:', errors.length ? errors : 'none');
 await browser.close();
