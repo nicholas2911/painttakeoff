@@ -13,6 +13,7 @@ const store = new Map<string, string>();
 };
 
 import { taxRowsFor, loadBusiness, saveBusiness, PROVINCES } from '../app/src/quote/business';
+import { marginFromMarkup, markupFromMargin } from '../app/src/quote/priceBook';
 
 const errors: string[] = [];
 export const check = (name: string, ok: boolean, detail = '') => {
@@ -39,6 +40,15 @@ saveBusiness({ ...loadBusiness(), name: 'Smith Painting', taxNumber: '123456789 
 check('profile persists', loadBusiness().name === 'Smith Painting' && loadBusiness().province === 'NS');
 localStorage.setItem('pt:v1:business', JSON.stringify({ name: 'X', province: 'ZZ' }));
 check('unknown province in storage falls back to Ontario', loadBusiness().province === 'ON');
+
+// ---- markup vs margin ----
+const near = (a: number, b: number) => Math.abs(a - b) < 1e-9;
+check('30% markup = 23.08% profit margin', Math.abs(marginFromMarkup(0.3) - 0.230769) < 1e-5);
+check('30% margin needs a 42.86% markup', Math.abs(markupFromMargin(0.3) - 0.428571) < 1e-5);
+check('25% markup = 20% margin (research example)', near(marginFromMarkup(0.25), 0.2));
+check('margin ↔ markup round-trips', [0, 0.1, 0.2, 0.35, 0.5, 0.8].every((m) => near(marginFromMarkup(markupFromMargin(m)), m)));
+check('impossible 100% margin is capped, not infinite', Number.isFinite(markupFromMargin(1)) && markupFromMargin(1) === markupFromMargin(0.95));
+check('negative margin is treated as 0', markupFromMargin(-0.2) === 0);
 
 console.log('errors:', errors.length ? errors : 'none');
 process.exit(errors.length ? 1 : 0);

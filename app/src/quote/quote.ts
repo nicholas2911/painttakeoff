@@ -538,7 +538,7 @@ export function explainAddOns(items: AddOnPriced[]): string[] {
   return items.map((a) =>
     a.source === 'flat'
       ? `${a.label}: ${fmtMoney(a.qty)} flat add-on.`
-      : `${a.label}: ${a.qty} ${unitOf(a.source)} × price book rate = ${fmtMoney(a.cost)} cost × margin = ${fmtMoney(a.price)}.`,
+      : `${a.label}: ${a.qty} ${unitOf(a.source)} × price book rate = ${fmtMoney(a.cost)} cost × markup = ${fmtMoney(a.price)}.`,
   );
 }
 
@@ -572,26 +572,26 @@ export function explainQuote(q: Quote, pb: PriceBook): string[] {
         `At ${pb.production[pb.wallMethod]} SF/hr (${WALL_METHOD_LABEL[pb.wallMethod]})${pb.highCeiling ? `, +${(pb.highCeilingAdder * 100).toFixed(0)}% for the high-ceiling adder,` : ''} and a ${(pb.prepShare * 100).toFixed(0)}% prep share, that's ${q.walls.hours.toFixed(1)} labour hours @ $${pb.labourRate}/hr = ${fmtMoney(q.walls.labourCost)}.`,
       );
       lines.push(
-        `Walls cost ${fmtMoney(q.walls.cost)} × ${(1 + pb.margin).toFixed(2)} margin = ${fmtMoney(q.walls.price)}.`,
+        `Walls cost ${fmtMoney(q.walls.cost)} × ${(1 + pb.margin).toFixed(2)} markup = ${fmtMoney(q.walls.price)}.`,
       );
     }
   }
 
   if (q.ceilings.qty > 0) {
     lines.push(
-      `Ceilings: ${Math.round(q.ceilings.qty).toLocaleString('en-CA')} SF × ${coats} coats ÷ ${pb.coverage[pb.coverageChoice]} SF/gal × ${(1 + pb.wasteRolled).toFixed(2)} waste factor = ${q.ceilings.gallons.toFixed(1)} gal; ${q.ceilings.hours.toFixed(1)} hr @ $${pb.labourRate}/hr. Cost ${fmtMoney(q.ceilings.cost)} × ${(1 + pb.margin).toFixed(2)} margin = ${fmtMoney(q.ceilings.price)}.`,
+      `Ceilings: ${Math.round(q.ceilings.qty).toLocaleString('en-CA')} SF × ${coats} coats ÷ ${pb.coverage[pb.coverageChoice]} SF/gal × ${(1 + pb.wasteRolled).toFixed(2)} waste factor = ${q.ceilings.gallons.toFixed(1)} gal; ${q.ceilings.hours.toFixed(1)} hr @ $${pb.labourRate}/hr. Cost ${fmtMoney(q.ceilings.cost)} × ${(1 + pb.margin).toFixed(2)} markup = ${fmtMoney(q.ceilings.price)}.`,
     );
   }
 
   if (q.trim.qty > 0) {
     lines.push(
-      `Trim: ${Math.round(q.trim.qty).toLocaleString('en-CA')} LF × $${pb.trimRate}/LF = ${fmtMoney(q.trim.cost)} × ${(1 + pb.margin).toFixed(2)} margin = ${fmtMoney(q.trim.price)}.`,
+      `Trim: ${Math.round(q.trim.qty).toLocaleString('en-CA')} LF × $${pb.trimRate}/LF = ${fmtMoney(q.trim.cost)} × ${(1 + pb.margin).toFixed(2)} markup = ${fmtMoney(q.trim.price)}.`,
     );
   }
 
   if (q.heavyPrepCost > 0) {
     lines.push(
-      `Heavy prep: ${Math.round(q.netWallSF).toLocaleString('en-CA')} SF × $${pb.heavyPrepAdder}/SF adder = ${fmtMoney(q.heavyPrepCost)} × ${(1 + pb.margin).toFixed(2)} margin = ${fmtMoney(q.heavyPrepCost * (1 + pb.margin))}.`,
+      `Heavy prep: ${Math.round(q.netWallSF).toLocaleString('en-CA')} SF × $${pb.heavyPrepAdder}/SF adder = ${fmtMoney(q.heavyPrepCost)} × ${(1 + pb.margin).toFixed(2)} markup = ${fmtMoney(q.heavyPrepCost * (1 + pb.margin))}.`,
     );
   }
 

@@ -109,7 +109,7 @@ await page.screenshot({ path: 'quote-view.png' });
 
 // ---------- price book: edit -> quote updates -> persists -> reset ----------
 await page.getByRole('button', { name: 'Close' }).click();
-await page.getByTitle('Your rates — labour, paint, margin').click();
+await page.getByTitle('Your rates — labour, paint, markup').click();
 await page.waitForSelector('.pricebook-modal');
 await page.screenshot({ path: 'pricebook.png' });
 const labourInput = page.locator('.pb-field', { hasText: 'Loaded labour rate' }).locator('input');
@@ -123,7 +123,7 @@ check('quote follows edited labour rate (±$2)', Math.abs(price60 - expected60) 
 await page.getByRole('button', { name: 'Close' }).click();
 await page.reload({ waitUntil: 'networkidle' });
 await reopenProject(page);
-await page.getByTitle('Your rates — labour, paint, margin').click();
+await page.getByTitle('Your rates — labour, paint, markup').click();
 const labourAfter = await page.locator('.pb-field', { hasText: 'Loaded labour rate' }).locator('input').inputValue();
 check('price book persists across reload', labourAfter === '60');
 await page.getByRole('button', { name: 'Reset to Ontario defaults' }).click();
@@ -136,7 +136,7 @@ await openPdf(page, PDF);
 await page.fill('.page-input', '5');
 await page.locator('.page-input').blur();
 await page.waitForTimeout(600);
-await page.getByTitle('Your rates — labour, paint, margin').click();
+await page.getByTitle('Your rates — labour, paint, markup').click();
 await page.waitForSelector('.pricebook-modal');
 
 // ---------- cross-metric warning on absurd rate ----------
@@ -148,7 +148,7 @@ check('absurd rate triggers warning', (await page.locator('.quote-warning').text
 await page.screenshot({ path: 'quote-warning.png' });
 await page.getByRole('button', { name: 'Close' }).click();
 // restore defaults for the export
-await page.getByTitle('Your rates — labour, paint, margin').click();
+await page.getByTitle('Your rates — labour, paint, markup').click();
 await page.getByRole('button', { name: 'Reset to Ontario defaults' }).click();
 await page.getByRole('button', { name: 'Done' }).click();
 

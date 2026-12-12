@@ -65,6 +65,22 @@ check('Nova Scotia → HST 14%', /HST\s*14\s*%/.test(inv));
 if (SHOTS) await page.screenshot({ path: '__feat-invoice.png' });
 await page.getByRole('button', { name: 'Close' }).click();
 
+// ---------- price book: markup ↔ margin linked ----------
+await page.getByTitle('Your rates — labour, paint, markup').click();
+await page.locator('.pricebook-modal').waitFor();
+const markup = page.locator('.pb-field', { hasText: 'Markup on cost' }).locator('input');
+const margin = page.locator('.pb-field', { hasText: 'profit margin' }).locator('input');
+check('default 30% markup shows a 23.08% margin', (await margin.inputValue()) === '23.08', await margin.inputValue());
+await margin.fill('30');
+await margin.blur();
+check('typing a 30% margin sets a 42.86% markup', (await markup.inputValue()) === '42.86', await markup.inputValue());
+await page.getByRole('button', { name: 'Done' }).click();
+await page.getByRole('button', { name: 'Quote' }).click();
+await page.locator('.quote-modal').waitFor();
+const profit = (await page.locator('.quote-profit').textContent()) ?? '';
+check('quote shows the real profit margin (30.0%)', profit.includes('30.0% margin'), profit);
+await page.getByRole('button', { name: 'Close' }).click();
+
 console.log('errors:', errors.length ? errors : 'none');
 await browser.close();
 process.exit(errors.length ? 1 : 0);

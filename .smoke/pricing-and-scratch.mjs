@@ -102,7 +102,7 @@ await page.waitForTimeout(200);
 await page.getByRole('button', { name: 'Close' }).click();
 
 // ---------- E. Simple $/SF wall pricing mode ----------
-await page.locator('button[title*="labour, paint, margin"]').click(); // Price Book icon button (no label)
+await page.locator('button[title*="labour, paint, markup"]').click(); // Price Book icon button (no label)
 await page.waitForSelector('.pricebook-modal');
 await page.getByRole('tab', { name: /Simple/ }).click();
 await page.locator('.pb-group-wide input[type=number]').fill('5');
@@ -119,7 +119,7 @@ check('walls price = netSF * flat rate in Simple mode', simpleWallsRow.includes(
 await page.getByRole('button', { name: 'Close' }).click();
 
 // put it back to detailed for anyone re-running interactively
-await page.locator('button[title*="labour, paint, margin"]').click();
+await page.locator('button[title*="labour, paint, markup"]').click();
 await page.waitForSelector('.pricebook-modal');
 await page.getByRole('tab', { name: /Detailed/ }).click();
 await page.getByRole('button', { name: 'Done' }).click();

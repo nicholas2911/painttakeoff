@@ -263,7 +263,7 @@ export default function Toolbar(props: ToolbarProps) {
           <PagesIcon />
           <span>Pages</span>
         </button>
-        <button className="tool" onClick={props.onOpenPriceBook} title="Your rates — labour, paint, margin">
+        <button className="tool" onClick={props.onOpenPriceBook} title="Your rates — labour, paint, markup">
           <DollarIcon />
         </button>
       </div>

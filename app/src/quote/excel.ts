@@ -1,6 +1,6 @@
 import * as XLSX from 'xlsx';
 import type { Measurement, OpeningMeasurement } from '../measure/measureStore';
-import type { PriceBook } from './priceBook';
+import { marginFromMarkup, type PriceBook } from './priceBook';
 import type { AddOnPriced, Quote, QuoteGroup } from './quote';
 import { ADD_ON_SOURCES, pageTotals } from './quote';
 
@@ -158,7 +158,8 @@ function quoteRows(quote: Quote, pb: PriceBook, addOns: AddOnPriced[]): Cell[][]
     ['Paint grade', `${pb.paintGrade} ($${pb.paintPrice[pb.paintGrade]}/gal)`],
     ['Waste', pb.wallMethod === 'spray' ? pb.wasteSprayed : pb.wasteRolled],
     ['Trim rate', `$${pb.trimRate}/LF`],
-    ['Margin', pb.margin],
+    ['Markup on cost', pb.margin],
+    ['Profit margin', +marginFromMarkup(pb.margin).toFixed(4)],
     ['Heavy prep', pb.heavyPrep ? `$${pb.heavyPrepAdder}/SF` : 'off'],
     ['High ceiling', pb.highCeiling ? `+${pb.highCeilingAdder * 100}% labour` : 'off'],
   ];

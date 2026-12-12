@@ -111,9 +111,9 @@ check('update from quote rebuilds lines', Math.abs(sub2 - 919.36) < 0.02 && (awa
 await page.getByRole('button', { name: 'Close' }).click();
 
 // ---------- price book percent keeps decimals ----------
-await page.getByTitle('Your rates — labour, paint, margin').click();
+await page.getByTitle('Your rates — labour, paint, markup').click();
 await page.waitForSelector('.pricebook-modal');
-const margin = page.locator('.pb-field', { hasText: 'Margin on cost' }).locator('input');
+const margin = page.locator('.pb-field', { hasText: 'Markup on cost' }).locator('input');
 await margin.fill('12.5');
 await margin.blur();
 check('margin 12.5% stays 12.5', (await margin.inputValue()) === '12.5', await margin.inputValue());

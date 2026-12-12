@@ -305,6 +305,12 @@ export default function QuoteView(props: {
             <span>
               <strong>Total cost {fmtMoney(q.totalCost + addOnsCost)}</strong>
             </span>
+            {grandTotalPrice > 0 && (
+              <span className="quote-profit">
+                Profit {fmtMoney(grandTotalPrice - q.totalCost - addOnsCost)} ·{' '}
+                {(((grandTotalPrice - q.totalCost - addOnsCost) / grandTotalPrice) * 100).toFixed(1)}% margin
+              </span>
+            )}
           </div>
         </div>
 

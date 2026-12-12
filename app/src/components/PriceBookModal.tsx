@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { ONTARIO_DEFAULTS, type PriceBook } from '../quote/priceBook';
+import { ONTARIO_DEFAULTS, marginFromMarkup, markupFromMargin, type PriceBook } from '../quote/priceBook';
 import { PROVINCES, type BusinessProfile, type Province } from '../quote/business';
 
 function Text(props: { label: string; value: string; placeholder?: string; onChange(v: string): void }) {
@@ -151,7 +151,7 @@ export default function PriceBookModal(props: {
                 onChange={(v) => set({ simpleWallRate: v })}
               />
               <p className="pb-sub">
-                One flat rate covers labour, materials, and margin for walls. Ceilings, trim, and
+                One flat rate covers labour, materials, and profit for walls. Ceilings, trim, and
                 heavy prep below still price from their own rates.
               </p>
             </>
@@ -220,9 +220,14 @@ export default function PriceBookModal(props: {
           </div>
 
           <div className="pb-group">
-            <div className="pb-group-title">Extras & margin</div>
+            <div className="pb-group-title">Extras & profit</div>
             <Num label="Trim rate ($/LF)" value={b.trimRate} onChange={(v) => set({ trimRate: v })} />
-            <Pct label="Margin on cost (%)" value={b.margin} onChange={(v) => set({ margin: v })} />
+            <Pct label="Markup on cost (%)" value={b.margin} onChange={(v) => set({ margin: v })} />
+            <Pct
+              label="= profit margin (%)"
+              value={marginFromMarkup(b.margin)}
+              onChange={(v) => set({ margin: markupFromMargin(v) })}
+            />
             <label className="pb-check">
               <input
                 type="checkbox"

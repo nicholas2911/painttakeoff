@@ -36,7 +36,8 @@ export interface PriceBook {
   highCeilingAdder: number; // +labour fraction
   /** Trim $ per LF. */
   trimRate: number;
-  /** Margin applied on top of cost. */
+  /** MARKUP on cost: price = cost × (1 + margin). (Named "margin" for saved
+   *  data; the UI shows it as markup alongside the true profit margin.) */
   margin: number;
   /** Walls only: 'detailed' builds up from labour+material (above); 'simple'
    *  charges a single all-in $/SF rate instead. Ceilings/trim/heavy prep are
@@ -97,4 +98,17 @@ export function savePriceBook(book: PriceBook): void {
   } catch {
     /* non-fatal */
   }
+}
+
+/** Profit margin (share of the price) from a markup on cost: 30% markup →
+ *  23.1% margin. */
+export function marginFromMarkup(markup: number): number {
+  return markup > -1 ? markup / (1 + markup) : 0;
+}
+
+/** Markup on cost that gives a profit margin: 30% margin → 42.9% markup.
+ *  Margins at or above 100% are impossible; capped at 95%. */
+export function markupFromMargin(margin: number): number {
+  const m = Math.min(Math.max(margin, 0), 0.95);
+  return m / (1 - m);
 }
