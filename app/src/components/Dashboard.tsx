@@ -54,6 +54,11 @@ const WHATS_NEW: Record<string, string[]> = {
     'The app reads the scale written on each sheet and offers it with one click — and catches “1:100 @ A1” notes on A3 PDFs (really 1:200).',
     'No more giant “rooms” when a click escapes across the whole sheet, and the app uses far less memory with big plan sets.',
   ],
+  '0.8.5': [
+    'Client proposal: a scope letter from your quote, with exclusions, options, prices for changes and a signature line, saved as a PDF. Paint codes (PT-1…) and a paint order list by product, colour and sheen.',
+    'Count tool: box one symbol, such as a door tag, and every copy on the page is found. Counts can be priced as doors and frames, which the quote now prices per door, frame and window casing.',
+    'Your business on invoices with the right taxes for your province, markup vs profit margin side by side, a check of the plan’s printed room area in Quick Area, and warnings for half-size and “not to scale” sheets.',
+  ],
 };
 
 const TIPS = [

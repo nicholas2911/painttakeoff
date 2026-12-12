@@ -75,9 +75,16 @@ await page.waitForSelector('.measure-panel');
 check('panel lists 2 measurements', (await page.locator('.mp-row').count()) === 2);
 const rowLens = await page.locator('.mp-row .mp-sub').allTextContents();
 console.log('  rows:', rowLens.join(' | '));
+// Feet AND inches (e.g. 30' 10 3/8" = 30.86 ft) — dropping the inches made
+// the expected gross up to ~7 sq ft low.
 const parseFtIn = (s) => {
   const m = /(\d+)' ([\d/ ]+)"/.exec(s.trim());
-  return m ? parseInt(m[1], 10) : NaN;
+  if (!m) return NaN;
+  const inches = m[2].trim().split(/\s+/).reduce((t, p) => {
+    const [n, d] = p.split('/');
+    return t + (d ? parseInt(n, 10) / parseInt(d, 10) : parseInt(n, 10));
+  }, 0);
+  return parseInt(m[1], 10) + inches / 12;
 };
 const totalRow0 = parseFtIn(rowLens[0] ?? '');
 const totalRow1 = parseFtIn(rowLens[1] ?? '');

@@ -99,6 +99,12 @@ export default function PriceBookModal(props: {
     <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && props.onClose()}>
       <div className="modal pricebook-modal">
         <div className="modal-title">Price Book <span className="pb-sub">your rates, saved on this computer</span></div>
+        {(Object.keys(ONTARIO_DEFAULTS) as (keyof PriceBook)[]).every((k) => JSON.stringify(b[k]) === JSON.stringify(ONTARIO_DEFAULTS[k])) && (
+          <div className="pb-starter">
+            These are <strong>starter rates</strong> (typical Ontario repaint figures). Change them to your own costs
+            before you send a quote.
+          </div>
+        )}
 
         <div className="pb-group pb-group-wide pb-business">
           <div className="pb-group-title">Your business</div>

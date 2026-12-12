@@ -188,7 +188,7 @@ body {
 .toolbar {
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: 12px;
   padding: 8px 14px;
   background: var(--bg-panel);
   border-bottom: 1px solid var(--border);
@@ -258,7 +258,8 @@ body {
 }
 
 .big-tool {
-  padding: 10px 16px;
+  /* 12px sides: the six tool buttons + file + page groups fit one row at 1500px */
+  padding: 10px 12px;
   font-size: 15px;
   font-weight: 600;
 }
@@ -3833,3 +3834,12 @@ input[type='range'] {
   gap: 8px;
 }
 .count-tune .tool { flex: 1; }
+
+.pb-starter {
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--accent-soft);
+  color: var(--text);
+  font-size: 13px;
+}
