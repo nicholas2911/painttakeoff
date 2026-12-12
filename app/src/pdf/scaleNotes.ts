@@ -21,7 +21,24 @@ export interface ScaleSuggestion {
   count: number;
   /** Set when the note was written for another paper size. */
   paper?: { noted: string; actual: string; notedRatio: number };
+  /** An imperial note on an 11×17 / A3 PDF: architectural sheets are 24×36,
+   *  so this may be a half-size print — this ratio is what that would mean. */
+  halfSize?: number;
+  /** The sheet itself says it's a half-size / reduced print: `ratio` is
+   *  already doubled and `note` is the scale as written. */
+  halfSizeStated?: boolean;
 }
+
+/** What the sheet says about its own scale. */
+export interface SheetScale {
+  suggestion: ScaleSuggestion | null;
+  /** Marked NOT TO SCALE / N.T.S. with no plan scale to offer. */
+  notToScale: boolean;
+}
+
+const NTS = /\bNOT\s+TO\s+SCALE\b|\bN\.?\s?T\.?\s?S\b\.?/i;
+const HALF_SIZE = /\bHALF[\s-]?SIZE\b|\bREDUCED\s+(?:PRINT|SIZE|SET)\b|\bPRINTED\s+AT\s+50\s*%/i;
+const HALF_SIZE_PAPERS = new Set(['TABLOID', 'A3']);
 
 interface Line {
   str: string;
@@ -110,8 +127,23 @@ export function scaleFromLines(lines: Line[], pageW: number, pageH: number): Sca
     const here = PAPERS.find(([name]) => name === actual)!;
     out.ratio = Math.round((best.f.ratio * noted[1]) / here[1]);
     out.paper = { noted: noted[0], actual, notedRatio: best.f.ratio };
+    return out;
+  }
+  // Imperial plan scales are written for full-size (24×36 / 30×42) sheets.
+  const imperial = !best.f.paper && /["”″]|in\.?\s*=/i.test(best.f.note);
+  if (imperial && lines.some((l) => HALF_SIZE.test(l.str))) {
+    // The sheet says so itself: the real scale is double the note.
+    out.ratio = best.f.ratio * 2;
+    out.halfSizeStated = true;
+  } else if (imperial && actual && HALF_SIZE_PAPERS.has(actual)) {
+    out.halfSize = best.f.ratio * 2;
   }
   return out;
+}
+
+/** True when the sheet is marked NOT TO SCALE (or N.T.S.). */
+export function saysNotToScale(lines: Line[]): boolean {
+  return lines.some((l) => NTS.test(l.str));
 }
 
 /** Text runs on one line that sit close together, merged ("1:100" "@ A1"). */
@@ -130,8 +162,21 @@ function mergeLines(items: Line[]): Line[] {
   return out;
 }
 
+/** The sheet's written plan scale, plus a NOT TO SCALE flag when there's no
+ *  plan scale to offer (NTS on a detail beside a scaled plan is ignored). */
+export async function readSheetScale(page: PDFPageProxy): Promise<SheetScale> {
+  const lines = await pageLines(page);
+  const suggestion = lines ? scaleFromLines(lines.lines, lines.w, lines.h) : null;
+  return { suggestion, notToScale: !suggestion && !!lines && saysNotToScale(lines.lines) };
+}
+
 /** The sheet's written plan scale, or null (scans, no note, NTS sheets). */
 export async function readScaleNote(page: PDFPageProxy): Promise<ScaleSuggestion | null> {
+  const lines = await pageLines(page);
+  return lines ? scaleFromLines(lines.lines, lines.w, lines.h) : null;
+}
+
+async function pageLines(page: PDFPageProxy): Promise<{ lines: Line[]; w: number; h: number } | null> {
   let tc;
   try {
     tc = await page.getTextContent();
@@ -146,5 +191,5 @@ export async function readScaleNote(page: PDFPageProxy): Promise<ScaleSuggestion
     const h = Math.hypot(t[2], t[3]) || 6;
     items.push({ str: it.str, x: t[4], y: t[5] - h, w: it.width, h });
   }
-  return scaleFromLines(mergeLines(items), vp.width, vp.height);
+  return { lines: mergeLines(items), w: vp.width, h: vp.height };
 }

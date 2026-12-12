@@ -42,7 +42,7 @@ import {
 } from './measure/pageProps';
 import { loadPresets, savePresets, MAX_PRESETS, type ToolPreset } from './measure/toolPresets';
 import { findTextAt, plausibleDimension } from './pdf/dimensions';
-import { readScaleNote, type ScaleSuggestion } from './pdf/scaleNotes';
+import { readSheetScale, type SheetScale } from './pdf/scaleNotes';
 import {
   floodFillFromBarrier,
   maskPixelCount,
@@ -185,7 +185,8 @@ export default function App() {
   const [measureKind, setMeasureKind] = useState<'wall' | 'trim' | 'ceiling'>('wall');
   /** A dimension read off the plan's text layer during Set Scale (prefill). */
   /** The scale written on the current sheet, offered while it has none. */
-  const [scaleNote, setScaleNote] = useState<ScaleSuggestion | null>(null);
+  const [sheetScale, setSheetScale] = useState<SheetScale | null>(null);
+  const scaleNote = sheetScale?.suggestion ?? null;
   const [dimGuess, setDimGuess] = useState<{
     meters: number;
     text: string;
@@ -1009,14 +1010,14 @@ export default function App() {
 
   // Offer the sheet's own written scale while the page has none.
   useEffect(() => {
-    setScaleNote(null);
+    setSheetScale(null);
     if (!plan || scale) return;
     let live = true;
     void plan.doc
       .getPage(pageNum)
-      .then((page) => readScaleNote(page))
-      .then((note) => {
-        if (live) setScaleNote(note);
+      .then((page) => readSheetScale(page))
+      .then((s) => {
+        if (live) setSheetScale(s);
       })
       .catch(() => {});
     return () => {
@@ -1963,6 +1964,11 @@ export default function App() {
                   This sheet says <strong>{scaleNote.note}</strong>, but this PDF is {scaleNote.paper.actual} size — on
                   this page the drawing is really <strong>1:{scaleNote.ratio}</strong>.{' '}
                 </>
+              ) : scaleNote.halfSizeStated ? (
+                <>
+                  This sheet says <strong>{scaleNote.note}</strong> and that it's a half-size print — so on this page
+                  it's really <strong>1:{scaleNote.ratio}</strong>.{' '}
+                </>
               ) : (
                 <>
                   This sheet says <strong>{scaleNote.note}</strong>.{' '}
@@ -1971,7 +1977,19 @@ export default function App() {
               <button className="tool go-button step-bar-action" onClick={() => applyScaleRatio(scaleNote.ratio)}>
                 Use 1:{scaleNote.ratio}
               </button>{' '}
+              {scaleNote.halfSize && (
+                <>
+                  <button className="tool step-bar-action" onClick={() => applyScaleRatio(scaleNote.halfSize!)}>
+                    Half-size print? Use 1:{scaleNote.halfSize}
+                  </button>{' '}
+                </>
+              )}
               or click <strong>Set Scale</strong> and the two ends of something whose length you know.
+            </>
+          ) : sheetScale?.notToScale ? (
+            <>
+              This sheet is marked <strong>NOT TO SCALE</strong> — measurements off it may be wrong. If you must,
+              click <strong>Set Scale</strong> on a dimension written right beside what you're measuring.
             </>
           ) : (
             <>

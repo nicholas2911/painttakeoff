@@ -1,6 +1,6 @@
 /* Scale-note reader (app/src/pdf/scaleNotes.ts): which written scale the
  * app offers for a sheet. Run: node scale-notes-unit.mjs */
-import { scaleFromLines, paperOf } from '../app/src/pdf/scaleNotes';
+import { scaleFromLines, paperOf, saysNotToScale } from '../app/src/pdf/scaleNotes';
 
 const errors: string[] = [];
 const check = (name: string, ok: boolean, detail = '') => {
@@ -30,6 +30,18 @@ check('1:100 @ A1 on an unknown paper size → 1:100 as written', pick(['1:100 @
 check('"AT A1" counts like "@ A1"', pick(['1:100 AT A1'], A3)?.ratio === 200);
 check('note naming THIS paper beats repeated per-drawing labels', pick(['Scale 1:100', 'Scale 1:100', 'Scale 1:100', 'GROUND FLOOR PLAN - 1:200@A3'], A3)?.ratio === 200);
 check('no scale note → nothing', pick(['FLOOR PLAN', 'NOT TO SCALE']) === null);
+const TABLOID = [1224, 792] as const;
+const half = pick([`1/4" = 1'-0"`], TABLOID);
+check('1/4" note on an 11×17 PDF: offers half-size 1:96 as well', half?.ratio === 48 && half?.halfSize === 96, JSON.stringify(half));
+check('1/4" note on a full 24×36 sheet: no half-size offer', pick([`1/4" = 1'-0"`])?.halfSize === undefined);
+check('metric note on A3: no half-size guess', pick(['1:100'], A3)?.halfSize === undefined);
+const stated = pick([`1/4" = 1'-0"`, 'HALF SIZE PRINT'], TABLOID);
+check('sheet says HALF SIZE → 1:96 directly', stated?.ratio === 96 && stated?.halfSizeStated === true, JSON.stringify(stated));
+const lineOf = (s: string) => ({ str: s, x: 0, y: 0, w: 10, h: 8 });
+check('NOT TO SCALE detected', saysNotToScale([lineOf('DETAIL A - NOT TO SCALE')]));
+check('N.T.S. detected', saysNotToScale([lineOf('SECTION 2  N.T.S.')]));
+check('NTS detected', saysNotToScale([lineOf('ELEVATION NTS')]));
+check('words containing nts are not NTS', !saysNotToScale([lineOf('PAINTS AND COATINGS'), lineOf('ACCOUNTS')]));
 check('ratios like 1:2 (slopes) ignored', pick(['SLOPE 1:2']) === null);
 check('paperOf: A3 landscape', paperOf(1191, 842) === 'A3');
 check('paperOf: A1 portrait', paperOf(1684, 2384) === 'A1');
