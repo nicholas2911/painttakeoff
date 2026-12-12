@@ -2912,12 +2912,14 @@ body {
 .mp-dot.trim { background: #e18a00; }
 .mp-dot.room { background: #0d8a4f; }
 .mp-dot.opening { background: #d64541; }
+.mp-dot.count { background: #0e8f8f; border-radius: 2px; }
 
 [data-theme='dark'] .mp-dot.wall { background: #5b9bff; }
 [data-theme='dark'] .mp-dot.ceiling { background: #b284dc; }
 [data-theme='dark'] .mp-dot.trim { background: #f0b04a; }
 [data-theme='dark'] .mp-dot.room { background: #3ecf7a; }
 [data-theme='dark'] .mp-dot.opening { background: #ff7a70; }
+[data-theme='dark'] .mp-dot.count { background: #3cc9c9; }
 
 .mp-legend {
   display: flex;
@@ -3808,3 +3810,26 @@ input[type='range'] {
   color: #8a857a;
   font-style: italic;
 }
+
+/* ---- Count tool card ---- */
+.count-card .count-total {
+  font-size: 13px;
+  font-weight: 600;
+  color: #0e8f8f;
+  margin-left: 6px;
+}
+[data-theme='dark'] .count-card .count-total { color: #3cc9c9; }
+.count-help {
+  font-size: 12.5px;
+  color: var(--text-dim, #666);
+  line-height: 1.4;
+}
+.count-busy {
+  font-size: 14px;
+  padding: 6px 0;
+}
+.count-tune {
+  display: flex;
+  gap: 8px;
+}
+.count-tune .tool { flex: 1; }

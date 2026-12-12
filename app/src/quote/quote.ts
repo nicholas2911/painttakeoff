@@ -93,9 +93,14 @@ function countOpenings(items: Measurement[]): { doorCount: number; windowCount: 
   let doorCount = 0;
   let windowCount = 0;
   for (const m of items) {
-    if (m.kind !== 'opening') continue;
-    if (m.openType === 'door') doorCount++;
-    else if (m.openType === 'window') windowCount++;
+    if (m.kind === 'opening') {
+      if (m.openType === 'door') doorCount++;
+      else if (m.openType === 'window') windowCount++;
+    } else if (m.kind === 'count') {
+      // Symbol counts priced as doors / windows (never tied to a room).
+      if (m.countAs === 'door') doorCount += m.points.length;
+      else if (m.countAs === 'window') windowCount += m.points.length;
+    }
   }
   return { doorCount, windowCount };
 }
@@ -424,7 +429,7 @@ export function computeGroups(
     let accountedDoors = 0;
     let accountedWindows = 0;
     for (const m of pg.items) {
-      if (m.kind === 'opening') continue;
+      if (m.kind === 'opening' || m.kind === 'count') continue;
       let netWallM2 = 0;
       let ceilingM2 = 0;
       let trimM = 0;
@@ -495,7 +500,7 @@ export function computeGroups(
 function groupByCode(rooms: QuoteGroup[], pages: QuotePageInput[], pb: PriceBook, codes: PaintCode[]): QuoteGroup[] {
   const codeOf = new Map<string, string>();
   for (const pg of pages)
-    for (const m of pg.items) if (m.kind !== 'opening' && m.paintCode) codeOf.set(m.id, m.paintCode);
+    for (const m of pg.items) if ('paintCode' in m && m.paintCode) codeOf.set(m.id, m.paintCode);
   const known = new Map(codes.map((c) => [c.id, c]));
   const buckets = new Map<
     string,

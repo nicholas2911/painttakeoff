@@ -12,7 +12,7 @@ export interface ViewTransform {
   panY: number;
 }
 
-export type ToolMode = 'pan' | 'calibrate' | 'axisCheck' | 'measure' | 'quickArea' | 'openings';
+export type ToolMode = 'pan' | 'calibrate' | 'axisCheck' | 'measure' | 'quickArea' | 'openings' | 'count';
 
 /** Auto-update state pushed from the Electron main process. */
 export interface UpdateState {

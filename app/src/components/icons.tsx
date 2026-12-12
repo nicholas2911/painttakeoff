@@ -199,3 +199,14 @@ export const ListIcon = ({ size }: IconProps) =>
     </>,
     size,
   );
+
+export const CountIcon = ({ size }: IconProps) =>
+  svg(
+    <>
+      <circle cx="7" cy="7" r="3" />
+      <circle cx="17" cy="7" r="3" />
+      <circle cx="7" cy="17" r="3" />
+      <path d="M14 17h6M17 14v6" />
+    </>,
+    size,
+  );

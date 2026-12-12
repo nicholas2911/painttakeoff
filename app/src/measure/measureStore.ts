@@ -52,6 +52,20 @@ export interface OpeningMeasurement {
   createdAt: number;
 }
 
+/** What a symbol count is priced as. 'none' = a tally only. */
+export type CountAs = 'door' | 'window' | 'none';
+
+/** Symbol count: one example boxed, every copy on the page found (and
+ *  hand-corrected). Each point is one symbol's centre in page space. */
+export interface CountMeasurement {
+  id: string;
+  kind: 'count';
+  label: string;
+  points: PagePoint[];
+  countAs: CountAs;
+  createdAt: number;
+}
+
 export interface AreaCutout {
   areaM2: number;
   /** 'flood' (clicked an enclosed obstacle) or 'poly' (hand-drawn). */
@@ -81,7 +95,8 @@ export type Measurement =
   | LengthMeasurement
   | AreaMeasurement
   | CeilingMeasurement
-  | OpeningMeasurement;
+  | OpeningMeasurement
+  | CountMeasurement;
 
 export type MeasurementMap = Record<number, Measurement[]>;
 

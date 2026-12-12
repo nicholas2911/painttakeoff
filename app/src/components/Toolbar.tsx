@@ -10,6 +10,7 @@ import {
   ChevronRightIcon,
   DollarIcon,
   DoorIcon,
+  CountIcon,
   FitIcon,
   FolderIcon,
   HomeIcon,
@@ -219,6 +220,7 @@ export default function Toolbar(props: ToolbarProps) {
         {modeButton('measure', 'Measure', <MeasureIcon />, 'Click points to measure lengths and ceilings (M)')}
         {modeButton('quickArea', 'Quick Area', <AreaIcon />, 'Click inside a room for a rough square footage (A)')}
         {modeButton('openings', 'Openings', <DoorIcon />, 'Click doors and windows to deduct them (O)')}
+        {modeButton('count', 'Count', <CountIcon />, 'Box one symbol to count every copy on the page (K)')}
       </div>
 
       <div className="tb-group">

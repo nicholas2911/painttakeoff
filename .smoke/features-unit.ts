@@ -139,6 +139,27 @@ const rooms = computeGroups(pagesO, pbOn, 'room');
 check('a door assigned to a wall is priced in that wall\'s group', rooms.find((g) => g.id === 'w1')?.items.doors === 1);
 check('the unassigned door lands in "Not tied to a room"', rooms.find((g) => g.id.endsWith('-rest'))?.items.doors === 1);
 
+// ---- symbol counts ----
+const counted: Measurement[] = [
+  ...withOpenings,
+  { id: 'k1', kind: 'count', label: 'Door tags', points: [{ x: 1, y: 1 }, { x: 2, y: 2 }, { x: 3, y: 3 }], countAs: 'door', createdAt: 10 },
+  { id: 'k2', kind: 'count', label: 'Win tags', points: [{ x: 4, y: 4 }], countAs: 'window', createdAt: 11 },
+  { id: 'k3', kind: 'count', label: 'Lights', points: [{ x: 5, y: 5 }, { x: 6, y: 6 }], countAs: 'none', createdAt: 12 },
+];
+const totalsC = pageTotals(counted, 2.4, true);
+check('counts priced as doors / windows add to the door and window counts', totalsC.doorCount === 5 && totalsC.windowCount === 2, `${totalsC.doorCount} doors, ${totalsC.windowCount} windows`);
+check('a tally-only count changes nothing else', totalsC.netWallM2 === totalsO.netWallM2 && totalsC.ceilingM2 === totalsO.ceilingM2);
+const onC = computeQuote(totalsC, pbOn);
+const pagesC = [{ pageNum: 1, items: counted, defaultHeightM: 2.4, deduct: true }];
+for (const grouping of ['project', 'page', 'room', 'code'] as const) {
+  const gs = computeGroups(pagesC, pbOn, grouping, undefined, [pt1, pt2]);
+  const s2 = gs.reduce((t, g) => t + g.totalPrice, 0);
+  check(`${grouping} groups sum to the total with counted doors`, Math.abs(s2 - onC.totalPrice) < 1e-6, `${s2.toFixed(2)} vs ${onC.totalPrice.toFixed(2)}`);
+}
+const roomsC = computeGroups(pagesC, pbOn, 'room');
+check('counted doors land in "Not tied to a room" (counts have no room)', roomsC.find((g) => g.id.endsWith('-rest'))?.items.doors === 4);
+check('no group is made for a count itself', !roomsC.some((g) => g.id.startsWith('k')));
+
 // ---- paint order ----
 const ps = (g: number) => JSON.stringify(packSizes(g));
 check('pack sizes: 13.2 gal → 2 pails + 4 cans → 3 pails', ps(13.2) === '{"pails":3,"cans":0}', ps(13.2));

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { PagePoint, ToolMode, ViewTransform } from '../types';
 import { formatLength, pointDistance, type UnitSystem } from '../measure/units';
 import type { Measurement } from '../measure/measureStore';
-import { colorFor, chainColor } from '../measure/kindColors';
+import { colorFor, chainColor, KIND_COLORS } from '../measure/kindColors';
 import type { PageRotation } from '../measure/pageProps';
 
 /**
@@ -78,6 +78,10 @@ interface OverlayProps {
   onQuickAreaClick(p: PagePoint): void;
   /** p in stored page space; shown is the same point as displayed (rotated). */
   onOpeningClick(p: PagePoint, shown: PagePoint): void;
+  /** Count mode: a box dragged around one symbol (stored page space). */
+  onCountBox?(a: PagePoint, b: PagePoint): void;
+  /** Count mode: a plain click (add / remove a symbol on the active count). */
+  onCountClick?(p: PagePoint, tolPage: number): void;
   /** Bump to clear in-progress interaction (Escape). */
   resetSignal: number;
   /** Bump to finish the current chain (Enter / double-click). */
@@ -404,6 +408,31 @@ export default function Overlay(props: OverlayProps) {
           continue;
         }
         if (m.kind === 'area') continue; // Quick Area rooms render via their mask overlay
+        if (m.kind === 'count') {
+          const selected = interactive && m.id === props.selectedId;
+          const color = colorFor(m, props.dark);
+          ctx.strokeStyle = color;
+          ctx.fillStyle = color;
+          ctx.lineWidth = selected ? 2.5 : 1.5;
+          ctx.font = '600 10px "Segoe UI", system-ui, sans-serif';
+          m.points.forEach((p, i) => {
+            const x = sx(p);
+            const y = sy(p);
+            ctx.beginPath();
+            ctx.arc(x, y, selected ? 10 : 8, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.arc(x, y, 2, 0, Math.PI * 2);
+            ctx.fill();
+            if (selected) ctx.fillText(String(i + 1), x + 11, y - 7);
+          });
+          if (m.points.length && (props.showNamesOnPlan || selected)) {
+            const p = m.points[0];
+            // Well below the first marker; no ✕ while counting (drags search there).
+            drawLabel(sx(p), sy(p) + 34, `${m.label} × ${m.points.length}`, color, interactive && selected && mode !== 'count' ? m.id : undefined);
+          }
+          continue;
+        }
         if (m.kind === 'opening') {
           const selected = interactive && m.id === props.selectedId;
           const color = colorFor(m, props.dark);
@@ -514,7 +543,7 @@ export default function Overlay(props: OverlayProps) {
       const y1 = sy(boxRef.current);
       const x2 = sx(boxLive);
       const y2 = sy(boxLive);
-      ctx.strokeStyle = chainColor('ceiling', props.dark);
+      ctx.strokeStyle = mode === 'count' ? (props.dark ? KIND_COLORS.dark.count : KIND_COLORS.light.count) : chainColor('ceiling', props.dark);
       ctx.setLineDash([6, 4]);
       ctx.lineWidth = 2;
       ctx.strokeRect(Math.min(x1, x2), Math.min(y1, y2), Math.abs(x2 - x1), Math.abs(y2 - y1));
@@ -550,6 +579,16 @@ export default function Overlay(props: OverlayProps) {
     let best: string | null = null;
     let bestD = tol;
     for (const m of props.measurements) {
+      if (m.kind === 'count') {
+        for (const q of m.points) {
+          const d = pointDistance(p, q);
+          if (d < bestD) {
+            bestD = d;
+            best = m.id;
+          }
+        }
+        continue;
+      }
       if (m.kind === 'opening') {
         const d = pointDistance(p, m.point);
         if (d < bestD) {
@@ -587,6 +626,13 @@ export default function Overlay(props: OverlayProps) {
     downRef.current = pos;
     // Ceiling mode + Alt: drag out a rectangle instead of panning/clicking.
     if (e.button === 0 && e.altKey && mode === 'measure' && props.measureKind === 'ceiling') {
+      boxRef.current = toPage(pos.x, pos.y);
+      setBoxLive(boxRef.current);
+      return;
+    }
+    // Count mode: left-drag boxes the example symbol (pan with Space or
+    // the middle button); a press without a drag is a click.
+    if (e.button === 0 && !spaceDown && mode === 'count') {
       boxRef.current = toPage(pos.x, pos.y);
       setBoxLive(boxRef.current);
       return;
@@ -630,7 +676,7 @@ export default function Overlay(props: OverlayProps) {
     panRef.current = null;
     const down = downRef.current;
     downRef.current = null;
-    // Finish an Alt+drag ceiling box.
+    // Finish an Alt+drag ceiling box (or a Count search box).
     if (boxRef.current) {
       const start = boxRef.current;
       boxRef.current = null;
@@ -638,6 +684,11 @@ export default function Overlay(props: OverlayProps) {
       const p2 = toPage(pos.x, pos.y);
       const wPx = Math.abs(p2.x - start.x) * view.zoom;
       const hPx = Math.abs(p2.y - start.y) * view.zoom;
+      if (mode === 'count') {
+        if (wPx > 6 && hPx > 6) props.onCountBox?.(start, p2);
+        else if (down && Math.hypot(pos.x - down.x, pos.y - down.y) <= CLICK_SLOP) props.onCountClick?.(p2, 10 / view.zoom);
+        return;
+      }
       if (wPx > 6 && hPx > 6) {
         props.onFinishMeasurement([
           start,
@@ -735,7 +786,8 @@ export default function Overlay(props: OverlayProps) {
           mode === 'axisCheck' ||
           mode === 'measure' ||
           mode === 'quickArea' ||
-          mode === 'openings'
+          mode === 'openings' ||
+          mode === 'count'
         ? 'crosshair'
         : 'default';
 

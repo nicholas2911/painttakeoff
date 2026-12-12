@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import type { PaintCode } from '../quote/paintCodes';
 import type {
+  CountAs,
+  CountMeasurement,
   Measurement,
   OpeningMeasurement,
   OpeningSizes,
@@ -104,7 +106,7 @@ interface PanelPage {
   items: Measurement[];
 }
 
-type KindFilter = 'all' | 'walls' | 'ceilings' | 'trim' | 'rooms' | 'openings';
+type KindFilter = 'all' | 'walls' | 'ceilings' | 'trim' | 'rooms' | 'openings' | 'counts';
 
 interface PanelProps {
   items: Measurement[];
@@ -132,6 +134,7 @@ interface PanelProps {
   onOpenPaintCodes(): void;
   onSetOpeningSf(id: string, m2: number): void;
   onSetOpeningAssignment(id: string, assignedTo: string | null): void;
+  onSetCountAs(id: string, countAs: CountAs): void;
   onDelete(id: string): void;
   onClose(): void;
 }
@@ -172,7 +175,9 @@ export default function MeasurementsPanel(props: PanelProps) {
   const kindOf = (m: Measurement): Exclude<KindFilter, 'all'> =>
     m.kind === 'opening'
       ? 'openings'
-      : m.kind === 'ceiling'
+      : m.kind === 'count'
+        ? 'counts'
+        : m.kind === 'ceiling'
         ? 'ceilings'
         : m.kind === 'area'
           ? 'rooms'
@@ -216,6 +221,7 @@ export default function MeasurementsPanel(props: PanelProps) {
   const openings = items.filter(
     (m): m is OpeningMeasurement => m.kind === 'opening',
   ).filter(matches);
+  const counts = items.filter((m): m is CountMeasurement => m.kind === 'count').filter(matches);
 
   const filterNote: string | null =
     kindFilter === 'all'
@@ -228,6 +234,8 @@ export default function MeasurementsPanel(props: PanelProps) {
             ? `Showing trim only — ${formatLength(filtered.trim, units)} of trim`
             : kindFilter === 'rooms'
               ? `Showing rooms only — ${formatArea(filtered.floor, units)} of floor`
+              : kindFilter === 'counts'
+                ? `Showing counts only — ${shownItems.filter(matches).reduce((s, m) => s + (m.kind === 'count' ? m.points.length : 0), 0)} symbols`
               : `Showing openings only — ${filtered.openCount} opening${filtered.openCount === 1 ? '' : 's'} (${formatArea(filtered.openM2, units)})`;
 
   const commitRename = (id: string) => {
@@ -277,6 +285,7 @@ export default function MeasurementsPanel(props: PanelProps) {
   /** Color-dot class per kind — matches the canvas color language. */
   const dotClass = (m: Measurement): string => {
     if (m.kind === 'opening') return ''; // openings already have a typed dot
+    if (m.kind === 'count') return 'count';
     if (m.kind === 'ceiling') return 'ceiling';
     if (m.kind === 'area') return 'room';
     return (m.purpose ?? 'wall') === 'trim' ? 'trim' : 'wall';
@@ -290,6 +299,7 @@ export default function MeasurementsPanel(props: PanelProps) {
         : formatArea(m.totalMeters * (m.wallHeightM ?? props.defaultHeightM), units);
     if (m.kind === 'ceiling') return formatArea(m.areaM2, units);
     if (m.kind === 'area') return formatArea(m.floorAreaM2, units);
+    if (m.kind === 'count') return `× ${m.points.length}`;
     return `−${formatArea(m.sfM2, units)}`;
   };
 
@@ -302,7 +312,7 @@ export default function MeasurementsPanel(props: PanelProps) {
     >
       <div className="mp-main">
         {children}
-        {m.kind !== 'opening' && props.paintCodes.length > 0 && (
+        {m.kind !== 'opening' && m.kind !== 'count' && props.paintCodes.length > 0 && (
           <label className="mp-code-row" onClick={(e) => e.stopPropagation()}>
             Paint
             <select
@@ -418,6 +428,7 @@ export default function MeasurementsPanel(props: PanelProps) {
               ['trim', 'Trim'],
               ['rooms', 'Rooms'],
               ['openings', 'Openings'],
+              ['counts', 'Counts'],
             ] as const
           ).map(([value, label]) => (
             <button
@@ -481,10 +492,10 @@ export default function MeasurementsPanel(props: PanelProps) {
         {items.length === 0 && (
           <div className="mp-empty">
             Nothing measured on this page yet. Use <strong>Measure</strong>,{' '}
-            <strong>Quick Area</strong>, or <strong>Openings</strong>.
+            <strong>Quick Area</strong>, <strong>Openings</strong> or <strong>Count</strong>.
           </div>
         )}
-        {items.length > 0 && [...walls, ...rooms, ...ceilings, ...trims, ...openings].length === 0 && (
+        {items.length > 0 && [...walls, ...rooms, ...ceilings, ...trims, ...openings, ...counts].length === 0 && (
           <div className="mp-empty">Nothing matches this filter on this page.</div>
         )}
 
@@ -532,6 +543,38 @@ export default function MeasurementsPanel(props: PanelProps) {
                     </>
                   ))
                 : null,
+            )}
+          </Section>
+        )}
+
+        {counts.length > 0 && (
+          <Section title="Counts" count={counts.length}>
+            {counts.map((m) =>
+              rowShell(m, (
+                <>
+                  <div className="mp-row-top">
+                    {labelOf(m)}
+                    <span className="mp-value">× {m.points.length}</span>
+                    <select
+                      className="mp-assign mp-count-as"
+                      value={m.countAs}
+                      title="What this count is priced as"
+                      aria-label={`Count ${m.label} as`}
+                      onClick={(e) => e.stopPropagation()}
+                      onChange={(e) => props.onSetCountAs(m.id, e.target.value as CountAs)}
+                    >
+                      <option value="none">Just a tally</option>
+                      <option value="door">Doors &amp; frames</option>
+                      <option value="window">Window casings</option>
+                    </select>
+                  </div>
+                  <span className="mp-sub">
+                    {m.countAs === 'none'
+                      ? 'counted only — not priced'
+                      : `priced as ${m.points.length} ${m.countAs === 'door' ? 'door' : 'window casing'}${m.points.length === 1 ? '' : 's'} (Doors & frames)`}
+                  </span>
+                </>
+              )),
             )}
           </Section>
         )}
@@ -638,6 +681,7 @@ export default function MeasurementsPanel(props: PanelProps) {
         <span><i className="mp-dot trim" /> trim</span>
         <span><i className="mp-dot room" /> rooms</span>
         <span><i className="mp-dot opening" /> openings</span>
+        <span><i className="mp-dot count" /> counts</span>
       </div>
     </div>
   );

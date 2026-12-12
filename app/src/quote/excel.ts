@@ -68,6 +68,19 @@ function measurementRows(pages: PageInput[]): Cell[][] {
           '',
           '',
         ]);
+      } else if (m.kind === 'count') {
+        rows.push([
+          page.pageNum,
+          `${m.label} × ${m.points.length}`,
+          m.countAs === 'none' ? 'count' : `count (as ${m.countAs}s)`,
+          '',
+          '',
+          '',
+          '',
+          '',
+          '',
+          '',
+        ]);
       } else if (m.kind === 'opening') {
         rows.push([
           page.pageNum,

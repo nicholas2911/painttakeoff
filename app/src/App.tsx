@@ -31,6 +31,8 @@ import {
   type MeasurementMap,
   type OpeningSizes,
   type OpeningType,
+  type CountAs,
+  type CountMeasurement,
 } from './measure/measureStore';
 import {
   loadPageProps,
@@ -76,6 +78,8 @@ import {
   type ProjectMeta,
 } from './pdf/projectStore';
 import QuickAreaCard, { type QaValues } from './components/QuickAreaCard';
+import CountCard from './components/CountCard';
+import { findSymbols, countRasterScale } from './measure/symbolMatch';
 import OpeningPopover from './components/OpeningPopover';
 import PriceBookModal from './components/PriceBookModal';
 import QuoteView from './components/QuoteView';
@@ -117,6 +121,9 @@ import {
 } from './components/Modals';
 
 const AXIS_TOLERANCE = 0.02;
+/** Count strictness rungs (symbolMatch threshold); Stricter / Looser step. */
+const COUNT_STEPS = [0.08, 0.12, 0.15, 0.2, 0.25];
+const COUNT_DEFAULT_STEP = 2;
 const THEME_KEY = 'pt:v1:theme';
 
 type Theme = 'light' | 'dark';
@@ -208,6 +215,13 @@ export default function App() {
   const [renamingPresetId, setRenamingPresetId] = useState<string | null>(null);
   const [presetNameText, setPresetNameText] = useState('');
   const [pendingOpening, setPendingOpening] = useState<PagePoint | null>(null);
+  // ---- symbol counting ----
+  /** The last search: its count, page, example box (page points) and the
+   *  strictness rung — Stricter / Looser re-run it. */
+  const [countRun, setCountRun] = useState<{ id: string; page: number; box: { x: number; y: number; w: number; h: number }; step: number } | null>(null);
+  const [countBusy, setCountBusy] = useState(false);
+  /** Sharp page raster kept between re-runs (dropped on leaving Count). */
+  const countImgRef = useRef<{ plan: unknown; page: number; scale: number; img: ImageData } | null>(null);
   /** Same point in displayed (rotated) page space, for placing the popover. */
   const [pendingOpeningShown, setPendingOpeningShown] = useState<PagePoint | null>(null);
   const [openingSizes, setOpeningSizes] = useState<OpeningSizes>(() => loadOpeningSizes());
@@ -1010,7 +1024,7 @@ export default function App() {
   const setMeasurementPaintCode = useCallback(
     (id: string, codeId: string | null) => {
       const items = (measurements[pageNum] ?? []).map((m) =>
-        m.id === id && m.kind !== 'opening' ? { ...m, paintCode: codeId ?? undefined } : m,
+        m.id === id && m.kind !== 'opening' && m.kind !== 'count' ? { ...m, paintCode: codeId ?? undefined } : m,
       );
       persistMeasurements(pageNum, items);
     },
@@ -1020,6 +1034,117 @@ export default function App() {
   const renameMeasurement = useCallback(
     (id: string, label: string) => {
       const items = (measurements[pageNum] ?? []).map((m) => (m.id === id ? { ...m, label } : m));
+      persistMeasurements(pageNum, items);
+    },
+    [measurements, pageNum, persistMeasurements],
+  );
+
+  // ---------- symbol counting ----------
+  const runCount = useCallback(
+    async (box: { x: number; y: number; w: number; h: number }, step: number, existingId: string | null) => {
+      const viewer = viewerRef.current;
+      const size = viewer?.pageSize();
+      if (!viewer || !size || !plan) return;
+      const scale = countRasterScale(box.w, box.h, size.w, size.h);
+      setCountBusy(true);
+      // Let "Counting…" paint before the (synchronous) search.
+      await new Promise((r) => setTimeout(r, 30));
+      try {
+        let cached = countImgRef.current;
+        if (!cached || cached.plan !== plan || cached.page !== pageNum || cached.scale !== scale) {
+          const r = await viewer.getRasterAt(scale);
+          const ctx = r?.canvas.getContext('2d');
+          if (!r || !ctx) return;
+          cached = { plan, page: pageNum, scale, img: ctx.getImageData(0, 0, r.canvas.width, r.canvas.height) };
+          countImgRef.current = cached;
+        }
+        const hits = findSymbols(
+          cached.img,
+          { x: box.x * scale, y: box.y * scale, w: box.w * scale, h: box.h * scale },
+          { threshold: COUNT_STEPS[step] },
+        );
+        if (hits.length === 0) {
+          showToast('Nothing to count in that box — drag it around one symbol.');
+          return;
+        }
+        const points = hits.map((h) => ({ x: h.x / scale, y: h.y / scale }));
+        const items = activeMeasurements;
+        let id = existingId;
+        let next: Measurement[];
+        if (id && items.some((m) => m.id === id && m.kind === 'count')) {
+          next = items.map((m) => (m.id === id && m.kind === 'count' ? { ...m, points } : m));
+        } else {
+          id = newId();
+          const n = items.filter((m) => m.kind === 'count').length + 1;
+          next = [
+            ...items,
+            { id, kind: 'count' as const, label: `Count ${n}`, points, countAs: 'none' as const, createdAt: Date.now() },
+          ];
+        }
+        persistActive(pageNum, next);
+        setSelectedId(id);
+        setCountRun({ id, page: pageNum, box, step });
+        if (hits.length >= 500) showToast('Stopped at 500 — box just one symbol, not a piece of wall.');
+      } finally {
+        setCountBusy(false);
+      }
+    },
+    [plan, pageNum, activeMeasurements, persistActive, showToast],
+  );
+
+  const handleCountBox = useCallback(
+    (a: PagePoint, b: PagePoint) => {
+      if (countBusy) return;
+      const box = { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.abs(b.x - a.x), h: Math.abs(b.y - a.y) };
+      void runCount(box, COUNT_DEFAULT_STEP, null);
+    },
+    [countBusy, runCount],
+  );
+
+  /** Count mode click: on a marker of another count → select that count;
+   *  on a marker of the selected count → remove it; elsewhere → add one. */
+  const handleCountClick = useCallback(
+    (p: PagePoint, tol: number) => {
+      if (countBusy) return;
+      const items = activeMeasurements;
+      const near = (m: Measurement) =>
+        m.kind === 'count' ? m.points.findIndex((q) => pointDistance(q, p) < tol) : -1;
+      const sel = items.find((m) => m.id === selectedId && m.kind === 'count');
+      const other = items.find((m) => m.kind === 'count' && m.id !== selectedId && near(m) >= 0);
+      if (other) {
+        setSelectedId(other.id);
+        return;
+      }
+      if (!sel || sel.kind !== 'count') {
+        showToast('Drag a box around one symbol to count every copy on this page.');
+        return;
+      }
+      const i = near(sel);
+      const points = i >= 0 ? sel.points.filter((_, j) => j !== i) : [...sel.points, p];
+      if (points.length === 0) {
+        persistActive(pageNum, items.filter((m) => m.id !== sel.id));
+        setSelectedId(null);
+        showToast(`Removed ${sel.label}.`);
+        return;
+      }
+      persistActive(pageNum, items.map((m) => (m.id === sel.id ? { ...sel, points } : m)));
+    },
+    [countBusy, activeMeasurements, selectedId, persistActive, pageNum, showToast],
+  );
+
+  const updateActiveCount = useCallback(
+    (id: string, patch: Partial<Pick<CountMeasurement, 'label' | 'countAs'>>) => {
+      persistActive(
+        pageNum,
+        activeMeasurements.map((m) => (m.id === id && m.kind === 'count' ? { ...m, ...patch } : m)),
+      );
+    },
+    [activeMeasurements, persistActive, pageNum],
+  );
+
+  const setCountAs = useCallback(
+    (id: string, countAs: CountAs) => {
+      const items = (measurements[pageNum] ?? []).map((m) => (m.id === id && m.kind === 'count' ? { ...m, countAs } : m));
       persistMeasurements(pageNum, items);
     },
     [measurements, pageNum, persistMeasurements],
@@ -1349,6 +1474,10 @@ export default function App() {
     (m: ToolMode) => {
       setMode((prev) => {
         if (prev === 'quickArea' && m !== 'quickArea') cancelQa();
+        if (prev === 'count' && m !== 'count') {
+          setCountRun(null);
+          countImgRef.current = null;
+        }
         return m;
       });
       setToolHint(null);
@@ -1449,6 +1578,9 @@ export default function App() {
           if (!plan) break;
           if (scale) changeMode('quickArea');
           else setToolHint('quickArea');
+          break;
+        case 'k':
+          if (plan) changeMode('count');
           break;
         case 'o':
           if (plan) changeMode('openings');
@@ -1569,7 +1701,7 @@ export default function App() {
   const paintCodeUsage = useMemo(() => {
     const out: Record<string, number> = {};
     for (const pg of quotePages)
-      for (const m of pg.items) if (m.kind !== 'opening' && m.paintCode) out[m.paintCode] = (out[m.paintCode] ?? 0) + 1;
+      for (const m of pg.items) if ('paintCode' in m && m.paintCode) out[m.paintCode] = (out[m.paintCode] ?? 0) + 1;
     return out;
   }, [quotePages]);
 
@@ -2046,6 +2178,13 @@ export default function App() {
               : 'Click to start a line, keep clicking to add segments, double-click to finish. Drag always moves the plan. Ctrl+Z undoes.'}
         </StepBar>
       );
+    } else if (mode === 'count') {
+      stepBar = (
+        <StepBar kind="info" title="Count">
+          Drag a box around one symbol to find every copy on this page. Click markers to fix the count. Space-drag
+          moves the plan. Done when finished.
+        </StepBar>
+      );
     } else if (mode === 'openings') {
       stepBar = (
         <StepBar kind="info" title="Openings">
@@ -2281,6 +2420,8 @@ export default function App() {
             setPendingOpening(p);
             setPendingOpeningShown(shown);
           }}
+          onCountBox={handleCountBox}
+          onCountClick={handleCountClick}
           resetSignal={resetSignal}
           finishSignal={finishSignal}
           chainUndoSignal={chainUndoSignal}
@@ -2349,6 +2490,7 @@ export default function App() {
             onOpenPaintCodes={() => setPaintCodesOpen(true)}
             onSetOpeningSf={setOpeningSf}
             onSetOpeningAssignment={setOpeningAssignment}
+            onSetCountAs={setCountAs}
             onDelete={deleteMeasurement}
             onClose={() => {
               savePanelOpen(false);
@@ -2356,6 +2498,31 @@ export default function App() {
             }}
           />
         )}
+        {plan && mode === 'count' && (() => {
+          const sel = activeMeasurements.find((m): m is CountMeasurement => m.id === selectedId && m.kind === 'count') ?? null;
+          const run = countRun && sel && countRun.id === sel.id && countRun.page === pageNum ? countRun : null;
+          return (
+            <CountCard
+              count={sel}
+              busy={countBusy}
+              canRetune={!!run}
+              atStrictest={!run || run.step <= 0}
+              atLoosest={!run || run.step >= COUNT_STEPS.length - 1}
+              openingDoors={activeMeasurements.filter((m) => m.kind === 'opening' && m.openType === 'door').length}
+              pricingOn={effectivePriceBook.doorsFrames}
+              onRename={(label) => sel && updateActiveCount(sel.id, { label })}
+              onCountAs={(countAs) => sel && updateActiveCount(sel.id, { countAs })}
+              onStricter={() => run && void runCount(run.box, run.step - 1, run.id)}
+              onLooser={() => run && void runCount(run.box, run.step + 1, run.id)}
+              onDelete={() => {
+                if (!sel) return;
+                deleteActiveMeasurement(sel.id);
+                setCountRun(null);
+              }}
+              onDone={() => changeMode('pan')}
+            />
+          );
+        })()}
         {plan && qa && qaValues && (
           <QuickAreaCard
             values={qaValues}

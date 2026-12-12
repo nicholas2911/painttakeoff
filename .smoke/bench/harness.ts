@@ -5,6 +5,7 @@ import * as pdfjs from '../../app/node_modules/pdfjs-dist/build/pdf.mjs';
 import { fillRoomAt, roomNumbers } from '../../app/src/measure/quickArea';
 import { fillRoomAt as fillRoomAtV083 } from './quickArea-v083';
 import { readAreaLabels, printedAreaInRoom } from '../../app/src/pdf/areaLabels';
+import { findSymbols, countRasterScale } from '../../app/src/measure/symbolMatch';
 import { fillRoomAt as fillRoomAtSeal } from './quickArea-seal';
 
 pdfjs.GlobalWorkerOptions.workerSrc = '/pdf.worker.mjs';
@@ -22,12 +23,12 @@ async function open(url: string) {
   docUrl = url;
 }
 
-async function pageRaster(n: number) {
+async function pageRaster(n: number, fixedScale?: number) {
   const hit = raster.get(n);
-  if (hit) return hit;
+  if (hit && (fixedScale === undefined || hit.scale === fixedScale)) return hit;
   const page = await doc.getPage(n);
   const vp1 = page.getViewport({ scale: 1 });
-  const scale = Math.min(RASTER_MAX / vp1.width, RASTER_MAX / vp1.height);
+  const scale = fixedScale ?? Math.min(RASTER_MAX / vp1.width, RASTER_MAX / vp1.height);
   const canvas = document.createElement('canvas');
   canvas.width = Math.max(1, Math.round(vp1.width * scale));
   canvas.height = Math.max(1, Math.round(vp1.height * scale));
@@ -143,5 +144,26 @@ async function printedCheck(url: string, pageNum: number, points: { x: number; y
   return { ok: false, labels: labels.length, hit: null };
 }
 
-(window as any).bench = { measure, dumpRaster, printedCheck };
+/** Symbol counting on a real page: box (page points) → matches, plus the
+ *  sheet (or a crop) as a PNG with the hits circled. */
+async function symbolCount(url: string, pageNum: number, box: { x: number; y: number; w: number; h: number }, threshold?: number, crop?: { x: number; y: number; w: number; h: number }) {
+  await open(url);
+  const vp = (await doc.getPage(pageNum)).getViewport({ scale: 1 });
+  const r = await pageRaster(pageNum, countRasterScale(box.w, box.h, vp.width, vp.height));
+  const t0 = performance.now();
+  const hits = findSymbols(r.img, { x: box.x * r.scale, y: box.y * r.scale, w: box.w * r.scale, h: box.h * r.scale }, { threshold});
+  const ms = performance.now() - t0;
+  const c = document.createElement('canvas');
+  const cr = crop ? { x: crop.x * r.scale, y: crop.y * r.scale, w: crop.w * r.scale, h: crop.h * r.scale } : { x: 0, y: 0, w: r.canvas.width, h: r.canvas.height };
+  c.width = cr.w; c.height = cr.h;
+  const ctx = c.getContext('2d')!;
+  ctx.drawImage(r.canvas, -cr.x, -cr.y);
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = '#0066ff';
+  ctx.strokeRect(box.x * r.scale - cr.x, box.y * r.scale - cr.y, box.w * r.scale, box.h * r.scale);
+  for (const m of hits) { ctx.strokeStyle = m.score < 0.1 ? '#00a040' : '#e07000'; ctx.beginPath(); ctx.arc(m.x - cr.x, m.y - cr.y, 14, 0, Math.PI * 2); ctx.stroke(); }
+  return { n: hits.length, ms, scale: r.scale, scores: hits.map((m) => +m.score.toFixed(2)), png: c.toDataURL('image/png') };
+}
+
+(window as any).bench = { measure, dumpRaster, printedCheck, symbolCount };
 (window as any).benchReady = true;
