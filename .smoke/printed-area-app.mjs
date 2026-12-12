@@ -1,0 +1,94 @@
+/* Quick Area × printed room areas, end to end on a generated plan:
+ * two walled rooms at 1:100 on A4 landscape — OFFICE (4 × 5 m, label
+ * "20.0 m2") and STORE (3 × 5 m, "15.0 m2"), plus a "TOTAL 35 m2" note
+ * outside. Click inside OFFICE: the card must show the plan's 20 m², and
+ * "Use plan's area" must set the floor to it.  node printed-area-app.mjs */
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { chromium } from 'playwright-core';
+import { openPdf } from './helpers.mjs';
+
+const EXE = (await import('./chrome.mjs')).chromePath();
+const errors = [];
+const check = (n, ok, d = '') => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${n}${d ? `  (${d})` : ''}`); if (!ok) errors.push(n); };
+
+// ---------- a tiny hand-written PDF ----------
+const W = 842, H = 595;
+const PT_PER_M = 72 / 0.0254 / 100; // 1:100
+const ox = 200, oy = 200; // inner corner of OFFICE (PDF y is bottom-up)
+const office = { x: ox, y: oy, w: 4 * PT_PER_M, h: 5 * PT_PER_M };
+const store = { x: ox + office.w + 4, y: oy, w: 3 * PT_PER_M, h: 5 * PT_PER_M };
+const wall = (r) => `${(r.x - 2).toFixed(2)} ${(r.y - 2).toFixed(2)} ${(r.w + 4).toFixed(2)} ${(r.h + 4).toFixed(2)} re S`;
+const text = (x, y, s, size = 7) => `BT /F1 ${size} Tf ${x.toFixed(2)} ${y.toFixed(2)} Td (${s}) Tj ET`;
+const content = [
+  '4 w 0 0 0 RG',
+  wall(office),
+  wall(store),
+  text(office.x + 40, office.y + office.h / 2 + 4, 'OFFICE'),
+  text(office.x + 40, office.y + office.h / 2 - 6, '20.0 m2'),
+  text(store.x + 25, store.y + store.h / 2 + 4, 'STORE'),
+  text(store.x + 25, store.y + store.h / 2 - 6, '15.0 m2'),
+  text(ox, oy - 40, 'TOTAL FLOOR AREA 35 m2', 8),
+  text(W - 160, 40, 'GROUND FLOOR PLAN  1:100', 8),
+].join('\n');
+const objs = [
+  '<< /Type /Catalog /Pages 2 0 R >>',
+  '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+  `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>`,
+  `<< /Length ${content.length} >>\nstream\n${content}\nendstream`,
+  '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+];
+let pdf = '%PDF-1.4\n';
+const offs = [];
+objs.forEach((o, i) => { offs.push(pdf.length); pdf += `${i + 1} 0 obj\n${o}\nendobj\n`; });
+const xref = pdf.length;
+pdf += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n${offs.map((o) => `${String(o).padStart(10, '0')} 00000 n \n`).join('')}`;
+pdf += `trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+const PDF = path.join(os.tmpdir(), 'pt-printed-area.pdf');
+fs.writeFileSync(PDF, pdf, 'latin1');
+
+// ---------- drive the app ----------
+const browser = await chromium.launch({ executablePath: EXE });
+const page = await browser.newPage({ viewport: { width: 1500, height: 950 } });
+page.on('console', (m) => { if (m.type() === 'error') errors.push(`console: ${m.text()}`); });
+page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
+await page.goto('http://localhost:5199/', { waitUntil: 'networkidle' });
+await page.evaluate(() => localStorage.clear());
+await page.reload({ waitUntil: 'networkidle' });
+await openPdf(page, PDF);
+await page.selectOption('.preset-select', '1:100');
+await page.waitForSelector('.modal');
+await page.getByRole('button', { name: 'Skip this' }).click();
+await page.getByRole('button', { name: 'Quick Area' }).click();
+await page.waitForTimeout(400);
+
+const layer = await page.locator('.pdf-canvas').first().boundingBox();
+const toScreen = (x, yUp) => [layer.x + (x / W) * layer.width, layer.y + ((H - yUp) / H) * layer.height];
+const [cx, cy] = toScreen(office.x + office.w * 0.75, office.y + office.h * 0.25); // clear of the label
+await page.mouse.click(cx, cy);
+await page.waitForSelector('.qa-card, .toast', { timeout: 40000 }).catch(() => {});
+if (!(await page.locator('.qa-card').count())) { await page.screenshot({ path: '__printed-area-fail.png' }); console.log('toast:', await page.locator('.toast').textContent().catch(() => '-'), 'click', cx, cy, JSON.stringify(layer)); process.exit(1); }
+await page.locator('.qa-printed').waitFor({ timeout: 10000 }).catch(() => {});
+const printed = (await page.locator('.qa-printed').textContent().catch(() => '')) ?? '';
+const floorIn = page.locator('.qa-row', { hasText: 'Floor area' }).locator('input');
+const unit = (await page.locator('.qa-row', { hasText: 'Floor area' }).textContent()) ?? '';
+const plan = unit.includes('m²') ? 20 : Math.round(20 * 10.7639);
+check('card shows the plan\'s printed area for OFFICE', printed.includes('Plan says') && printed.includes(String(plan)), printed);
+check('it is OFFICE\'s label, not STORE\'s or the TOTAL', !printed.includes('161') && !printed.includes('15 m²') && !printed.includes('377'), printed);
+const measured = parseFloat(await floorIn.inputValue());
+console.log(`  measured ${measured} vs plan ${plan}`);
+check('the fill itself is close to the printed area (±8%)', Math.abs(measured / plan - 1) <= 0.08, `${measured}`);
+const useBtn = page.getByRole('button', { name: "Use plan's area" });
+if (await useBtn.count()) {
+  await useBtn.click();
+  check("'Use plan's area' sets the floor to the plan's figure", Math.round(parseFloat(await floorIn.inputValue())) === plan, await floorIn.inputValue());
+  check('then it reads as matching', ((await page.locator('.qa-printed').textContent()) ?? '').includes('✓'));
+} else {
+  check('fill matched the plan exactly (no button needed)', printed.includes('✓'), printed);
+}
+if (process.argv.includes('--shots')) await page.screenshot({ path: path.join(path.dirname(new URL(import.meta.url).pathname.slice(1)), '__printed-area.png') });
+
+await browser.close();
+console.log('errors:', errors.length ? errors : 'none');
+process.exit(errors.length ? 1 : 0);

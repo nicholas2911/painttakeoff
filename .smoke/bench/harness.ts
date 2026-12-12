@@ -4,6 +4,7 @@
 import * as pdfjs from '../../app/node_modules/pdfjs-dist/build/pdf.mjs';
 import { fillRoomAt, roomNumbers } from '../../app/src/measure/quickArea';
 import { fillRoomAt as fillRoomAtV083 } from './quickArea-v083';
+import { readAreaLabels, printedAreaInRoom } from '../../app/src/pdf/areaLabels';
 import { fillRoomAt as fillRoomAtSeal } from './quickArea-seal';
 
 pdfjs.GlobalWorkerOptions.workerSrc = '/pdf.worker.mjs';
@@ -116,5 +117,31 @@ async function dumpRaster(url: string, pageNum: number) {
   return { w: r.img.width, h: r.img.height, scale: r.scale, b64: btoa(bin) };
 }
 
-(window as any).bench = { measure, dumpRaster };
+/** App's printed-area check for one click: fill the room, then find the plan's
+ *  printed area inside it (the same code the Quick Area card uses). */
+async function printedCheck(url: string, pageNum: number, points: { x: number; y: number }[], pointsPerMeter: number) {
+  await open(url);
+  const r = await pageRaster(pageNum);
+  const labels = await readAreaLabels(await doc.getPage(pageNum));
+  for (const pt of points) {
+    const room = fillRoomAt(r.img, pt.x * r.scale, pt.y * r.scale, 1 / r.scale, pointsPerMeter);
+    if (!room) continue;
+    const hit = printedAreaInRoom(labels, room.area, pt);
+    const near = labels.reduce((b, l) => (Math.hypot(l.x - pt.x, l.y - pt.y) < Math.hypot(b.x - pt.x, b.y - pt.y) ? l : b), labels[0]);
+    let dbg = '';
+    if (near) {
+      const m = room.area;
+      const s = m.pointsPerPixel;
+      let hits = 0, tot = 0;
+      for (let y = Math.floor((near.y - near.h / 2) / s); y <= Math.ceil((near.y + near.h / 2) / s); y++)
+        for (let x = Math.floor((near.x - near.w / 2) / s); x <= Math.ceil((near.x + near.w / 2) / s); x++) { tot++; if (m.data[y * m.width + x]) hits++; }
+      let any = 0; for (let i = 0; i < m.data.length; i++) if (m.data[i]) any++;
+      dbg = `near ${near.text} at ${near.x.toFixed(0)},${near.y.toFixed(0)} box ${near.w.toFixed(0)}x${near.h.toFixed(0)} share ${hits}/${tot} · mask px ${any} · ppp ${s.toFixed(3)} · mask ${m.width}x${m.height}`;
+    }
+    return { ok: true, labels: labels.length, hit: hit ? { text: hit.label.text, m2: hit.label.m2, rooms: hit.rooms } : null, dbg };
+  }
+  return { ok: false, labels: labels.length, hit: null };
+}
+
+(window as any).bench = { measure, dumpRaster, printedCheck };
 (window as any).benchReady = true;

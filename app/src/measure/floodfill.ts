@@ -542,9 +542,12 @@ export function dilateMask(m: Uint8Array, w: number, h: number, passes: number):
 }
 
 /**
- * Grow a mask outward by up to `passes` pixels without entering `blocked`
- * (4-neighbour, one ring per pass). Used to bring a fill made against a
- * thickened barrier back out to the real wall lines.
+ * Grow a mask outward by up to `passes` pixels without entering `blocked`.
+ * Used to bring a fill made against a thickened barrier back out to the real
+ * wall lines. 8-neighbour (square rings), so a room's corners come back
+ * square — 4-neighbour growth chamfers every corner by passes²/2 px. A
+ * diagonal step needs one of its two side pixels open, so growth can't slip
+ * through a 1-px diagonal line.
  */
 export function growWithin(
   m: Uint8Array,
@@ -554,7 +557,40 @@ export function growWithin(
   passes: number,
 ): Uint8Array {
   if (passes <= 0) return m.slice();
-  return depthWithin(dilationDepth(m, w, h, passes, blocked), passes);
+  const n = w * h;
+  const out = m.slice();
+  const depth = new Uint8Array(n);
+  const queue = new Int32Array(n);
+  let head = 0;
+  let tail = 0;
+  for (let i = 0; i < n; i++) if (m[i]) queue[tail++] = i;
+  const limit = Math.min(passes, 254);
+  const open = (j: number) => !out[j] && !blocked[j];
+  const push = (j: number, d: number) => {
+    out[j] = 1;
+    depth[j] = d;
+    queue[tail++] = j;
+  };
+  while (head < tail) {
+    const i = queue[head++];
+    const d = depth[i];
+    if (d >= limit) continue;
+    const x = i % w;
+    const y = (i / w) | 0;
+    if (x < 2 || y < 2 || x > w - 3 || y > h - 3) continue; // never write the 1-px frame
+    const nd = d + 1;
+    const l = i - 1, r = i + 1, u = i - w, dn = i + w;
+    const lOpen = !blocked[l], rOpen = !blocked[r], uOpen = !blocked[u], dOpen = !blocked[dn];
+    if (open(l)) push(l, nd);
+    if (open(r)) push(r, nd);
+    if (open(u)) push(u, nd);
+    if (open(dn)) push(dn, nd);
+    if ((lOpen || uOpen) && open(u - 1)) push(u - 1, nd);
+    if ((rOpen || uOpen) && open(u + 1)) push(u + 1, nd);
+    if ((lOpen || dOpen) && open(dn - 1)) push(dn - 1, nd);
+    if ((rOpen || dOpen) && open(dn + 1)) push(dn + 1, nd);
+  }
+  return out;
 }
 
 /** 4-neighbour erosion of a mask by `passes` pixels. */

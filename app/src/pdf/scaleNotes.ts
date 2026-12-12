@@ -40,7 +40,8 @@ const NTS = /\bNOT\s+TO\s+SCALE\b|\bN\.?\s?T\.?\s?S\b\.?/i;
 const HALF_SIZE = /\bHALF[\s-]?SIZE\b|\bREDUCED\s+(?:PRINT|SIZE|SET)\b|\bPRINTED\s+AT\s+50\s*%/i;
 const HALF_SIZE_PAPERS = new Set(['TABLOID', 'A3']);
 
-interface Line {
+/** One merged run of text on a page (page space, scale 1). */
+export interface TextLine {
   str: string;
   x: number;
   y: number;
@@ -84,7 +85,7 @@ const PLAN_MIN_RATIO = 16;
  * Pick the sheet's plan scale from its text lines (page space, scale 1).
  * Pure, so it's unit-tested without a PDF.
  */
-export function scaleFromLines(lines: Line[], pageW: number, pageH: number): ScaleSuggestion | null {
+export function scaleFromLines(lines: TextLine[], pageW: number, pageH: number): ScaleSuggestion | null {
   const found: { ratio: number; note: string; paper?: string }[] = [];
   for (const l of lines) {
     const imp = IMPERIAL.exec(l.str);
@@ -142,14 +143,14 @@ export function scaleFromLines(lines: Line[], pageW: number, pageH: number): Sca
 }
 
 /** True when the sheet is marked NOT TO SCALE (or N.T.S.). */
-export function saysNotToScale(lines: Line[]): boolean {
+export function saysNotToScale(lines: TextLine[]): boolean {
   return lines.some((l) => NTS.test(l.str));
 }
 
 /** Text runs on one line that sit close together, merged ("1:100" "@ A1"). */
-function mergeLines(items: Line[]): Line[] {
+function mergeLines(items: TextLine[]): TextLine[] {
   const toks = items.filter((t) => t.str.trim()).sort((a, b) => a.y - b.y || a.x - b.x);
-  const out: Line[] = [];
+  const out: TextLine[] = [];
   for (const t of toks) {
     const last = out[out.length - 1];
     const h = last ? Math.max(last.h, t.h) : t.h;
@@ -165,18 +166,19 @@ function mergeLines(items: Line[]): Line[] {
 /** The sheet's written plan scale, plus a NOT TO SCALE flag when there's no
  *  plan scale to offer (NTS on a detail beside a scaled plan is ignored). */
 export async function readSheetScale(page: PDFPageProxy): Promise<SheetScale> {
-  const lines = await pageLines(page);
+  const lines = await readPageLines(page);
   const suggestion = lines ? scaleFromLines(lines.lines, lines.w, lines.h) : null;
   return { suggestion, notToScale: !suggestion && !!lines && saysNotToScale(lines.lines) };
 }
 
 /** The sheet's written plan scale, or null (scans, no note, NTS sheets). */
 export async function readScaleNote(page: PDFPageProxy): Promise<ScaleSuggestion | null> {
-  const lines = await pageLines(page);
+  const lines = await readPageLines(page);
   return lines ? scaleFromLines(lines.lines, lines.w, lines.h) : null;
 }
 
-async function pageLines(page: PDFPageProxy): Promise<{ lines: Line[]; w: number; h: number } | null> {
+/** The page's text, merged into lines (page space), or null for scans. */
+export async function readPageLines(page: PDFPageProxy): Promise<{ lines: TextLine[]; w: number; h: number } | null> {
   let tc;
   try {
     tc = await page.getTextContent();
@@ -184,7 +186,7 @@ async function pageLines(page: PDFPageProxy): Promise<{ lines: Line[]; w: number
     return null;
   }
   const vp = page.getViewport({ scale: 1 });
-  const items: Line[] = [];
+  const items: TextLine[] = [];
   for (const it of tc.items) {
     if (!('str' in it) || !it.str.trim()) continue;
     const t = Util.transform(vp.transform, it.transform);

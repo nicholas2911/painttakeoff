@@ -8,6 +8,8 @@ export interface QaValues {
   floorAreaM2: number;
   perimeterM: number;
   wallHeightM: number;
+  /** The room area printed on the plan inside this room, if any. */
+  printed?: { m2: number; text: string; rooms: number } | null;
 }
 
 export interface QaCutout {
@@ -35,6 +37,11 @@ export default function QuickAreaCard(props: {
 }) {
   const { values: v, units } = props;
   const wallAreaM2 = v.perimeterM * v.wallHeightM;
+  // The plan's own printed area for this room, when it has one.
+  const printed = v.printed ?? null;
+  const gap = printed ? v.floorAreaM2 / printed.m2 - 1 : 0;
+  // Two rooms' labels in one fill that's also too big: a leak, not a room.
+  const leaked = !!printed && printed.rooms > 1 && gap > 0.1;
 
   const areaToUi = (m2: number) =>
     units === 'metric' ? parseFloat(m2.toFixed(1)) : Math.round(m2 * SQFT_PER_M2);
@@ -79,6 +86,37 @@ export default function QuickAreaCard(props: {
         <span>Floor area ({units === 'metric' ? 'm²' : 'sq ft'})</span>
         {numInput(areaToUi(v.floorAreaM2), (x) => props.onChange({ ...v, floorAreaM2: areaFromUi(x) }))}
       </label>
+      {printed && leaked && (
+        <div className="qa-printed off">
+          <span>
+            This fill holds <strong>{printed.rooms}</strong> rooms' printed areas and is bigger than the plan says — it
+            probably leaked through a doorway. Cancel and click again, or cut out the extra.
+          </span>
+        </div>
+      )}
+      {printed && !leaked && (
+        <div className={`qa-printed ${Math.abs(gap) <= 0.05 ? 'ok' : 'off'}`}>
+          <span>
+            Plan says <strong>{formatArea(printed.m2, units)}</strong>
+            {Math.abs(gap) <= 0.005 ? (
+              ' ✓'
+            ) : (
+              <>
+                {' '}· measured {gap > 0 ? '+' : ''}
+                {(gap * 100).toFixed(0)}%
+              </>
+            )}
+            {(gap > 0.6 || gap < -0.4) && (
+              <span className="qa-printed-hint">A gap that big usually means the scale is off.</span>
+            )}
+          </span>
+          {Math.abs(gap) > 0.005 && (
+            <button className="tool" onClick={() => props.onChange({ ...v, floorAreaM2: printed.m2 })}>
+              Use plan's area
+            </button>
+          )}
+        </div>
+      )}
       <label className="qa-row">
         <span>Perimeter, rough ({units === 'metric' ? 'm' : 'ft'})</span>
         {numInput(lenToUi(v.perimeterM), (x) => props.onChange({ ...v, perimeterM: lenFromUi(x) }))}

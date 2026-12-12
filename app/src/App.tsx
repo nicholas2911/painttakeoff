@@ -43,6 +43,7 @@ import {
 import { loadPresets, savePresets, MAX_PRESETS, type ToolPreset } from './measure/toolPresets';
 import { findTextAt, plausibleDimension } from './pdf/dimensions';
 import { readSheetScale, type SheetScale } from './pdf/scaleNotes';
+import { printedAreaInRoom, readAreaLabels, type AreaLabel } from './pdf/areaLabels';
 import {
   floodFillFromBarrier,
   maskPixelCount,
@@ -171,6 +172,10 @@ export default function App() {
   const [qa, setQa] = useState<QaSession | null>(null);
   /** Quick Area's prepared page (~20 MB of masks) — dropped on page change. */
   const roomFinderRef = useRef<{ raster: PageRaster; finder: RoomFinder } | null>(null);
+  /** Room areas printed on the current page (read once per page). */
+  const areaLabelsRef = useRef<{ key: string; labels: Promise<AreaLabel[]> } | null>(null);
+  /** Bumped per room fill, so a late printed-area lookup can't land on the next room. */
+  const qaFillSeq = useRef(0);
   const [qaValues, setQaValues] = useState<QaValues | null>(null);
   const [qaBusy, setQaBusy] = useState(false);
   const [liveMeasure, setLiveMeasure] = useState<LiveMeasure | null>(null);
@@ -1130,7 +1135,19 @@ export default function App() {
             floorAreaM2: nums.floorAreaM2,
             perimeterM: nums.perimeterM,
             wallHeightM: prev?.wallHeightM ?? defaultHeightM,
+            printed: null,
           }));
+          // The plan's own printed area for this room, if it has one.
+          const key = `${plan.fingerprint}:${pageNum}`;
+          if (areaLabelsRef.current?.key !== key) {
+            areaLabelsRef.current = { key, labels: plan.doc.getPage(pageNum).then(readAreaLabels).catch(() => []) };
+          }
+          const fillSeq = ++qaFillSeq.current;
+          void areaLabelsRef.current.labels.then((labels) => {
+            if (fillSeq !== qaFillSeq.current) return;
+            const hit = printedAreaInRoom(labels, room.area, p);
+            if (hit) setQaValues((v) => (v ? { ...v, printed: { m2: hit.label.m2, text: hit.label.text, rooms: hit.rooms } } : v));
+          });
         } else if (qa.sub === 'cutout') {
           // Cut out: flood the non-barrier region at the click; whatever of
           // it lies inside the measured room is subtracted.

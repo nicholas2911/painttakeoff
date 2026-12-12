@@ -3450,3 +3450,37 @@ input[type='range'] {
 .inv-billto-name {
   font-weight: 600;
 }
+
+/* Quick Area: the room area printed on the plan, beside the measurement */
+.qa-printed {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 2px 0 6px;
+  padding: 6px 9px;
+  border-radius: var(--radius-sm);
+  font-size: 12.5px;
+}
+
+.qa-printed.ok {
+  background: var(--ok-soft);
+  color: var(--ok);
+}
+
+.qa-printed.off {
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+
+.qa-printed .tool {
+  padding: 3px 8px;
+  font-size: 12px;
+}
+
+.qa-printed-hint {
+  display: block;
+  margin-top: 2px;
+  font-size: 11.5px;
+  opacity: 0.85;
+}

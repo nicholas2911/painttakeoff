@@ -107,3 +107,28 @@ viewer now frees the page you leave (flipping all pages: 45 → 11 MB).
 - Done in round 2: the app reads the sheet's scale note and offers it.
 - 5 of 50 public sources served bot-check pages instead of the PDF (left out).
 - One file is a malformed PDF; the app shows a friendly "wouldn't open" toast.
+
+## Round 3 (2026-12-12): square corners + printed-area check
+
+**Square corners.** The grow-back after the doorway seal was 4-neighbour,
+so every convex room corner came back chamfered (≈ D²/2 px lost per
+corner — visible as an octagonal fill). growWithin is now 8-neighbour with
+no diagonal slip between two blocked pixels.
+
+| engine | trusted: found / ≤10% / ≤25% / median miss / bias | all: ≤10% / ≤25% |
+|---|---|---|
+| shipped v0.8.4 | 101 / 28 / 53 / 22.0% / −11.8% | 34 / 65 |
+| square corners | 102 / 31 / 59 / 18.0% / −9.7% | 39 / 72 |
+
+31 labels better, 19 worse (±3 pts); click time 121 → 110 ms. The research
+guess that the ~10% bias is "net vs gross" is only partly true — about 2
+points of it was corner chamfering.
+
+**Printed-area check** (`app/src/pdf/areaLabels.ts`, `bench/printed-check.mjs`).
+When the room's area is printed on the plan, Quick Area shows it next to
+the measurement and offers "Use plan's area". On 113 filled bench rooms the
+lookup finds the room's own label 83 times, a neighbour's 7 (all leaks),
+none 23 — every "none" is a fill that was itself wrong (0.02–0.5× or
+1.6–79× the truth), never a good fill whose label was missed. "2+ printed
+areas in a fill that's also >10% too big" flags a leak: 2/68 bad fills,
+0/22 false alarms.
