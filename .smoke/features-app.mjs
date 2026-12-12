@@ -124,8 +124,19 @@ check('the saved invoice says the quote changed', await page.locator('.invoice-s
 await page.locator('.invoice-stale').getByRole('button', { name: 'Update from quote' }).click();
 const invText = (await page.locator('.invoice-doc').textContent()) ?? '';
 check('after updating, the invoice carries a doors & frames line', invText.includes('Doors & frames'));
-await page.keyboard.press('Escape');
-await page.waitForTimeout(300);
+await page.locator('.invoice-modal').getByRole('button', { name: 'Close', exact: true }).click();
+await page.locator('.invoice-modal').waitFor({ state: 'detached' });
+
+// ---------- paint order ----------
+await page.getByRole('button', { name: 'Quote' }).click();
+await page.locator('.quote-modal').waitFor();
+await page.locator('.quote-order .quote-why-toggle').click();
+const orderText = (await page.locator('.quote-order-table').textContent()) ?? '';
+check('paint order lists PT-1 Regal Select · Chantilly Lace · Eggshell for walls', orderText.includes('PT-1Regal Select · Chantilly Lace · Eggshellwalls'), orderText.slice(0, 120));
+check('…and the untagged ceiling separately', orderText.includes('Ceilings (no paint code)'));
+check('trim (PT-2) needs no gallons, so no PT-2 line', !orderText.includes('PT-2'));
+if (SHOTS) await page.locator('.quote-order').screenshot({ path: '__feat-order.png' });
+await page.getByRole('button', { name: 'Close' }).click();
 
 console.log('errors:', errors.length ? errors : 'none');
 await browser.close();

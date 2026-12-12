@@ -19,6 +19,7 @@ import { computeGroups, computeQuote, pageTotals } from '../app/src/quote/quote'
 import { ONTARIO_DEFAULTS } from '../app/src/quote/priceBook';
 import { nextPaintCode, loadPaintCodes, savePaintCodes, type PaintCode } from '../app/src/quote/paintCodes';
 import type { Measurement } from '../app/src/measure/measureStore';
+import { gallonsFor, packSizes, paintOrder, paintOrderText } from '../app/src/quote/materials';
 
 const errors: string[] = [];
 export const check = (name: string, ok: boolean, detail = '') => {
@@ -136,6 +137,23 @@ for (const grouping of ['project', 'page', 'room', 'code'] as const) {
 const rooms = computeGroups(pagesO, pbOn, 'room');
 check('a door assigned to a wall is priced in that wall\'s group', rooms.find((g) => g.id === 'w1')?.items.doors === 1);
 check('the unassigned door lands in "Not tied to a room"', rooms.find((g) => g.id.endsWith('-rest'))?.items.doors === 1);
+
+// ---- paint order ----
+const ps = (g: number) => JSON.stringify(packSizes(g));
+check('pack sizes: 13.2 gal → 2 pails + 4 cans → 3 pails', ps(13.2) === '{"pails":3,"cans":0}', ps(13.2));
+check('pack sizes: 7.1 gal → 1 pail + 3 cans', ps(7.1) === '{"pails":1,"cans":3}', ps(7.1));
+check('pack sizes: 0.4 gal → 1 can; 0 → nothing', ps(0.4) === '{"pails":0,"cans":1}' && ps(0) === '{"pails":0,"cans":0}');
+check('gallons: 750 SF × 2 coats ÷ 375 × 1.10 = 4.4', Math.abs(gallonsFor(750, ONTARIO_DEFAULTS, false) - 4.4) < 1e-9);
+check('gallons still computed in simple $/SF wall mode', gallonsFor(750, { ...ONTARIO_DEFAULTS, wallPricingMode: 'simple' }, false) > 0);
+const codeGroups = computeGroups(pages, ONTARIO_DEFAULTS, 'code', undefined, [pt1, pt2]);
+const order = paintOrder(codeGroups, [pt1, pt2], ONTARIO_DEFAULTS);
+check('order: PT-1 (walls + ceilings), PT-2, untagged walls', order.map((l) => `${l.label}:${l.surfaces}`).join('|') === 'PT-1:walls + ceilings|PT-2:walls|Walls (no paint code):walls', order.map((l) => `${l.label}:${l.surfaces}`).join('|'));
+const sf = (m2: number) => m2 * 10.7639;
+check('PT-1 gallons = hall walls + ceiling', Math.abs(order[0].gallons - gallonsFor(sf(25), ONTARIO_DEFAULTS, false) - gallonsFor(sf(20), ONTARIO_DEFAULTS, false)) < 1e-9);
+const twin = { ...pt2, id: 'c', code: 'PT-3', product: pt1.product, colour: pt1.colour, sheen: pt1.sheen };
+const merged = paintOrder(computeGroups(pages.map((p) => ({ ...p, items: p.items.map((m) => (m.id === 'w2' ? { ...m, paintCode: 'c' } : m)) })), ONTARIO_DEFAULTS, 'code', undefined, [pt1, twin]), [pt1, twin], ONTARIO_DEFAULTS);
+check('two codes with the same paint merge into one order line', merged[0].label === 'PT-1, PT-3' && merged.length === 2);
+check('copyable text names product, colour, sheen and pack', paintOrderText(order, 'Job').includes('PT-1: Regal Select, Chantilly Lace, Eggshell —'));
 
 console.log('errors:', errors.length ? errors : 'none');
 process.exit(errors.length ? 1 : 0);

@@ -46,6 +46,7 @@ import { readSheetScale, type SheetScale } from './pdf/scaleNotes';
 import { printedAreaInRoom, readAreaLabels, type AreaLabel } from './pdf/areaLabels';
 import { loadPaintCodes, savePaintCodes, type PaintCode } from './quote/paintCodes';
 import PaintCodesModal from './components/PaintCodesModal';
+import { paintOrder } from './quote/materials';
 import {
   floodFillFromBarrier,
   maskPixelCount,
@@ -1705,6 +1706,17 @@ export default function App() {
     () => computeGroups(quotePages, effectivePriceBook, quoteGrouping, pageLabelOf, paintCodes),
     [quotePages, effectivePriceBook, quoteGrouping, pageLabelOf, paintCodes],
   );
+  // The paint order always comes from the per-code breakdown, whatever
+  // breakdown the quote is showing.
+  const paintOrderLines = useMemo(
+    () =>
+      paintOrder(
+        computeGroups(quotePages, effectivePriceBook, 'code', pageLabelOf, paintCodes),
+        paintCodes,
+        effectivePriceBook,
+      ),
+    [quotePages, effectivePriceBook, pageLabelOf, paintCodes],
+  );
 
   // ---------- card actions + invoice ----------
   const openProjectWithQuote = useCallback(
@@ -1858,9 +1870,10 @@ export default function App() {
       priceBook: effectivePriceBook,
       groups: quoteGroups,
       addOns: addOnsPriced.items,
+      paintOrder: paintOrderLines,
     });
     showToast('Quote spreadsheet downloaded.');
-  }, [plan, quotePages, quote, effectivePriceBook, quoteGroups, addOnsPriced, showToast]);
+  }, [plan, quotePages, quote, effectivePriceBook, quoteGroups, addOnsPriced, paintOrderLines, showToast]);
 
   const areaOverlays = useMemo<AreaOverlay[]>(() => {    const list: AreaOverlay[] = [];
     const pushRooms = (items: Measurement[], opacity: number) => {
@@ -2521,6 +2534,8 @@ export default function App() {
       )}
       {quoteOpen && (
         <QuoteView
+          paintOrder={paintOrderLines}
+          projectName={currentProject?.name ?? plan?.name ?? 'project'}
           quote={quote}
           grouping={quoteGrouping}
           groups={quoteGroups}

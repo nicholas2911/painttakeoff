@@ -1,4 +1,5 @@
 import * as XLSX from 'xlsx';
+import type { PaintOrderLine } from './materials';
 import type { Measurement, OpeningMeasurement } from '../measure/measureStore';
 import { marginFromMarkup, type PriceBook } from './priceBook';
 import type { AddOnPriced, Quote, QuoteGroup } from './quote';
@@ -248,6 +249,7 @@ export function exportQuoteXlsx(opts: {
   priceBook: PriceBook;
   groups: QuoteGroup[];
   addOns?: AddOnPriced[];
+  paintOrder?: PaintOrderLine[];
 }): void {
   const addOns = opts.addOns ?? [];
   const wb = XLSX.utils.book_new();
@@ -260,5 +262,15 @@ export function exportQuoteXlsx(opts: {
   const ws3 = XLSX.utils.aoa_to_sheet(breakdownRows(opts.groups, opts.quote, opts.priceBook, addOns));
   ws3['!cols'] = [{ wch: 26 }, { wch: 26 }, { wch: 16 }, { wch: 10 }, { wch: 6 }, { wch: 13 }, { wch: 9 }, { wch: 12 }, { wch: 12 }];
   XLSX.utils.book_append_sheet(wb, ws3, 'Breakdown');
+  if (opts.paintOrder?.length) {
+    const ws4 = XLSX.utils.aoa_to_sheet([
+      ['Paint order'],
+      [],
+      ['Code', 'Product', 'Colour', 'Sheen', 'For', 'Gallons', '5-gal pails', '1-gal cans'],
+      ...opts.paintOrder.map((l) => [l.label, l.product, l.colour, l.sheen, l.surfaces, +l.gallons.toFixed(1), l.pails, l.cans]),
+    ]);
+    ws4['!cols'] = [{ wch: 24 }, { wch: 24 }, { wch: 22 }, { wch: 11 }, { wch: 16 }, { wch: 9 }, { wch: 11 }, { wch: 10 }];
+    XLSX.utils.book_append_sheet(wb, ws4, 'Paint order');
+  }
   XLSX.writeFile(wb, opts.fileName);
 }

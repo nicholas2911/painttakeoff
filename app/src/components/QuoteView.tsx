@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { packText, paintOrderText, type PaintOrderLine } from '../quote/materials';
 import type { AddOnPriced, AddOnSource, ManualAddOn, Quote, QuoteGroup, QuoteGrouping } from '../quote/quote';
 import { ADD_ON_SOURCES, explainAddOns, explainQuote, fmtMoney } from '../quote/quote';
 import type { PriceBook } from '../quote/priceBook';
@@ -33,10 +34,15 @@ export default function QuoteView(props: {
   onAddAddOn(a: Omit<ManualAddOn, 'id'>): void;
   onUpdateAddOn(id: string, patch: Partial<ManualAddOn>): void;
   onRemoveAddOn(id: string): void;
+  /** Gallons per product × colour × sheen (from paint codes). */
+  paintOrder: PaintOrderLine[];
+  projectName: string;
 }) {
   const q = props.quote;
   const pb = props.priceBook;
   const [showWhy, setShowWhy] = useState(false);
+  const [showOrder, setShowOrder] = useState(false);
+  const [orderCopied, setOrderCopied] = useState(false);
   const [newAddOn, setNewAddOn] = useState<{ source: AddOnSource; label: string; qty: string }>({
     source: 'trim',
     label: '',
@@ -361,6 +367,57 @@ export default function QuoteView(props: {
             </div>
           ))}
         </div>
+
+        {props.paintOrder.length > 0 && (
+          <div className="quote-why quote-order">
+            <button className="quote-why-toggle" onClick={() => setShowOrder((s) => !s)}>
+              {showOrder ? '▾' : '▸'} Paint order ({props.paintOrder.reduce((t, l) => t + l.gallons, 0).toFixed(1)} gal)
+            </button>
+            {showOrder && (
+              <div className="quote-order-body">
+                <table className="quote-order-table">
+                  <thead>
+                    <tr>
+                      <th>Code</th>
+                      <th>Product · colour · sheen</th>
+                      <th>For</th>
+                      <th className="num">Gallons</th>
+                      <th className="num">Buy</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {props.paintOrder.map((l) => (
+                      <tr key={l.label}>
+                        <td>{l.label}</td>
+                        <td>{[l.product, l.colour, l.sheen].filter(Boolean).join(' · ') || <em>not specified</em>}</td>
+                        <td>{l.surfaces}</td>
+                        <td className="num">{l.gallons.toFixed(1)}</td>
+                        <td className="num">{packText(l)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                <div className="quote-order-foot">
+                  <span>
+                    {pb.coats} coat{pb.coats === 1 ? '' : 's'} at {pb.coverage[pb.coverageChoice]} SF/gal plus waste, from
+                    your Price Book.{' '}
+                    {props.paintOrder.some((l) => !l.product) && 'Add paint codes to split it by colour.'}
+                  </span>
+                  <button
+                    className="tool"
+                    onClick={() => {
+                      void navigator.clipboard
+                        ?.writeText(paintOrderText(props.paintOrder, props.projectName))
+                        .then(() => setOrderCopied(true));
+                    }}
+                  >
+                    {orderCopied ? 'Copied ✓' : 'Copy list'}
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
 
         <div className="quote-why">
           <button className="quote-why-toggle" onClick={() => setShowWhy((s) => !s)}>
