@@ -130,7 +130,7 @@ await page.locator('.invoice-modal').waitFor({ state: 'detached' });
 // ---------- paint order ----------
 await page.getByRole('button', { name: 'Quote' }).click();
 await page.locator('.quote-modal').waitFor();
-await page.locator('.quote-order .quote-why-toggle').click();
+await page.locator('.quote-order-toggle').click();
 const orderText = (await page.locator('.quote-order-table').textContent()) ?? '';
 check('paint order lists PT-1 Regal Select · Chantilly Lace · Eggshell for walls', orderText.includes('PT-1Regal Select · Chantilly Lace · Eggshellwalls'), orderText.slice(0, 120));
 check('…and the untagged ceiling separately', orderText.includes('Ceilings (no paint code)'));

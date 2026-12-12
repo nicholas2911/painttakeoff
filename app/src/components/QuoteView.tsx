@@ -369,8 +369,8 @@ export default function QuoteView(props: {
         </div>
 
         {props.paintOrder.length > 0 && (
-          <div className="quote-why quote-order">
-            <button className="quote-why-toggle" onClick={() => setShowOrder((s) => !s)}>
+          <div className="quote-order">
+            <button className="quote-order-toggle" onClick={() => setShowOrder((s) => !s)}>
               {showOrder ? '▾' : '▸'} Paint order ({props.paintOrder.reduce((t, l) => t + l.gallons, 0).toFixed(1)} gal)
             </button>
             {showOrder && (

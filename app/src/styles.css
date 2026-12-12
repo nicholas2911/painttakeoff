@@ -2005,13 +2005,15 @@ body {
   width: 80px;
 }
 
-.quote-why {
+.quote-why,
+.quote-order {
   margin-top: 14px;
   border-top: 1px solid var(--border);
   padding-top: 10px;
 }
 
-.quote-why-toggle {
+.quote-why-toggle,
+.quote-order-toggle {
   background: none;
   border: none;
   color: var(--accent-strong);
