@@ -47,6 +47,8 @@ import { printedAreaInRoom, readAreaLabels, type AreaLabel } from './pdf/areaLab
 import { loadPaintCodes, savePaintCodes, type PaintCode } from './quote/paintCodes';
 import PaintCodesModal from './components/PaintCodesModal';
 import { paintOrder } from './quote/materials';
+import { loadProposal, saveProposal, scopeLines, taxPhrase, unitPrices, type ProposalDraft } from './quote/proposal';
+import ProposalView from './components/ProposalView';
 import {
   floodFillFromBarrier,
   maskPixelCount,
@@ -214,6 +216,8 @@ export default function App() {
   const [priceBookOpen, setPriceBookOpen] = useState(false);
   const [paintCodes, setPaintCodesState] = useState<PaintCode[]>([]);
   const [paintCodesOpen, setPaintCodesOpen] = useState(false);
+  const [proposalOpen, setProposalOpen] = useState(false);
+  const [proposal, setProposalState] = useState<ProposalDraft | null>(null);
   const [business, setBusiness] = useState<BusinessProfile>(() => loadBusiness());
   const [quoteOpen, setQuoteOpen] = useState(false);
   // ---------- projects / dashboard ----------
@@ -1545,7 +1549,9 @@ export default function App() {
       setQuoteOverridesState(loadQuoteOverrides(currentProject.id));
       setAddOnsState(loadAddOns(currentProject.id));
       setPaintCodesState(loadPaintCodes(currentProject.id));
+      setProposalState(loadProposal(currentProject.id));
     } else {
+      setProposalState(null);
       setQuoteOverridesState({});
       setAddOnsState([]);
       setPaintCodesState([]);
@@ -1708,15 +1714,39 @@ export default function App() {
   );
   // The paint order always comes from the per-code breakdown, whatever
   // breakdown the quote is showing.
-  const paintOrderLines = useMemo(
-    () =>
-      paintOrder(
-        computeGroups(quotePages, effectivePriceBook, 'code', pageLabelOf, paintCodes),
-        paintCodes,
-        effectivePriceBook,
-      ),
+  const codeGroups = useMemo(
+    () => computeGroups(quotePages, effectivePriceBook, 'code', pageLabelOf, paintCodes),
     [quotePages, effectivePriceBook, pageLabelOf, paintCodes],
   );
+  const paintOrderLines = useMemo(
+    () => paintOrder(codeGroups, paintCodes, effectivePriceBook),
+    [codeGroups, paintCodes, effectivePriceBook],
+  );
+
+  // ---------- client proposal ----------
+  const setProposal = useCallback(
+    (d: ProposalDraft) => {
+      setProposalState(d);
+      if (currentProject) saveProposal(currentProject.id, d);
+    },
+    [currentProject],
+  );
+  const saveProposalPdf = useCallback(async () => {
+    if (!currentProject) return;
+    const base = currentProject.name.replace(/[^a-z0-9-_ ]/gi, '').trim() || 'project';
+    const bridge = window.painttakeoff;
+    if (bridge?.printPdf) {
+      try {
+        const out = await bridge.printPdf(`${base}-proposal.pdf`);
+        showToast(`Proposal saved to ${out}`);
+      } catch (err) {
+        console.error(err);
+        showToast('Couldn’t save the PDF — try again.');
+      }
+    } else {
+      window.print();
+    }
+  }, [currentProject, showToast]);
 
   // ---------- card actions + invoice ----------
   const openProjectWithQuote = useCallback(
@@ -2509,6 +2539,21 @@ export default function App() {
           </div>
         </div>
       )}
+      {proposalOpen && proposal && currentProject && (
+        <ProposalView
+          business={business}
+          client={currentProject.company ?? ''}
+          projectName={currentProject.name}
+          scope={scopeLines(quote, effectivePriceBook, codeGroups, addOnsPriced.items)}
+          unitPrices={unitPrices(effectivePriceBook)}
+          totalPrice={quote.totalPrice + addOnsPriced.price}
+          taxPhrase={taxPhrase(taxRowsFor(business.province))}
+          draft={proposal}
+          onChange={setProposal}
+          onSavePdf={saveProposalPdf}
+          onClose={() => setProposalOpen(false)}
+        />
+      )}
       {paintCodesOpen && (
         <PaintCodesModal
           codes={paintCodes}
@@ -2534,6 +2579,10 @@ export default function App() {
       )}
       {quoteOpen && (
         <QuoteView
+          onCreateProposal={() => {
+            setQuoteOpen(false);
+            setProposalOpen(true);
+          }}
           paintOrder={paintOrderLines}
           projectName={currentProject?.name ?? plan?.name ?? 'project'}
           quote={quote}

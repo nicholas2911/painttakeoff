@@ -21,6 +21,7 @@ export default function QuoteView(props: {
   onGroupingChange(g: QuoteGrouping): void;
   onExport(): void;
   onCreateInvoice(): void;
+  onCreateProposal(): void;
   onClose(): void;
   /** Effective price book for this quote (Price Book defaults + any
    *  per-quote overrides already merged in). */
@@ -446,6 +447,9 @@ export default function QuoteView(props: {
           </button>
           <button className="tool" onClick={props.onExport}>
             Export to Excel
+          </button>
+          <button className="tool" onClick={props.onCreateProposal}>
+            Client proposal
           </button>
           <button className="tool go-button" onClick={props.onCreateInvoice}>
             Create invoice

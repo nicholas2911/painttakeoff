@@ -138,6 +138,27 @@ check('trim (PT-2) needs no gallons, so no PT-2 line', !orderText.includes('PT-2
 if (SHOTS) await page.locator('.quote-order').screenshot({ path: '__feat-order.png' });
 await page.getByRole('button', { name: 'Close' }).click();
 
+// ---------- client proposal ----------
+await page.getByRole('button', { name: 'Quote' }).click();
+await page.locator('.quote-modal').waitFor();
+const quotePrice = ((await page.locator('.quote-price').textContent()) ?? '').match(/\$[\d,]+\.\d\d/)?.[0];
+await page.getByRole('button', { name: 'Client proposal' }).click();
+await page.locator('.proposal-doc').waitFor();
+const prop = (await page.locator('.proposal-doc').textContent()) ?? '';
+check('proposal: from your business, prepared for the client', prop.includes('Smith Painting Ltd.') && prop.includes('Acme Property Mgmt') && prop.includes('Harbour Office'));
+check('proposal scope lists PT-1 walls by paint code', /PT-1 · Regal Select · Chantilly Lace · Eggshell: walls \d/.test(prop), prop.slice(prop.indexOf('included'), prop.indexOf('included') + 160));
+check('proposal scope includes the doors and frames line', prop.includes('Doors and frames: 1 door (both sides) and frame'));
+check('proposal has the default exclusions', prop.includes('Prefinished or factory-finished doors'));
+check('proposal total matches the quote price, plus NS HST', !!quotePrice && prop.includes(quotePrice) && prop.includes('plus HST (14%)'), quotePrice);
+check('proposal shows prices for changes', prop.includes('Door (both sides) and frame') && prop.includes('per hour'));
+await page.getByRole('button', { name: '+ Add an option' }).click();
+await page.getByLabel('Option amount').fill('450');
+check('an added option shows as an add, outside the total', ((await page.locator('.prop-table').first().textContent()) ?? '').includes('Add'));
+if (SHOTS) await page.locator('.proposal-doc').screenshot({ path: '__feat-proposal.png' });
+await page.locator('.proposal-modal').getByRole('button', { name: 'Close', exact: true }).click();
+const saved = await page.evaluate(() => Object.keys(localStorage).some((k) => k.startsWith('pt:v1:proposal:') && localStorage.getItem(k).includes('450')));
+check('proposal edits are saved with the project', saved);
+
 console.log('errors:', errors.length ? errors : 'none');
 await browser.close();
 process.exit(errors.length ? 1 : 0);

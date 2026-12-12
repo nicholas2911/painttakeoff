@@ -20,6 +20,7 @@ import { ONTARIO_DEFAULTS } from '../app/src/quote/priceBook';
 import { nextPaintCode, loadPaintCodes, savePaintCodes, type PaintCode } from '../app/src/quote/paintCodes';
 import type { Measurement } from '../app/src/measure/measureStore';
 import { gallonsFor, packSizes, paintOrder, paintOrderText } from '../app/src/quote/materials';
+import { loadProposal, saveProposal, scopeLines, taxPhrase, unitPrices, DEFAULT_EXCLUSIONS } from '../app/src/quote/proposal';
 
 const errors: string[] = [];
 export const check = (name: string, ok: boolean, detail = '') => {
@@ -154,6 +155,26 @@ const twin = { ...pt2, id: 'c', code: 'PT-3', product: pt1.product, colour: pt1.
 const merged = paintOrder(computeGroups(pages.map((p) => ({ ...p, items: p.items.map((m) => (m.id === 'w2' ? { ...m, paintCode: 'c' } : m)) })), ONTARIO_DEFAULTS, 'code', undefined, [pt1, twin]), [pt1, twin], ONTARIO_DEFAULTS);
 check('two codes with the same paint merge into one order line', merged[0].label === 'PT-1, PT-3' && merged.length === 2);
 check('copyable text names product, colour, sheen and pack', paintOrderText(order, 'Job').includes('PT-1: Regal Select, Chantilly Lace, Eggshell —'));
+
+// ---- proposal ----
+check('tax phrase: ON', taxPhrase(taxRowsFor('ON')) === 'plus HST (13%)', taxPhrase(taxRowsFor('ON')));
+check('tax phrase: QC lists both', taxPhrase(taxRowsFor('QC')) === 'plus GST (5%) and QST (9.975%)', taxPhrase(taxRowsFor('QC')));
+check('tax phrase: BC skips the PST row that is off', taxPhrase(taxRowsFor('BC')) === 'plus GST (5%)', taxPhrase(taxRowsFor('BC')));
+const up = unitPrices(ONTARIO_DEFAULTS);
+const upOf = (l: string) => up.find((x) => x.label.startsWith(l))?.price ?? -1;
+check('unit price: trim = $2.50 × 1.30', Math.abs(upOf('Additional trim') - 3.25) < 1e-9);
+check('unit price: walls per SF matches the quote rate', Math.abs(upOf('Additional walls') - computeQuote({ ...pageTotals([], 2.4, true), netWallM2: 100 / 10.7639 }, ONTARIO_DEFAULTS).walls.price / 100) < 1e-9);
+check('unit price: hour = $55 × 1.30', Math.abs(upOf('Extra work') - 71.5) < 1e-9);
+const qOn = computeQuote(pageTotals(withOpenings, 2.4, true), pbOn);
+const scope = scopeLines(qOn, pbOn, computeGroups(pagesO, pbOn, 'code', undefined, [pt1, pt2]), []);
+check('scope: one line per paint code', scope.some((s) => s.startsWith('PT-1 · Regal Select')) && scope.some((s) => s.startsWith('PT-2')));
+check('scope: doors and windows line', scope.includes('Doors and frames: 2 doors (both sides) and frames, 1 window casing'), scope.join(' | '));
+const plain = scopeLines(qOn, pbOn, computeGroups(pagesO, pbOn, 'code', undefined, []), []);
+check('scope without codes: walls / ceilings / trim lines', plain.some((s) => s.startsWith('Walls: ')) && plain.some((s) => s.startsWith('Ceilings: ')) && plain.some((s) => s.startsWith('Trim and baseboard: ')));
+store.clear();
+check('new project proposal starts from the defaults', loadProposal('p1').exclusions.length === DEFAULT_EXCLUSIONS.length && loadProposal('p1').showUnitPrices);
+saveProposal('p1', { ...loadProposal('p1'), exclusions: ['Only this'], alternates: [{ id: 'a', text: 'Accent wall', amount: 250 }] });
+check('proposal edits persist per project', loadProposal('p1').exclusions[0] === 'Only this' && loadProposal('p1').alternates[0].amount === 250 && loadProposal('p2').exclusions.length === DEFAULT_EXCLUSIONS.length);
 
 console.log('errors:', errors.length ? errors : 'none');
 process.exit(errors.length ? 1 : 0);

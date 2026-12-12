@@ -3,7 +3,7 @@ import type { InvoiceDraft, InvoiceLine } from '../invoice/invoiceModel';
 import { invoiceMath } from '../invoice/invoiceModel';
 import { fmtMoney } from '../quote/quote';
 
-function EditableText(props: {
+export function EditableText(props: {
   value: string;
   className?: string;
   onChange(v: string): void;
