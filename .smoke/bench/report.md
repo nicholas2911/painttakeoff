@@ -1,6 +1,6 @@
 # Quick Area accuracy benchmark — engine: current
 
-Run 2026-12-13 16:10 · 45 files · 307 printed room areas · 79 s
+Run 2026-12-13 17:36 · 45 files · 307 printed room areas · 80 s
 
 | | count | share |
 |---|---|---|
@@ -8,7 +8,7 @@ Run 2026-12-13 16:10 · 45 files · 307 printed room areas · 79 s
 | Within 10% of printed area | 39 | 13% |
 | Within 25% | 72 | 23% |
 | Median error (filled) | -23.7% | |
-| Median time per click | 120 ms | |
+| Median time per click | 123 ms | |
 | Measured to wall centres: within 10% / 25% / median error | 53 / 81 | -15.3% |
 | Measured to outside of walls: within 10% / 25% / median error | 52 / 83 | -7.6% |
 
