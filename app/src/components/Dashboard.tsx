@@ -59,6 +59,11 @@ const WHATS_NEW: Record<string, string[]> = {
     'Count tool: box one symbol, such as a door tag, and every copy on the page is found. Counts can be priced as doors and frames, which the quote now prices per door, frame and window casing.',
     'Your business on invoices with the right taxes for your province, markup vs profit margin side by side, a check of the plan’s printed room area in Quick Area, and warnings for half-size and “not to scale” sheets.',
   ],
+  '0.8.6': [
+    'Scale check from the plan itself: the dimensions written on the drawing confirm your scale, or tell you which scale they actually fit, with a one-click fix.',
+    'Details at their own scale: box a drawing on the sheet (e.g. a 1:20 detail beside a 1:100 plan) and measurements inside it use its scale.',
+    'Quick Area also gives the room to the wall centres and to the outside of the walls, so it lines up with the area printed on the plan. Scanned sheets are now flagged up front.',
+  ],
 };
 
 const TIPS = [
