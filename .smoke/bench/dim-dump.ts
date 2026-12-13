@@ -1,0 +1,13 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { pageDimTexts, pageSegments, measureDimensions } from '../../app/src/pdf/dimensionCheck';
+const [file, pg, out] = process.argv.slice(3);
+const CORPUS = path.resolve(process.cwd(), '../sample-plans/corpus');
+const legacy = pathToFileURL(path.resolve(process.cwd(), '../app/node_modules/pdfjs-dist/legacy/build/pdf.mjs')).href;
+const { getDocument } = await import(/* @vite-ignore */ legacy);
+const doc = await getDocument({ data: new Uint8Array(fs.readFileSync(path.join(CORPUS, file))), verbosity: 0, isEvalSupported: false }).promise;
+const page = await doc.getPage(+pg);
+const ms = measureDimensions(await pageDimTexts(page), await pageSegments(page));
+fs.writeFileSync(out, JSON.stringify(ms.map((m) => ({ ...m.dim, at: m.at, spans: m.spans }))));
+console.log(ms.length, 'dims');

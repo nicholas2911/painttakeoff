@@ -8,7 +8,7 @@ import {
   type PageScale,
   type ScaleMap,
 } from './measure/scaleStore';
-import { pointsPerMeterFromRatio } from './measure/presets';
+import { formatRatio, pointsPerMeterFromRatio } from './measure/presets';
 import { formatLength, pointDistance, type UnitSystem } from './measure/units';
 import {
   loadMeasurements,
@@ -44,7 +44,8 @@ import {
 } from './measure/pageProps';
 import { loadPresets, savePresets, MAX_PRESETS, type ToolPreset } from './measure/toolPresets';
 import { findTextAt, plausibleDimension } from './pdf/dimensions';
-import { readSheetScale, type SheetScale } from './pdf/scaleNotes';
+import { readPageLines, readSheetScale, scaleRatiosOnSheet, type SheetScale } from './pdf/scaleNotes';
+import { judgeScale, readDimensions, type DimMeasure } from './pdf/dimensionCheck';
 import { printedAreaInRoom, readAreaLabels, type AreaLabel } from './pdf/areaLabels';
 import { loadPaintCodes, savePaintCodes, type PaintCode } from './quote/paintCodes';
 import PaintCodesModal from './components/PaintCodesModal';
@@ -1177,6 +1178,59 @@ export default function App() {
     };
   }, [plan, pageNum, scale]);
 
+  // The plan's own written dimensions, read once per page once it has a
+  // scale: they confirm the scale, or show it's off.
+  const [dimRead, setDimRead] = useState<{ key: string; ms: DimMeasure[]; multiScale: boolean } | null>(null);
+  const dimCacheRef = useRef(new Map<string, { key: string; ms: DimMeasure[]; multiScale: boolean }>());
+  const dimKey = plan ? `${plan.fingerprint}:${pageNum}` : '';
+  const hasScale = !!scale;
+  useEffect(() => {
+    if (!plan || !hasScale) return;
+    const cached = dimCacheRef.current.get(dimKey);
+    if (cached) {
+      setDimRead(cached);
+      return;
+    }
+    let live = true;
+    void plan.doc
+      .getPage(pageNum)
+      .then(async (page) => {
+        const [ms, lines] = await Promise.all([readDimensions(page), readPageLines(page)]);
+        const read = { key: dimKey, ms, multiScale: lines ? scaleRatiosOnSheet(lines.lines).length > 1 : false };
+        dimCacheRef.current.set(dimKey, read);
+        if (live) setDimRead(read);
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [plan, pageNum, dimKey, hasScale]);
+  const dimVerdict = useMemo(
+    () => (scale && dimRead?.key === dimKey ? judgeScale(dimRead.ms, scale.pointsPerMeter) : null),
+    [scale, dimRead, dimKey],
+  );
+  const dimWarning =
+    dimVerdict?.kind === 'disagree' && !dimRead?.multiScale && !scale?.dimsIgnored ? dimVerdict : null;
+  // Dimensions agree: the scale is confirmed, no double-check needed.
+  // Disagree: close the double-check prompt so the warning is seen.
+  useEffect(() => {
+    if (!scale || !dimVerdict) return;
+    if (dimVerdict.kind === 'agree' && !scale.verified) {
+      setPageScale({
+        ...scale,
+        verified: true,
+        axisCheckPassed: true,
+        confirmedByDims: dimVerdict.check.agree,
+        timestamp: Date.now(),
+      });
+      setFlow((f) => (f.step === 'axisPrompt' ? { step: 'idle' } : f));
+      showToast(`Scale confirmed ✓ ${dimVerdict.check.agree} dimensions written on the plan match it.`);
+    } else if (dimWarning) {
+      setFlow((f) => (f.step === 'axisPrompt' ? { step: 'idle' } : f));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dimVerdict]);
+
   // Changing page abandons anything half-done on the old page: an unfinished
   // chain, the first click of a scale, an open Quick Area room. Otherwise the
   // next click lands on the NEW page and mixes the two (a scale built from
@@ -2269,6 +2323,32 @@ export default function App() {
               know. If the plan already says its scale, pick it from <strong>Common scales…</strong> instead.
             </>
           )}
+        </StepBar>
+      );
+    } else if (dimWarning && scale) {
+      const ex = dimWarning.check.examples[0];
+      stepBar = (
+        <StepBar kind="action" title="Check the scale">
+          The plan's own dimensions don't fit <strong>{formatRatio(scale.pointsPerMeter)}</strong>:{' '}
+          {dimWarning.check.agree} of them fit <strong>1:{dimWarning.ratio}</strong>
+          {ex && (
+            <>
+              {' '}
+              (“{ex.text}” is drawn {formatLength(ex.spanPt / scale.pointsPerMeter, units)} long at{' '}
+              {formatRatio(scale.pointsPerMeter)})
+            </>
+          )}
+          .{' '}
+          <button className="tool go-button step-bar-action" onClick={() => applyScaleRatio(dimWarning.ratio)}>
+            Use 1:{dimWarning.ratio}
+          </button>{' '}
+          <button
+            className="tool step-bar-action"
+            onClick={() => setPageScale({ ...scale, dimsIgnored: true })}
+            title="Keep this scale — e.g. you checked it against a known length"
+          >
+            Keep {formatRatio(scale.pointsPerMeter)}
+          </button>
         </StepBar>
       );
     } else {

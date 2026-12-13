@@ -1,0 +1,13 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { readPageLines } from '../../app/src/pdf/scaleNotes';
+const [file, pg, pat] = process.argv.slice(3);
+const CORPUS = path.resolve(process.cwd(), '../sample-plans/corpus');
+const legacy = pathToFileURL(path.resolve(process.cwd(), '../app/node_modules/pdfjs-dist/legacy/build/pdf.mjs')).href;
+const { getDocument } = await import(/* @vite-ignore */ legacy);
+const doc = await getDocument({ data: new Uint8Array(fs.readFileSync(path.join(CORPUS, file))), verbosity: 0, isEvalSupported: false }).promise;
+const page = await doc.getPage(+pg);
+const r = await readPageLines(page);
+console.log('page', r!.w.toFixed(0), 'x', r!.h.toFixed(0));
+for (const l of r!.lines) if (new RegExp(pat, 'i').test(l.str)) console.log(l.str, '@', l.x.toFixed(0), l.y.toFixed(0));

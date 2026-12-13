@@ -42,7 +42,14 @@ for (const c of CASES) {
     await btn.click();
     await page.waitForTimeout(400);
     const prompt = await page.locator('.modal-title').allTextContents();
-    check(`${c.file}: applying it starts the double-check`, prompt.some((t) => /double-check/i.test(t)), prompt.join(' | '));
+    // v0.8.6: when the plan's written dimensions agree, the scale is
+    // confirmed outright and the double-check prompt closes.
+    const confirmed = async () => ((await page.locator('.scale-badge').textContent().catch(() => '')) ?? '').includes('Scale is set');
+    let ok = prompt.some((t) => /double-check/i.test(t)) || (await confirmed());
+    if (ok && !(await confirmed())) {
+      await page.waitForTimeout(6000); // the dimension read may still confirm it
+    }
+    check(`${c.file}: applying it starts the double-check (or the plan's dimensions confirm it)`, ok, prompt.join(' | '));
     await page.getByRole('button', { name: 'Skip this' }).click().catch(() => {});
     const badge = (await page.locator('.tb-right').textContent()) ?? '';
     check(`${c.file}: scale badge shows 1:${c.ratio}`, badge.includes(`1:${c.ratio}`), badge.slice(0, 60));

@@ -11,6 +11,11 @@ export interface PageScale {
   method: 'calibrated' | 'preset' | 'auto';
   axisCheckPassed: boolean;
   timestamp: number;
+  /** Confirmed by this many dimensions written on the plan. */
+  confirmedByDims?: number;
+  /** The user chose to keep this scale although the plan's dimensions
+   *  pointed elsewhere. */
+  dimsIgnored?: boolean;
 }
 
 export type ScaleMap = Record<number, PageScale>;

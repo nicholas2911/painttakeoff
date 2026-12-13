@@ -142,6 +142,26 @@ export function scaleFromLines(lines: TextLine[], pageW: number, pageH: number):
   return out;
 }
 
+/** Every distinct scale written on the sheet, details included (a sheet of
+ *  details at several scales has more than one). */
+export function scaleRatiosOnSheet(lines: TextLine[]): number[] {
+  const ratios = new Set<number>();
+  for (const l of lines) {
+    const imp = IMPERIAL.exec(l.str);
+    if (imp) {
+      const inchesPerFoot = fraction(imp[1]);
+      if (inchesPerFoot > 0 && inchesPerFoot <= 12) ratios.add(Math.round((12 / inchesPerFoot) * 100) / 100);
+      continue;
+    }
+    const met = METRIC.exec(l.str);
+    if (met && !/\d\s*:\s*\d{2,4}\s*:/.test(l.str)) {
+      const ratio = parseInt(met[1], 10);
+      if (ratio >= 2 && ratio <= 2500) ratios.add(ratio);
+    }
+  }
+  return [...ratios];
+}
+
 /** True when the sheet is marked NOT TO SCALE (or N.T.S.). */
 export function saysNotToScale(lines: TextLine[]): boolean {
   return lines.some((l) => NTS.test(l.str));
