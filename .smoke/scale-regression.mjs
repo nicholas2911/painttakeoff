@@ -5,7 +5,7 @@
  *  c) click-DRAG works for the double-check (field habit).
  */
 import { chromium } from 'playwright-core';
-import { openPdf, reopenProject } from './helpers.mjs';
+import { openPdf, reopenProject , skipDoubleCheck } from './helpers.mjs';
 
 const EXE =
   (await import('./chrome.mjs')).chromePath();
@@ -58,7 +58,7 @@ await page.keyboard.press('ArrowRight');
 await page.waitForTimeout(900);
 await page.selectOption('.preset-select', '1:96');
 await page.waitForSelector('.modal');
-await page.getByRole('button', { name: 'Skip this' }).click();
+await skipDoubleCheck(page);
 check('page 2 has own unconfirmed preset', (await badge())?.includes('1:96') && (await badge())?.includes('not confirmed'));
 
 await page.keyboard.press('ArrowLeft');

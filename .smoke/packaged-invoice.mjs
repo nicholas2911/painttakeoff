@@ -1,4 +1,5 @@
 /* Packaged: invoice creation + real printToPDF in Electron. */
+import { skipDoubleCheck } from './helpers.mjs';
 import { _electron as electron } from 'playwright-core';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -35,7 +36,7 @@ await page.waitForFunction(() => document.querySelector('.pdf-canvas')?.width > 
 await page.waitForTimeout(500);
 await page.selectOption('.preset-select', '1:75');
 await page.waitForSelector('.modal');
-await page.getByRole('button', { name: 'Skip this' }).click();
+await skipDoubleCheck(page);
 await page.getByRole('button', { name: 'Measure', exact: true }).click();
 const box = await page.locator('.viewer').boundingBox();
 await page.mouse.click(box.x + 400, box.y + 400);

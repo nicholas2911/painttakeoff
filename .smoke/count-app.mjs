@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { chromium } from 'playwright-core';
-import { openPdf } from './helpers.mjs';
+import { openPdf , skipDoubleCheck } from './helpers.mjs';
 
 const EXE = (await import('./chrome.mjs')).chromePath();
 const errors = [];
@@ -74,7 +74,7 @@ await page.reload({ waitUntil: 'networkidle' });
 await openPdf(page, PDF);
 await page.selectOption('.preset-select', '1:100');
 await page.waitForSelector('.modal');
-await page.getByRole('button', { name: 'Skip this' }).click();
+await skipDoubleCheck(page);
 
 await page.getByRole('button', { name: 'Count', exact: true }).click();
 await page.locator('.count-card').waitFor();

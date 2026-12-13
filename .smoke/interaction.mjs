@@ -1,6 +1,6 @@
 /* v0.3 interaction model: drag always pans, click acts, Ctrl+Z undo, snapping. */
 import { chromium } from 'playwright-core';
-import { openPdf, reopenProject } from './helpers.mjs';
+import { openPdf, reopenProject , skipDoubleCheck } from './helpers.mjs';
 
 const EXE =
   (await import('./chrome.mjs')).chromePath();
@@ -25,7 +25,7 @@ await page.reload({ waitUntil: 'networkidle' });
   await openPdf(page, PDF);
 await page.selectOption('.preset-select', '1:48');
 await page.waitForSelector('.modal');
-await page.getByRole('button', { name: 'Skip this' }).click();
+await skipDoubleCheck(page);
 
 const box = await page.locator('.viewer').boundingBox();
 const cx = box.x + 700, cy = box.y + 400;

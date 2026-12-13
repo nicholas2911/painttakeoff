@@ -1,3 +1,4 @@
+import { skipDoubleCheck } from './helpers.mjs';
 import { chromium } from 'playwright-core';
 const EXE = (await import('./chrome.mjs')).chromePath();
 const PDF = 'C:/Users/Nicholas/Desktop/coding/paint-takeoff/friend-examples/2 Drawings - Architectural.pdf';
@@ -13,7 +14,7 @@ await page.locator('.page-input').blur();
 await page.waitForTimeout(1000);
 await page.selectOption('.preset-select', '1:75');
 await page.waitForSelector('.modal');
-await page.getByRole('button', { name: 'Skip this' }).click();
+await skipDoubleCheck(page);
 await page.getByRole('button', { name: 'Measure', exact: true }).click();
 await page.locator('.kind-picker button', { hasText: 'Ceiling' }).click();
 const cbox = await page.locator('.pdf-canvas').boundingBox();

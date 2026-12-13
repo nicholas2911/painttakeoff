@@ -4,6 +4,7 @@
  *  - a PDF path passed as a command-line arg auto-opens
  * Run: node electron-test.mjs [path-to-exe]
  */
+import { skipDoubleCheck } from './helpers.mjs';
 import { _electron as electron } from 'playwright-core';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -81,7 +82,7 @@ try {
   if (!preview?.includes('= 10 ft 6 in')) flowErrors.push(`bad preview: ${preview}`);
   await page.locator('.modal-actions').getByRole('button', { name: 'Set Scale' }).click();
   await page.waitForSelector('.modal'); // double-check prompt
-  await page.getByRole('button', { name: 'Skip this' }).click();
+  await skipDoubleCheck(page);
   const badge = await page.locator('.scale-badge').textContent();
   if (!badge?.includes('Scale not confirmed')) flowErrors.push(`bad badge: ${badge}`);
   console.log('guided flow in packaged app: OK (badge =', badge?.trim() + ')');

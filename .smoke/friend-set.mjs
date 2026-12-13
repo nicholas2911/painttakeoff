@@ -4,7 +4,7 @@
  * Run with the dev server on :5199.
  */
 import { chromium } from 'playwright-core';
-import { openPdf, reopenProject } from './helpers.mjs';
+import { openPdf, reopenProject , skipDoubleCheck } from './helpers.mjs';
 
 const EXE =
   (await import('./chrome.mjs')).chromePath();
@@ -98,7 +98,7 @@ check('1:75 preset listed', options.some((o) => o.includes('1:75 (metric floor p
 check('1:25/1:30/1:40 also listed', ['1:25', '1:30', '1:40'].every((s) => options.some((o) => o.includes(s))));
 await page.selectOption('.preset-select', '1:75');
 await page.waitForSelector('.modal'); // double-check prompt
-await page.getByRole('button', { name: 'Skip this' }).click();
+await skipDoubleCheck(page);
 const badge = await page.locator('.scale-badge').textContent();
 console.log('  after preset:', badge?.trim());
 check('1:75 preset applies', badge?.includes('Scale not confirmed') && badge?.includes('1:75'));

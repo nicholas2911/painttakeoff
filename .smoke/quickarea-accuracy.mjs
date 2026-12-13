@@ -4,7 +4,7 @@
  * Prints before/after/true numbers.
  */
 import { chromium } from 'playwright-core';
-import { openPdf, reopenProject } from './helpers.mjs';
+import { openPdf, reopenProject , skipDoubleCheck } from './helpers.mjs';
 
 const EXE =
   (await import('./chrome.mjs')).chromePath();
@@ -70,8 +70,15 @@ await page.locator('.page-input').blur();
 await page.waitForTimeout(1000);
 await page.selectOption('.preset-select', '1:75');
 await page.waitForSelector('.modal');
-await page.getByRole('button', { name: 'Skip this' }).click();
+await skipDoubleCheck(page);
 await page.locator('.unit-toggle button', { hasText: 'ft & in' }).click();
+
+// Room points were picked on this layout of the sheet; the toolbar can wrap
+// differently (e.g. a shorter scale badge once the plan's dimensions confirm
+// the scale), so map them onto wherever the sheet is drawn now.
+const REF_BOX = { x: 228.75, y: 214, width: 1042.5, height: 695 };
+const box = await page.locator('.viewer canvas').first().boundingBox();
+const at = ([x, y]) => [box.x + ((x - REF_BOX.x) / REF_BOX.width) * box.width, box.y + ((y - REF_BOX.y) / REF_BOX.height) * box.height];
 
 // ---- ground truth traces with the Ceiling tool ----
 await page.getByRole('button', { name: 'Measure', exact: true }).click();
@@ -85,8 +92,8 @@ for (const room of ROOMS) {
     console.log(`  printed-dims truth ${room.name}: ${truths[room.name].toFixed(0)} sq ft`);
     continue;
   }
-  for (const [x, y] of room.trace) await page.mouse.click(x, y);
-  const [lx, ly] = room.trace[room.trace.length - 1];
+  for (const [x, y] of room.trace.map(at)) await page.mouse.click(x, y);
+  const [lx, ly] = at(room.trace[room.trace.length - 1]);
   await page.mouse.dblclick(lx, ly);
   await page.waitForTimeout(400);
   const row = page.locator('.mp-row', { hasText: 'Ceiling' }).last();
@@ -98,10 +105,12 @@ for (const room of ROOMS) {
 // ---- Quick Area flood fill on the same rooms ----
 await page.getByRole('button', { name: 'Quick Area' }).click();
 await page.waitForTimeout(500);
+
 for (const room of ROOMS) {
-  await page.mouse.click(room.click[0], room.click[1]);
+  await page.mouse.click(...at(room.click));
   await page.waitForSelector('.qa-card', { timeout: 40000 });
   const fill = parseFloat(await page.locator('.qa-row').nth(1).locator('input').inputValue());
+  if (process.env.QA_SHOT) await page.screenshot({ path: `${process.env.QA_SHOT}/${room.name.replace(/ /g, '_')}.png` });
   const truth = truths[room.name];
   const before = BEFORE[room.name];
   const dev = Math.abs(fill - truth) / truth;

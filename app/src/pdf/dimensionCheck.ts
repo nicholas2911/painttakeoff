@@ -372,22 +372,29 @@ export interface ScaleCheck {
 export function scaleFromDimensions(ms: DimMeasure[]): ScaleCheck | null {
   if (ms.length < 4) return null;
   const cands = ms.map((m) => m.spans.map((s) => s / m.dim.meters));
-  const votes = (k: number) => {
+  // Each dimension votes once, weighted by how closely its best span fits:
+  // the real scale gets near-exact fits, a stray tick only loose ones.
+  const scored = (k: number) => {
     const hit: number[] = [];
+    let score = 0;
     cands.forEach((ks, i) => {
       let best = Infinity;
       for (const x of ks) if (Math.abs(x / k - 1) <= 0.02 && Math.abs(x / k - 1) < Math.abs(best / k - 1)) best = x;
-      if (best !== Infinity) hit.push(i);
+      if (best !== Infinity) {
+        hit.push(i);
+        score += 1 - Math.abs(best / k - 1) / 0.04;
+      }
     });
-    return hit;
+    return { hit, score };
   };
-  let top: { k: number; hit: number[] } | null = null;
+  const votes = (k: number) => scored(k).hit;
+  let top: { k: number; hit: number[]; score: number } | null = null;
   const tried: { k: number; n: number }[] = [];
   for (const ks of cands)
     for (const k of ks) {
-      const hit = votes(k);
+      const { hit, score } = scored(k);
       tried.push({ k, n: hit.length });
-      if (!top || hit.length > top.hit.length) top = { k, hit };
+      if (!top || score > top.score) top = { k, hit, score };
     }
   if (!top || top.hit.length < 4 || top.hit.length < ms.length * 0.3) return null;
   // Three different values at least: one label repeated (a table, a title

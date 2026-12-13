@@ -3,7 +3,7 @@
  * drag-drop lands in the flow, delete, add-pages-later keeps state.
  */
 import { chromium } from 'playwright-core';
-import { openPdf, reopenProject } from './helpers.mjs';
+import { openPdf, reopenProject , skipDoubleCheck } from './helpers.mjs';
 
 const EXE =
   (await import('./chrome.mjs')).chromePath();
@@ -71,7 +71,7 @@ check('viewer shows subset', (await page.locator('.page-label').textContent())?.
 // per-original-page state survives
 await page.selectOption('.preset-select', '1:75');
 await page.waitForSelector('.modal');
-await page.getByRole('button', { name: 'Skip this' }).click();
+await skipDoubleCheck(page);
 await page.waitForTimeout(200);
 check('scale badge on page 1', (await page.locator('.scale-badge').textContent())?.includes('1:75'));
 

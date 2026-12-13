@@ -2,6 +2,7 @@
  * subtotals summing to the grand total in every mode, custom measurement
  * names flowing into the quote + Excel, double-click rename, the one-time
  * rename tip, and the Excel "Breakdown" sheet matching the grouping. */
+import { skipDoubleCheck } from './helpers.mjs';
 import { chromium } from 'playwright-core';
 import { getDocument } from '../app/node_modules/pdfjs-dist/legacy/build/pdf.mjs';
 import * as XLSX from '../app/node_modules/xlsx/xlsx.mjs';
@@ -232,9 +233,11 @@ await page2.getByRole('button', { name: 'Create project' }).click();
 await page2.waitForSelector('.picker-modal');
 await page2.locator('.picker-footer .go-button').click();
 await page2.waitForFunction(() => document.querySelector('.pdf-canvas')?.width > 400, null, { timeout: 60000 });
-await page2.selectOption('.preset-select', '1:75');
+// page 1's drawing is at 1:40 (its written dimensions say so; at 1:75 the
+// scale check would rightly take the guidance bar)
+await page2.selectOption('.preset-select', '1:40');
 await page2.waitForSelector('.modal');
-await page2.getByRole('button', { name: 'Skip this' }).click();
+await skipDoubleCheck(page2);
 await page2.getByRole('button', { name: 'Measure', exact: true }).click();
 const box = await page2.locator('.viewer').boundingBox();
 await page2.mouse.click(box.x + 400, box.y + 400);

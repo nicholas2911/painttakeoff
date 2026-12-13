@@ -3,6 +3,7 @@
  * flip to page 2, set a different preset -> back to page 1 -> still green?
  * reload -> still green?
  */
+import { skipDoubleCheck } from './helpers.mjs';
 import { chromium } from 'playwright-core';
 
 const EXE =
@@ -53,7 +54,7 @@ await page.keyboard.press('ArrowRight');
 await page.waitForTimeout(900);
 await page.selectOption('.preset-select', '1:96');
 await page.waitForSelector('.modal');
-await page.getByRole('button', { name: 'Skip this' }).click();
+await skipDoubleCheck(page);
 console.log('page 2 badge after preset:', await badge());
 
 // back to page 1

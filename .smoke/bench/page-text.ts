@@ -6,7 +6,7 @@ const [file, pg, pat] = process.argv.slice(3);
 const CORPUS = path.resolve(process.cwd(), '../sample-plans/corpus');
 const legacy = pathToFileURL(path.resolve(process.cwd(), '../app/node_modules/pdfjs-dist/legacy/build/pdf.mjs')).href;
 const { getDocument } = await import(/* @vite-ignore */ legacy);
-const doc = await getDocument({ data: new Uint8Array(fs.readFileSync(path.join(CORPUS, file))), verbosity: 0, isEvalSupported: false }).promise;
+const doc = await getDocument({ data: new Uint8Array(fs.readFileSync(path.resolve(CORPUS, file))), verbosity: 0, isEvalSupported: false }).promise;
 const page = await doc.getPage(+pg);
 const r = await readPageLines(page);
 console.log('page', r!.w.toFixed(0), 'x', r!.h.toFixed(0));

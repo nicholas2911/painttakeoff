@@ -3,7 +3,7 @@
  * persistence. Uses the friend set page 5 (1:75).
  */
 import { chromium } from 'playwright-core';
-import { openPdf, reopenProject } from './helpers.mjs';
+import { openPdf, reopenProject , skipDoubleCheck } from './helpers.mjs';
 
 const EXE =
   (await import('./chrome.mjs')).chromePath();
@@ -31,7 +31,7 @@ await page.locator('.page-input').blur();
 await page.waitForTimeout(1000);
 await page.selectOption('.preset-select', '1:75');
 await page.waitForSelector('.modal');
-await page.getByRole('button', { name: 'Skip this' }).click();
+await skipDoubleCheck(page);
 await page.locator('.unit-toggle button', { hasText: 'ft & in' }).click();
 
 const zoom = parseInt(await page.locator('.zoom-pct').textContent(), 10) / 100;

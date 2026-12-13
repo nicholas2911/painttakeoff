@@ -3,7 +3,7 @@
  * double-advancing on re-save, and the opening-popover custom-size field
  * always typing as 'window'. */
 import { chromium } from 'playwright-core';
-import { openPdf, reopenProject } from './helpers.mjs';
+import { openPdf, reopenProject , skipDoubleCheck } from './helpers.mjs';
 
 const EXE =
   (await import('./chrome.mjs')).chromePath();
@@ -30,7 +30,7 @@ await page.waitForTimeout(500);
 // ---------- A. invoice counter doesn't double-advance on re-save ----------
 await page.selectOption('.preset-select', '1:75');
 await page.waitForSelector('.modal');
-await page.getByRole('button', { name: 'Skip this' }).click();
+await skipDoubleCheck(page);
 await page.getByRole('button', { name: 'Measure', exact: true }).click();
 const rect = await page.locator('.viewer').boundingBox();
 await page.mouse.click(rect.x + 300, rect.y + 400);

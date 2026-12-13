@@ -1,3 +1,4 @@
+import { skipDoubleCheck } from './helpers.mjs';
 import { chromium } from 'playwright-core';
 const EXE = (await import('./chrome.mjs')).chromePath();
 const PDF = 'C:/Users/Nicholas/Desktop/coding/paint-takeoff/sample-plans/residential-permit-chicago-townhouse.pdf';
@@ -15,7 +16,7 @@ await page.locator('.page-input').blur();
 await page.waitForTimeout(900);
 await page.selectOption('.preset-select', '1:48');
 await page.waitForSelector('.modal');
-await page.getByRole('button', { name: 'Skip this' }).click();
+await skipDoubleCheck(page);
 await page.getByRole('button', { name: 'Quick Area' }).click();
 await page.waitForTimeout(500);
 const box = await page.locator('.viewer').boundingBox();

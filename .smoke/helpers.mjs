@@ -21,3 +21,12 @@ export async function reopenProject(page, { timeout = 60000 } = {}) {
   await page.waitForFunction(() => document.querySelector('.pdf-canvas')?.width > 400, null, { timeout });
   await page.waitForTimeout(500);
 }
+
+/** Click "Skip this" on the scale double-check, if it's still up: the plan's
+ *  own dimensions may confirm the scale and close the prompt first. */
+export async function skipDoubleCheck(page) {
+  const btn = page.getByRole('button', { name: 'Skip this' });
+  await btn.waitFor({ timeout: 4000 }).catch(() => {});
+  await page.waitForTimeout(600);
+  if (await btn.count()) await btn.click({ timeout: 3000 }).catch(() => {});
+}

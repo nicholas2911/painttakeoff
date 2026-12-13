@@ -2,6 +2,7 @@
  * chain measure (click-click-dblclick, persisted), panel, Quick Area on the
  * friend set. Run against release/win-unpacked. Zero console errors required.
  */
+import { skipDoubleCheck } from './helpers.mjs';
 import { _electron as electron } from 'playwright-core';
 
 const EXE =
@@ -39,7 +40,7 @@ await page.locator('.page-input').blur();
 await page.waitForTimeout(1000);
 await page.selectOption('.preset-select', '1:75');
 await page.waitForSelector('.modal');
-await page.getByRole('button', { name: 'Skip this' }).click();
+await skipDoubleCheck(page);
 await page.getByRole('button', { name: 'Measure', exact: true }).click();
 const box = await page.locator('.viewer').boundingBox();
 const cx = box.x + 600, cy = box.y + 350;

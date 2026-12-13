@@ -15,7 +15,7 @@ const server = http.createServer((req, res) => {
   const u = new URL(req.url, 'http://x');
   const map = { '/pdf.mjs': 'app/node_modules/pdfjs-dist/build/pdf.mjs', '/pdf.worker.mjs': 'app/node_modules/pdfjs-dist/build/pdf.worker.min.mjs' };
   if (u.pathname === '/') { res.writeHead(200, { 'Content-Type': 'text/html' }); return res.end('<!doctype html><meta charset="utf-8">'); }
-  const f = map[u.pathname] ? path.join(ROOT, map[u.pathname]) : u.pathname === '/doc.pdf' ? path.join(ROOT, 'sample-plans/corpus', file) : null;
+  const f = map[u.pathname] ? path.join(ROOT, map[u.pathname]) : u.pathname === '/doc.pdf' ? path.resolve(ROOT, 'sample-plans/corpus', file) : null;
   if (!f) { res.writeHead(404); return res.end(); }
   res.writeHead(200, { 'Content-Type': f.endsWith('.pdf') ? 'application/pdf' : 'text/javascript' });
   fs.createReadStream(f).pipe(res);

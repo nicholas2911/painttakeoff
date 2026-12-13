@@ -2,7 +2,7 @@
  * Uses the friend set (metric, 1:75 floor plan on page 5).
  */
 import { chromium } from 'playwright-core';
-import { openPdf, reopenProject } from './helpers.mjs';
+import { openPdf, reopenProject , skipDoubleCheck } from './helpers.mjs';
 
 const EXE =
   (await import('./chrome.mjs')).chromePath();
@@ -37,7 +37,7 @@ await page.locator('.custom-scale-metric input').first().fill('75');
 check('custom metric preview', (await page.locator('.parse-preview').textContent())?.includes('1:75'));
 await page.getByRole('button', { name: 'Use this scale' }).click();
 await page.waitForSelector('.modal');
-await page.getByRole('button', { name: 'Skip this' }).click();
+await skipDoubleCheck(page);
 check('custom 1:75 applied', (await page.locator('.scale-badge').textContent())?.includes('1:75'));
 
 // ---------- item 2: custom scale, imperial fraction ----------
@@ -47,7 +47,7 @@ await page.locator('.custom-scale-metric input').nth(1).fill('1/4');
 check('custom imperial preview', (await page.locator('.parse-preview').textContent())?.includes('1:48'));
 await page.getByRole('button', { name: 'Use this scale' }).click();
 await page.waitForSelector('.modal');
-await page.getByRole('button', { name: 'Skip this' }).click();
+await skipDoubleCheck(page);
 check('custom 1/4" -> 1:48 applied', (await page.locator('.scale-badge').textContent())?.includes('1:48'));
 
 // ---------- item 3: chain measure ----------
@@ -144,7 +144,7 @@ await page.locator('.page-input').blur();
 await page.waitForTimeout(1000);
 await page.selectOption('.preset-select', '1:75');
 await page.waitForSelector('.modal');
-await page.getByRole('button', { name: 'Skip this' }).click();
+await skipDoubleCheck(page);
 // switch to imperial for sq ft readout
 await page.locator('.unit-toggle button', { hasText: 'ft & in' }).click();
 await page.getByRole('button', { name: 'Quick Area' }).click();
