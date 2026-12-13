@@ -1,6 +1,6 @@
 # Quick Area accuracy benchmark — engine: current
 
-Run 2026-12-12 21:55 · 45 files · 307 printed room areas · 79 s
+Run 2026-12-13 16:10 · 45 files · 307 printed room areas · 79 s
 
 | | count | share |
 |---|---|---|
@@ -8,7 +8,9 @@ Run 2026-12-12 21:55 · 45 files · 307 printed room areas · 79 s
 | Within 10% of printed area | 39 | 13% |
 | Within 25% | 72 | 23% |
 | Median error (filled) | -23.7% | |
-| Median time per click | 116 ms | |
+| Median time per click | 120 ms | |
+| Measured to wall centres: within 10% / 25% / median error | 53 / 81 | -15.3% |
+| Measured to outside of walls: within 10% / 25% / median error | 52 / 83 | -7.6% |
 
 Skipped labels: 167 in schedules/tables, 25 totals (GFA/GIA/gross/unit), 96 with no readable scale. "No room" means Quick Area found no closed shape (or rejected a whole-sheet leak) — the correct answer when a label isn't inside a room.
 

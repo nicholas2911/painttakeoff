@@ -3,13 +3,57 @@ import type { UnitSystem } from '../measure/units';
 
 const SQFT_PER_M2 = 10.7639;
 
+/** How a plan measures a room's area: to the inside faces of the walls
+ *  (what you paint), to the wall centres, or to the outside of the walls. */
+export type AreaConvention = 'net' | 'centre' | 'outside';
+const CONVENTION_LABEL: Record<AreaConvention, string> = {
+  net: 'inside faces',
+  centre: 'wall centres',
+  outside: 'outside of the walls',
+};
+/** Within this of the printed area counts as a match. */
+const MATCH = 0.05;
+
 export interface QaValues {
   name: string;
   floorAreaM2: number;
   perimeterM: number;
   wallHeightM: number;
-  /** The room area printed on the plan inside this room, if any. */
-  printed?: { m2: number; text: string; rooms: number } | null;
+  /** The room area printed on the plan inside this room, if any.
+   *  pageConvention: how this sheet's other rooms matched their printed
+   *  areas, when one did. */
+  printed?: { m2: number; text: string; rooms: number; pageConvention?: AreaConvention } | null;
+  /** Wall area to add to the floor area to reach the wall centres / the
+   *  outside of the walls (m²). */
+  bandsM2?: { centre: number; outside: number } | null;
+}
+
+/** The floor area under each convention (m²). */
+export function conventionAreas(v: Pick<QaValues, 'floorAreaM2' | 'bandsM2'>): Record<AreaConvention, number> | null {
+  if (!v.bandsM2) return null;
+  return { net: v.floorAreaM2, centre: v.floorAreaM2 + v.bandsM2.centre, outside: v.floorAreaM2 + v.bandsM2.outside };
+}
+
+/** The convention whose area is within 5% of the printed one: the sheet's
+ *  own convention (learned from its other rooms) when it fits, else the
+ *  closest. */
+export function matchConvention(
+  areas: Record<AreaConvention, number> | null,
+  printedM2: number,
+  netM2: number,
+  preferred?: AreaConvention,
+): { key: AreaConvention; gap: number } | null {
+  const all: Partial<Record<AreaConvention, number>> = areas ?? { net: netM2 };
+  if (preferred && all[preferred] !== undefined) {
+    const gap = all[preferred]! / printedM2 - 1;
+    if (Math.abs(gap) <= MATCH) return { key: preferred, gap };
+  }
+  let best: { key: AreaConvention; gap: number } | null = null;
+  for (const [key, m2] of Object.entries(all) as [AreaConvention, number][]) {
+    const gap = m2 / printedM2 - 1;
+    if (Math.abs(gap) <= MATCH && (!best || Math.abs(gap) < Math.abs(best.gap))) best = { key, gap };
+  }
+  return best;
 }
 
 export interface QaCutout {
@@ -42,6 +86,22 @@ export default function QuickAreaCard(props: {
   const gap = printed ? v.floorAreaM2 / printed.m2 - 1 : 0;
   // Two rooms' labels in one fill that's also too big: a leak, not a room.
   const leaked = !!printed && printed.rooms > 1 && gap > 0.1;
+  const areas = conventionAreas(v);
+  const match = printed ? matchConvention(areas, printed.m2, v.floorAreaM2, printed.pageConvention) : null;
+  // No match: how far the nearest wider measurement is from the plan.
+  const nearestOther =
+    printed && areas && !match
+      ? (['centre', 'outside'] as const)
+          .map((key) => ({ key, gap: areas[key] / printed.m2 - 1 }))
+          .reduce((b, c) => (Math.abs(c.gap) < Math.abs(b.gap) ? c : b))
+      : null;
+  // "Use plan's area" on a sheet whose rooms are printed to the wall
+  // centres takes the walls back off, so the paint area stays inside faces.
+  const planConvention = printed?.pageConvention ?? 'net';
+  const planAreaAsNet = printed
+    ? Math.max(0.1, printed.m2 - (planConvention === 'net' || !v.bandsM2 ? 0 : v.bandsM2[planConvention]))
+    : 0;
+  const pct = (g: number) => `${g > 0 ? '+' : ''}${(g * 100).toFixed(0)}%`;
 
   const areaToUi = (m2: number) =>
     units === 'metric' ? parseFloat(m2.toFixed(1)) : Math.round(m2 * SQFT_PER_M2);
@@ -86,6 +146,12 @@ export default function QuickAreaCard(props: {
         <span>Floor area ({units === 'metric' ? 'm²' : 'sq ft'})</span>
         {numInput(areaToUi(v.floorAreaM2), (x) => props.onChange({ ...v, floorAreaM2: areaFromUi(x) }))}
       </label>
+      {areas && (
+        <div className="qa-conventions" data-testid="qa-conventions">
+          Measured to the inside faces (what you paint). To the wall centres: {formatArea(areas.centre, units)} · to
+          the outside of the walls: {formatArea(areas.outside, units)}
+        </div>
+      )}
       {printed && leaked && (
         <div className="qa-printed off">
           <span>
@@ -94,27 +160,48 @@ export default function QuickAreaCard(props: {
           </span>
         </div>
       )}
-      {printed && !leaked && (
-        <div className={`qa-printed ${Math.abs(gap) <= 0.05 ? 'ok' : 'off'}`}>
+      {printed && !leaked && match && (
+        <div className="qa-printed ok">
           <span>
             Plan says <strong>{formatArea(printed.m2, units)}</strong>
-            {Math.abs(gap) <= 0.005 ? (
-              ' ✓'
+            {match.key === 'net' ? (
+              Math.abs(match.gap) <= 0.005 ? ' ✓' : <> · measured {pct(match.gap)} ✓</>
             ) : (
               <>
-                {' '}· measured {gap > 0 ? '+' : ''}
-                {(gap * 100).toFixed(0)}%
+                {' '}— that's to the {CONVENTION_LABEL[match.key]}; we get {formatArea(areas![match.key], units)} there
+                {Math.abs(match.gap) > 0.005 && <> ({pct(match.gap)})</>} ✓
+                <span className="qa-printed-hint">
+                  Your paint area stays at the inside faces: {formatArea(v.floorAreaM2, units)}.
+                </span>
+              </>
+            )}
+          </span>
+        </div>
+      )}
+      {printed && !leaked && !match && (
+        <div className="qa-printed off">
+          <span>
+            Plan says <strong>{formatArea(printed.m2, units)}</strong> · measured {pct(gap)}
+            {nearestOther && (
+              <>
+                {' '}({pct(nearestOther.gap)} to the {CONVENTION_LABEL[nearestOther.key]})
               </>
             )}
             {(gap > 0.6 || gap < -0.4) && (
               <span className="qa-printed-hint">A gap that big usually means the scale is off.</span>
             )}
           </span>
-          {Math.abs(gap) > 0.005 && (
-            <button className="tool" onClick={() => props.onChange({ ...v, floorAreaM2: printed.m2 })}>
-              Use plan's area
-            </button>
-          )}
+          <button
+            className="tool"
+            title={
+              planConvention === 'net'
+                ? 'Set the floor area to the plan’s figure'
+                : `This sheet's rooms are printed to the ${CONVENTION_LABEL[planConvention]}, so the walls are taken back off: the floor area stays what you paint`
+            }
+            onClick={() => props.onChange({ ...v, floorAreaM2: planAreaAsNet })}
+          >
+            Use plan's area{planConvention === 'net' ? '' : ` (${formatArea(planAreaAsNet, units)} inside)`}
+          </button>
         </div>
       )}
       <label className="qa-row">

@@ -30,6 +30,109 @@ export interface RoomFill {
   cleaned: Uint8Array;
   /** Barrier thickening (px) that sealed the room off from its doorways. */
   sealPx: number;
+  /** Extra wall pixels to reach the wall centres / the walls' far faces
+   *  (how plans often print room areas). Only with a known scale. */
+  wallBands?: WallBands;
+}
+
+export interface WallBands {
+  /** Pixels between the room's inside faces and the wall centrelines. */
+  centrePx: number;
+  /** Pixels between the inside faces and the far faces of its walls. */
+  outsidePx: number;
+}
+
+/** Thickest wall counted (m): a cavity wall with finishes. Double-line
+ *  walls up to this thick are read as solid. */
+const MAX_WALL_M = 0.45;
+
+/**
+ * Plans print room areas to the inside faces (net), the wall centrelines or
+ * the outside of the walls. The fill measures inside faces — what you paint.
+ * This finds the wall band around the room so the other two can be shown:
+ * close the drawn wall lines (a double-line wall becomes solid), then split
+ * each wall pixel between this room and whatever space lies on the other
+ * side of it, by distance (the centreline); the far face is all of it.
+ * Works on a crop around the room.
+ */
+export function wallBands(
+  room: Uint8Array,
+  cleaned: Uint8Array,
+  w: number,
+  h: number,
+  pxPerM: number,
+  debug?: { centre: Uint8Array; outside: Uint8Array },
+): WallBands {
+  const maxWall = Math.max(2, Math.round(MAX_WALL_M * pxPerM));
+  const closeR = Math.max(1, Math.round(maxWall / 2));
+  let x0 = w, x1 = -1, y0 = h, y1 = -1;
+  for (let i = 0; i < room.length; i++) {
+    if (!room[i]) continue;
+    const x = i % w;
+    const y = (i / w) | 0;
+    if (x < x0) x0 = x;
+    if (x > x1) x1 = x;
+    if (y < y0) y0 = y;
+    if (y > y1) y1 = y;
+  }
+  if (x1 < 0) return { centrePx: 0, outsidePx: 0 };
+  const pad = maxWall + closeR + 3;
+  x0 = Math.max(0, x0 - pad);
+  y0 = Math.max(0, y0 - pad);
+  x1 = Math.min(w - 1, x1 + pad);
+  y1 = Math.min(h - 1, y1 + pad);
+  const cw = x1 - x0 + 1;
+  const ch = y1 - y0 + 1;
+  const n = cw * ch;
+  const R = new Uint8Array(n);
+  const B = new Uint8Array(n);
+  for (let y = 0; y < ch; y++) {
+    const src = (y + y0) * w + x0;
+    for (let x = 0; x < cw; x++) {
+      R[y * cw + x] = room[src + x];
+      B[y * cw + x] = cleaned[src + x];
+    }
+  }
+  // Closing: dilate the lines by closeR, then erode back by closeR.
+  const dil = dilationDepth(B, cw, ch, closeR);
+  const outside = new Uint8Array(n);
+  for (let i = 0; i < n; i++) if (dil[i] > closeR) outside[i] = 1;
+  const ero = dilationDepth(outside, cw, ch, closeR);
+  // Wall = closed lines not in the room; other = open space not in the room.
+  // 0 other space, 1 room, 2 wall.
+  const cls = new Uint8Array(n);
+  for (let i = 0; i < n; i++) cls[i] = R[i] ? 1 : ero[i] > closeR || B[i] ? 2 : 0;
+
+  // Distance through wall pixels from the room, and from the space on the
+  // other side. A wall pixel belongs to a wall between the two when the two
+  // distances add up to no more than one wall's thickness — that leaves out
+  // blocked-off corners (door swings, casework) with no space behind them.
+  const blockFor = (keep: number) => {
+    const b = new Uint8Array(n);
+    for (let i = 0; i < n; i++) if (cls[i] !== 2 && cls[i] !== keep) b[i] = 1;
+    return b;
+  };
+  const other = new Uint8Array(n);
+  for (let i = 0; i < n; i++) if (cls[i] === 0) other[i] = 1;
+  const dR = dilationDepth(R, cw, ch, maxWall + 1, blockFor(1));
+  const dO = dilationDepth(other, cw, ch, maxWall + 1, blockFor(0));
+  let centre = 0;
+  let outsidePx = 0;
+  for (let i = 0; i < n; i++) {
+    if (cls[i] !== 2) continue;
+    const a = dR[i];
+    const b = dO[i];
+    if (a > maxWall || b > maxWall || a + b > maxWall + 1) continue;
+    outsidePx++;
+    const part = a < b ? 1 : a === b ? 0.5 : 0;
+    centre += part;
+    if (debug) {
+      const o = ((i / cw) | 0) * w + y0 * w + x0 + (i % cw);
+      if (part) debug.centre[o] = 1;
+      else debug.outside[o] = 1;
+    }
+  }
+  return { centrePx: Math.round(centre), outsidePx };
 }
 
 /** Smaller than this = nothing enclosed at the click (a gap between lines).
@@ -145,6 +248,10 @@ export function prepareRoomFinder(img: ImageData): RoomFinder {
         bigBarrier,
         cleaned,
         sealPx,
+        wallBands:
+          pointsPerMeter && pointsPerMeter > 0
+            ? wallBands(grown, cleaned, w, h, pointsPerMeter / pointsPerPixel)
+            : undefined,
       };
     },
   };

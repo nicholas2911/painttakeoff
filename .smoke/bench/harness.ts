@@ -2,7 +2,7 @@
  * the app's Viewer.getPageRaster (1600 px max side, inherent rotation, white
  * background) and runs the app's own Quick Area engine at page-space points. */
 import * as pdfjs from '../../app/node_modules/pdfjs-dist/build/pdf.mjs';
-import { fillRoomAt, roomNumbers } from '../../app/src/measure/quickArea';
+import { fillRoomAt, roomNumbers, wallBands } from '../../app/src/measure/quickArea';
 import { fillRoomAt as fillRoomAtV083 } from './quickArea-v083';
 import { readAreaLabels, printedAreaInRoom } from '../../app/src/pdf/areaLabels';
 import { findSymbols, countRasterScale } from '../../app/src/measure/symbolMatch';
@@ -68,14 +68,25 @@ async function measure(url: string, pageNum: number, points: { x: number; y: num
       pointsPerMeter,
     });
     let png: string | null = null;
-    if (withImage) png = overlay(r, room.area.data, bx, by);
-    return { ok: true, pointIndex: i, floorAreaM2: nums.floorAreaM2, perimeterM: nums.perimeterM, sealPx: room.sealPx, tRender, tFill, png };
+    if (withImage) {
+      let bandsDbg: { centre: Uint8Array; outside: Uint8Array } | undefined;
+      if ('cleaned' in room && engine === 'current') {
+        bandsDbg = { centre: new Uint8Array(room.area.data.length), outside: new Uint8Array(room.area.data.length) };
+        wallBands(room.area.data, room.cleaned, r.img.width, r.img.height, pointsPerMeter * r.scale, bandsDbg);
+      }
+      png = overlay(r, room.area.data, bx, by, bandsDbg);
+    }
+    const m2PerPx = (1 / r.scale / pointsPerMeter) ** 2;
+    const bands = 'wallBands' in room ? room.wallBands : undefined;
+    const centreAreaM2 = bands ? nums.floorAreaM2 + bands.centrePx * m2PerPx : null;
+    const outsideAreaM2 = bands ? nums.floorAreaM2 + bands.outsidePx * m2PerPx : null;
+    return { ok: true, pointIndex: i, floorAreaM2: nums.floorAreaM2, centreAreaM2, outsideAreaM2, perimeterM: nums.perimeterM, sealPx: room.sealPx, tRender, tFill, png };
   }
   return { ok: false, tRender, png: withImage ? overlay(r, null, points[0].x * r.scale, points[0].y * r.scale) : null };
 }
 
 /** Crop around the click with the fill tinted blue — for eyeballing failures. */
-function overlay(r: { canvas: HTMLCanvasElement; img: ImageData }, fill: Uint8Array | null, bx: number, by: number) {
+function overlay(r: { canvas: HTMLCanvasElement; img: ImageData }, fill: Uint8Array | null, bx: number, by: number, bands?: { centre: Uint8Array; outside: Uint8Array }) {
   const w = r.img.width;
   const h = r.img.height;
   let x0 = bx, x1 = bx, y0 = by, y1 = by;
@@ -98,8 +109,11 @@ function overlay(r: { canvas: HTMLCanvasElement; img: ImageData }, fill: Uint8Ar
   if (fill)
     for (let y = 0; y < ch; y++)
       for (let x = 0; x < cw; x++) {
-        if (!fill[(y + Math.round(y0)) * w + x + Math.round(x0)]) continue;
+        const src = (y + Math.round(y0)) * w + x + Math.round(x0);
         const o = (y * cw + x) * 4;
+        if (bands?.centre[src]) { im.data[o] = 0; im.data[o + 1] = 200; im.data[o + 2] = 0; continue; }
+        if (bands?.outside[src]) { im.data[o] = 255; im.data[o + 1] = 140; im.data[o + 2] = 0; continue; }
+        if (!fill[src]) continue;
         im.data[o] = im.data[o] * 0.5 + 40; im.data[o + 1] = im.data[o + 1] * 0.5 + 90; im.data[o + 2] = 255;
       }
   ctx.putImageData(im, 0, 0);

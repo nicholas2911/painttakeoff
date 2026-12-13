@@ -3540,6 +3540,13 @@ input[type='range'] {
   opacity: 0.85;
 }
 
+/* Quick Area: the same room measured to the wall centres / outside faces */
+.qa-conventions {
+  margin: -2px 0 6px;
+  font-size: 11.5px;
+  color: var(--text-dim);
+}
+
 /* Paint codes (finish schedule) */
 .paintcodes-modal {
   width: min(860px, 94vw);

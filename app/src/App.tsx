@@ -77,7 +77,7 @@ import {
   saveProjects,
   type ProjectMeta,
 } from './pdf/projectStore';
-import QuickAreaCard, { type QaValues } from './components/QuickAreaCard';
+import QuickAreaCard, { conventionAreas, matchConvention, type AreaConvention, type QaValues } from './components/QuickAreaCard';
 import CountCard from './components/CountCard';
 import { findSymbols, countRasterScale } from './measure/symbolMatch';
 import OpeningPopover from './components/OpeningPopover';
@@ -188,6 +188,9 @@ export default function App() {
   const areaLabelsRef = useRef<{ key: string; labels: Promise<AreaLabel[]> } | null>(null);
   /** Bumped per room fill, so a late printed-area lookup can't land on the next room. */
   const qaFillSeq = useRef(0);
+  /** Per page: how its printed room areas are measured (learned from rooms
+   *  that matched). */
+  const planConventionRef = useRef(new Map<string, AreaConvention>());
   const [qaValues, setQaValues] = useState<QaValues | null>(null);
   const [qaBusy, setQaBusy] = useState(false);
   const [liveMeasure, setLiveMeasure] = useState<LiveMeasure | null>(null);
@@ -1274,12 +1277,17 @@ export default function App() {
           };
           setQa(session);
           const nums = qaNumbers(session);
+          const m2PerPx = (raster.pointsPerPixel / scale.pointsPerMeter) ** 2;
+          const bandsM2 = room.wallBands
+            ? { centre: room.wallBands.centrePx * m2PerPx, outside: room.wallBands.outsidePx * m2PerPx }
+            : null;
           setQaValues((prev) => ({
             name: prev?.name ?? `Room ${activeMeasurements.filter((m) => m.kind === 'area').length + 1}`,
             floorAreaM2: nums.floorAreaM2,
             perimeterM: nums.perimeterM,
             wallHeightM: prev?.wallHeightM ?? defaultHeightM,
             printed: null,
+            bandsM2,
           }));
           // The plan's own printed area for this room, if it has one.
           const key = `${plan.fingerprint}:${pageNum}`;
@@ -1290,7 +1298,23 @@ export default function App() {
           void areaLabelsRef.current.labels.then((labels) => {
             if (fillSeq !== qaFillSeq.current) return;
             const hit = printedAreaInRoom(labels, room.area, p);
-            if (hit) setQaValues((v) => (v ? { ...v, printed: { m2: hit.label.m2, text: hit.label.text, rooms: hit.rooms } } : v));
+            if (!hit) return;
+            // A room that matches its printed area teaches how this sheet
+            // measures (inside faces, wall centres or outside of the walls).
+            const match =
+              hit.rooms === 1
+                ? matchConvention(
+                    conventionAreas({ floorAreaM2: nums.floorAreaM2, bandsM2 }),
+                    hit.label.m2,
+                    nums.floorAreaM2,
+                    planConventionRef.current.get(key),
+                  )
+                : null;
+            if (match) planConventionRef.current.set(key, match.key);
+            const pageConvention = planConventionRef.current.get(key);
+            setQaValues((v) =>
+              v ? { ...v, printed: { m2: hit.label.m2, text: hit.label.text, rooms: hit.rooms, pageConvention } } : v,
+            );
           });
         } else if (qa.sub === 'cutout') {
           // Cut out: flood the non-barrier region at the click; whatever of

@@ -2,7 +2,13 @@
  * two walled rooms at 1:100 on A4 landscape — OFFICE (4 × 5 m, label
  * "20.0 m2") and STORE (3 × 5 m, "15.0 m2"), plus a "TOTAL 35 m2" note
  * outside. Click inside OFFICE: the card must show the plan's 20 m², and
- * "Use plan's area" must set the floor to it.  node printed-area-app.mjs */
+ * "Use plan's area" must set the floor to it.
+ * Then two double-line-walled rooms whose printed areas are to the WALL
+ * CENTRES (0.2 m walls): LAB (4 × 4 m inside, "17.6 m2" = 4.2²) must read as
+ * matching to the wall centres, and STAFF (3 × 4 m inside, printed "17.0 m2",
+ * no match) must offer "Use plan's area" that takes the walls back off
+ * (17.0 − 1.44 = 15.56 m² inside), since LAB taught the sheet's convention.
+ *   node printed-area-app.mjs */
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -19,6 +25,10 @@ const PT_PER_M = 72 / 0.0254 / 100; // 1:100
 const ox = 200, oy = 200; // inner corner of OFFICE (PDF y is bottom-up)
 const office = { x: ox, y: oy, w: 4 * PT_PER_M, h: 5 * PT_PER_M };
 const store = { x: ox + office.w + 4, y: oy, w: 3 * PT_PER_M, h: 5 * PT_PER_M };
+const WT = 0.2 * PT_PER_M; // double-line wall thickness
+const lab = { x: 470, y: 200, w: 4 * PT_PER_M, h: 4 * PT_PER_M };
+const staff = { x: lab.x + lab.w + 2 * WT + 40, y: 200, w: 3 * PT_PER_M, h: 4 * PT_PER_M };
+const dbl = (r) => `${r.x.toFixed(2)} ${r.y.toFixed(2)} ${r.w.toFixed(2)} ${r.h.toFixed(2)} re S ${(r.x - WT).toFixed(2)} ${(r.y - WT).toFixed(2)} ${(r.w + 2 * WT).toFixed(2)} ${(r.h + 2 * WT).toFixed(2)} re S`;
 const wall = (r) => `${(r.x - 2).toFixed(2)} ${(r.y - 2).toFixed(2)} ${(r.w + 4).toFixed(2)} ${(r.h + 4).toFixed(2)} re S`;
 const text = (x, y, s, size = 7) => `BT /F1 ${size} Tf ${x.toFixed(2)} ${y.toFixed(2)} Td (${s}) Tj ET`;
 const content = [
@@ -31,6 +41,13 @@ const content = [
   text(store.x + 25, store.y + store.h / 2 - 6, '15.0 m2'),
   text(ox, oy - 40, 'TOTAL FLOOR AREA 35 m2', 8),
   text(W - 160, 40, 'GROUND FLOOR PLAN  1:100', 8),
+  '1 w',
+  dbl(lab),
+  dbl(staff),
+  text(lab.x + 30, lab.y + lab.h / 2 + 4, 'LAB'),
+  text(lab.x + 30, lab.y + lab.h / 2 - 6, '17.6 m2'),
+  text(staff.x + 20, staff.y + staff.h / 2 + 4, 'STAFF'),
+  text(staff.x + 20, staff.y + staff.h / 2 - 6, '17.0 m2'),
 ].join('\n');
 const objs = [
   '<< /Type /Catalog /Pages 2 0 R >>',
@@ -87,6 +104,34 @@ if (await useBtn.count()) {
 } else {
   check('fill matched the plan exactly (no button needed)', printed.includes('✓'), printed);
 }
+// ---------- wall-centre convention ----------
+const isMetric = unit.includes('m²');
+const toUi = (m2) => (isMetric ? m2 : m2 * 10.7639);
+await page.getByRole('button', { name: 'Cancel' }).click();
+await page.waitForTimeout(200);
+async function clickRoom(r) {
+  const [x, y] = toScreen(r.x + r.w * 0.8, r.y + r.h * 0.2);
+  await page.mouse.click(x, y);
+  await page.locator('.qa-card').waitFor({ timeout: 40000 });
+  await page.locator('.qa-printed').waitFor({ timeout: 10000 }).catch(() => {});
+  return (await page.locator('.qa-printed').textContent().catch(() => '')) ?? '';
+}
+const labText = await clickRoom(lab);
+const labFloor = parseFloat(await floorIn.inputValue());
+console.log(`  LAB inside ${labFloor} · ${labText}`);
+check('LAB: floor area stays the inside faces (16 m²)', Math.abs(labFloor / toUi(16) - 1) <= 0.06, String(labFloor));
+check('LAB: printed area matches to the wall centres', labText.includes('wall centres') && labText.includes('✓'), labText);
+check('LAB: card lists the wall-centre and outside areas', ((await page.getByTestId('qa-conventions').textContent()) ?? '').includes('wall centres'));
+await page.getByRole('button', { name: 'Cancel' }).click();
+await page.waitForTimeout(200);
+const staffText = await clickRoom(staff);
+console.log(`  STAFF ${staffText}`);
+check('STAFF: no match, says how far off', staffText.includes('measured') && !staffText.includes('✓'), staffText);
+const staffBtn = page.getByRole('button', { name: /Use plan's area/ });
+check("STAFF: 'Use plan's area' mentions the inside area", ((await staffBtn.textContent()) ?? '').includes('inside'), await staffBtn.textContent());
+await staffBtn.click();
+const staffFloor = parseFloat(await floorIn.inputValue());
+check('STAFF: plan figure less the walls (≈15.56 m²)', Math.abs(staffFloor / toUi(15.56) - 1) <= 0.04, String(staffFloor));
 if (process.argv.includes('--shots')) await page.screenshot({ path: path.join(path.dirname(new URL(import.meta.url).pathname.slice(1)), '__printed-area.png') });
 
 await browser.close();

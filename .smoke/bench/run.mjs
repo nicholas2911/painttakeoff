@@ -240,6 +240,14 @@ md.push(`| Within 10% of printed area | ${within(0.1)} | ${pct(within(0.1), resu
 md.push(`| Within 25% | ${within(0.25)} | ${pct(within(0.25), results.length)} |`);
 md.push(`| Median error (filled) | ${(median(filled.map((r) => r.dev)) * 100).toFixed(1)}% | |`);
 md.push(`| Median time per click | ${median(filled.map((r) => r.tFill)).toFixed(0)} ms | |`);
+// Plans often print room areas to the wall centres; Quick Area also reports
+// the room measured that way (and to the outside of the walls).
+const conv = (key) => filled.filter((r) => r[key] != null).map((r) => r[key] / r.truthM2 - 1);
+for (const [key, name] of [['centreAreaM2', 'to wall centres'], ['outsideAreaM2', 'to outside of walls']]) {
+  const d = conv(key);
+  if (!d.length) continue;
+  md.push(`| Measured ${name}: within 10% / 25% / median error | ${d.filter((x) => Math.abs(x) <= 0.1).length} / ${d.filter((x) => Math.abs(x) <= 0.25).length} | ${(median(d) * 100).toFixed(1)}% |`);
+}
 md.push('', `Skipped labels: ${skipped.table} in schedules/tables, ${skipped.total} totals (GFA/GIA/gross/unit), ${skipped.noScale} with no readable scale. "No room" means Quick Area found no closed shape (or rejected a whole-sheet leak) — the correct answer when a label isn't inside a room.`, '');
 md.push(`## By file`, '', `| file | labels | filled | ≤10% | ≤25% | median error | scale |`, `|---|---|---|---|---|---|---|`);
 for (const [f, e] of [...byFile].sort((a, b) => b[1].n - a[1].n))
