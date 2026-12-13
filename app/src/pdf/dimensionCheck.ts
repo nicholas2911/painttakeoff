@@ -137,7 +137,10 @@ export async function pageDimTexts(page: PDFPageProxy): Promise<DimText[]> {
     // Scale-bar labels ("0 1 2 5 10m", "8'", "16'") sit between the bar's
     // ticks, not on a dimension line.
     if (SCALE_BAR_LABEL.test(str.trim())) return;
-    const meters = parseDimensionText(str);
+    // 3-digit millimetres ("600") too: here a number only counts when it
+    // sits on a dimension line and agrees with the others, so room numbers
+    // don't get through the way they would for a click-to-read.
+    const meters = parseDimensionText(str) ?? (/^\d{3}$/.test(str.trim()) ? parseInt(str.trim(), 10) / 1000 : null);
     if (meters === null || !plausibleDimension(meters)) return;
     const horiz = Math.abs(ux) > 0.99;
     const vert = Math.abs(uy) > 0.99;
@@ -156,8 +159,21 @@ export async function pageDimTexts(page: PDFPageProxy): Promise<DimText[]> {
       fh,
     });
   };
+  // A number running straight on from another number on its line is part
+  // of a phone number, a date or a code ("401 438 7733"), not a dimension.
+  const isNum = (t: string) => /^\s*\d+\s*$/.test(t);
+  const follows = (p: (typeof items)[number], q: (typeof items)[number]) =>
+    Math.abs(p.ux - q.ux) < 0.01 &&
+    Math.abs(p.uy - q.uy) < 0.01 &&
+    Math.hypot(q.x - (p.x + p.ux * p.w), q.y - (p.y + p.uy * p.w)) < p.fh * 1.2;
+  const isNumish = (t: string) => /^\s*[\d\-./()]+\s*$/.test(t);
+  const inRun = (i: number) =>
+    isNum(items[i].str) &&
+    ((i > 0 && isNumish(items[i - 1].str) && follows(items[i - 1], items[i])) ||
+      (i < items.length - 1 && isNumish(items[i + 1].str) && follows(items[i], items[i + 1])));
   for (let i = 0; i < items.length; i++) {
     const a = items[i];
+    if (inRun(i) || /^\s*0\d{3}\s*$/.test(a.str)) continue;
     consider(a.str, a.x, a.y, a.ux, a.uy, a.w, a.fh);
     // Join with the next item when it continues the same baseline.
     const b = items[i + 1];
@@ -172,20 +188,41 @@ export async function pageDimTexts(page: PDFPageProxy): Promise<DimText[]> {
   // bare 4-digit numbers are room, door or sheet numbers (or years), not mm.
   const imperial =
     out.some((d) => /['"]/.test(d.text)) || items.some((it) => IMPERIAL_NOTE.test(it.str));
-  const kept = imperial ? out.filter((d) => /['"]/.test(d.text)) : out;
-  // Schedule columns (room perimeters, door sizes): 3+ values stacked
-  // across their reading direction, aligned by start or centre.
+  // 3-digit millimetres only on a clearly metric sheet (a 1:NN note or
+  // three different 4-digit mm dimensions) — elsewhere they're room numbers.
+  const metric =
+    items.some((it) => /\b1\s*:\s*\d{2,4}\b/.test(it.str)) || new Set(out.filter((d) => /^\d{4,6}$/.test(d.text)).map((d) => d.text)).size >= 3;
+  const kept = imperial
+    ? out.filter((d) => /['"]/.test(d.text))
+    : metric
+      ? out
+      : out.filter((d) => !/^\d{3}$/.test(d.text));
+  // Tables and schedules (room perimeters, door sizes, fastener spacing):
+  // a value with 2+ other numbers stacked across its reading direction,
+  // aligned by start or centre. Every number on the sheet counts here, not
+  // just the ones read as dimensions ("1,060" in the next row still does).
+  const numbers = items
+    .filter((it) => /^\s*\d[\d,.'"\-\/ ]*$/.test(it.str))
+    .map((it) => {
+      const upx = it.uy;
+      const upy = -it.ux;
+      return {
+        dir: Math.abs(it.ux) > 0.99 ? 'h' : Math.abs(it.uy) > 0.99 ? 'v' : 'x',
+        cx: it.x + it.ux * (it.w / 2) + upx * (it.fh * 0.35),
+        cy: it.y + it.uy * (it.w / 2) + upy * (it.fh * 0.35),
+        len: it.w,
+      };
+    });
   return kept.filter((d) => {
     const H = d.dir === 'h';
-    const start = (t: DimText) => (H ? t.cx - t.len / 2 : t.cy - t.len / 2);
-    const mid = (t: DimText) => (H ? t.cx : t.cy);
-    const acr = (t: DimText) => (H ? t.cy : t.cx);
-    const stacked = kept.filter(
+    const start = (t: { cx: number; cy: number; len: number }) => (H ? t.cx - t.len / 2 : t.cy - t.len / 2);
+    const mid = (t: { cx: number; cy: number }) => (H ? t.cx : t.cy);
+    const acr = (t: { cx: number; cy: number }) => (H ? t.cy : t.cx);
+    const stacked = numbers.filter(
       (o) =>
-        o !== d &&
         o.dir === d.dir &&
         Math.abs(acr(o) - acr(d)) > d.fh * 0.5 &&
-        Math.abs(acr(o) - acr(d)) < d.fh * 8 &&
+        Math.abs(acr(o) - acr(d)) < d.fh * 12 &&
         (Math.abs(start(o) - start(d)) < d.fh * 0.5 || Math.abs(mid(o) - mid(d)) < d.fh * 0.5),
     ).length;
     return stacked < 2;
@@ -379,6 +416,26 @@ export function scaleFromDimensions(ms: DimMeasure[]): ScaleCheck | null {
   };
 }
 
+/** Dimensions agreeing (±2%) with a given scale: 4+, 3+ different values
+ *  and a quarter of those paired. Null when fewer. */
+export function agreeingWith(ms: DimMeasure[], pointsPerMeter: number): ScaleCheck | null {
+  const hits: { m: DimMeasure; span: number }[] = [];
+  for (const m of ms) {
+    const want = m.dim.meters * pointsPerMeter;
+    const span = m.spans.reduce((b, x) => (Math.abs(x / want - 1) < Math.abs(b / want - 1) ? x : b));
+    if (Math.abs(span / want - 1) <= 0.02) hits.push({ m, span });
+  }
+  if (hits.length < 4 || hits.length < ms.length * 0.25) return null;
+  if (new Set(hits.map((h) => Math.round(h.m.dim.meters * 1000))).size < 3) return null;
+  const ks = hits.map((h) => h.span / h.m.dim.meters).sort((p, q) => p - q);
+  return {
+    measured: ms.length,
+    agree: hits.length,
+    pointsPerMeter: ks[(ks.length / 2) | 0],
+    examples: hits.slice(0, 3).map((h) => ({ text: h.m.dim.text, meters: h.m.dim.meters, spanPt: h.span })),
+  };
+}
+
 /** The page's written dimensions, each paired with its line. */
 export async function readDimensions(page: PDFPageProxy): Promise<DimMeasure[]> {
   const [texts, segs] = await Promise.all([pageDimTexts(page), pageSegments(page)]);
@@ -403,6 +460,10 @@ const PPM_AT_1 = 72 / 0.0254;
  *  (snapped to a standard scale when within 3% of one). In between (a print
  *  shrunk to fit) or no clear vote: null, no verdict. */
 export function judgeScale(ms: DimMeasure[], pointsPerMeter: number): DimVerdict | null {
+  // A solid group agreeing with this scale confirms it, even beside a
+  // drawing at another scale (whose dimensions form their own group).
+  const own = agreeingWith(ms, pointsPerMeter);
+  if (own) return { kind: 'agree', check: own };
   const check = scaleFromDimensions(ms);
   if (!check) return null;
   const off = Math.abs(check.pointsPerMeter / pointsPerMeter - 1);

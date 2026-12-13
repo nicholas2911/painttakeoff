@@ -82,6 +82,12 @@ interface OverlayProps {
   onCountBox?(a: PagePoint, b: PagePoint): void;
   /** Count mode: a plain click (add / remove a symbol on the active count). */
   onCountClick?(p: PagePoint, tolPage: number): void;
+  /** Drawings on this sheet at their own scale (stored page space). */
+  scaleAreas?: { id: string; x: number; y: number; w: number; h: number; label: string }[];
+  /** Scale at a point (a drawing box's, else the page's). */
+  pointsPerMeterAt?(p: PagePoint): number | null;
+  /** scaleArea mode: a box dragged around a drawing. */
+  onScaleAreaBox?(a: PagePoint, b: PagePoint): void;
   /** Bump to clear in-progress interaction (Escape). */
   resetSignal: number;
   /** Bump to finish the current chain (Enter / double-click). */
@@ -186,11 +192,15 @@ export default function Overlay(props: OverlayProps) {
     return best;
   };
 
+  /** The scale for a chain: its first point's drawing box, else the page. */
+  const ppmFor = (pts: PagePoint[]): number | null =>
+    pts.length && props.pointsPerMeterAt ? props.pointsPerMeterAt(pts[0]) ?? pointsPerMeter : pointsPerMeter;
   const chainMeters = (pts: PagePoint[]): number => {
-    if (!pointsPerMeter) return 0;
+    const ppm = ppmFor(pts);
+    if (!ppm) return 0;
     let sum = 0;
     for (let i = 1; i < pts.length; i++) sum += pointDistance(pts[i - 1], pts[i]);
-    return sum / pointsPerMeter;
+    return sum / ppm;
   };
 
   const finishChain = (pts: PagePoint[]) => {
@@ -250,7 +260,7 @@ export default function Overlay(props: OverlayProps) {
     const committed = chainMeters(chain);
     const seg =
       cursor && chain.length > 0
-        ? pointDistance(chain[chain.length - 1], cursor) / pointsPerMeter
+        ? pointDistance(chain[chain.length - 1], cursor) / (ppmFor(chain) ?? pointsPerMeter)
         : null;
     props.onLiveMeasure({
       segmentMeters: seg,
@@ -328,6 +338,37 @@ export default function Overlay(props: OverlayProps) {
         deleteBoxRef.current = { x: dx, y: by + 3, w: 18, h: 18, id: withDelete };
       }
     };
+
+    // Drawings at their own scale: dashed box + scale tag.
+    for (const a of props.scaleAreas ?? []) {
+      const corners = [
+        { x: a.x, y: a.y },
+        { x: a.x + a.w, y: a.y },
+        { x: a.x + a.w, y: a.y + a.h },
+        { x: a.x, y: a.y + a.h },
+      ];
+      const col = props.dark ? '#c9a2ff' : '#7a3fc4';
+      ctx.strokeStyle = col;
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([8, 5]);
+      ctx.beginPath();
+      corners.forEach((c, i) => (i ? ctx.lineTo(sx(c), sy(c)) : ctx.moveTo(sx(c), sy(c))));
+      ctx.closePath();
+      ctx.stroke();
+      ctx.setLineDash([]);
+      const xs = corners.map(sx);
+      const ys = corners.map(sy);
+      const tx = Math.min(...xs);
+      const ty = Math.min(...ys);
+      ctx.font = '600 12px "Segoe UI", system-ui, sans-serif';
+      const tw = ctx.measureText(a.label).width;
+      ctx.fillStyle = col;
+      ctx.beginPath();
+      ctx.roundRect(tx, ty - 20, tw + 12, 20, [4, 4, 0, 0]);
+      ctx.fill();
+      ctx.fillStyle = '#fff';
+      ctx.fillText(a.label, tx + 6, ty - 6);
+    }
 
     // Quick Area region overlays (active session + accepted rooms, incl. red cutouts)
     for (const ov of props.areaOverlays) {
@@ -519,7 +560,7 @@ export default function Overlay(props: OverlayProps) {
       ctx.stroke();
       for (const p of chain) drawMarker(p, cChain);
       if (mode === 'measure' && live && pointsPerMeter) {
-        const seg = pointDistance(chain[chain.length - 1], live) / pointsPerMeter;
+        const seg = pointDistance(chain[chain.length - 1], live) / (ppmFor(chain) ?? pointsPerMeter);
         const total = chainMeters(chain) + seg;
         drawLabel(sx(live), sy(live), `${formatLength(seg, units)}  ·  total ${formatLength(total, units)}`, cChain);
       }
@@ -543,7 +584,16 @@ export default function Overlay(props: OverlayProps) {
       const y1 = sy(boxRef.current);
       const x2 = sx(boxLive);
       const y2 = sy(boxLive);
-      ctx.strokeStyle = mode === 'count' ? (props.dark ? KIND_COLORS.dark.count : KIND_COLORS.light.count) : chainColor('ceiling', props.dark);
+      ctx.strokeStyle =
+        mode === 'count'
+          ? props.dark
+            ? KIND_COLORS.dark.count
+            : KIND_COLORS.light.count
+          : mode === 'scaleArea'
+            ? props.dark
+              ? '#c9a2ff'
+              : '#7a3fc4'
+            : chainColor('ceiling', props.dark);
       ctx.setLineDash([6, 4]);
       ctx.lineWidth = 2;
       ctx.strokeRect(Math.min(x1, x2), Math.min(y1, y2), Math.abs(x2 - x1), Math.abs(y2 - y1));
@@ -632,7 +682,7 @@ export default function Overlay(props: OverlayProps) {
     }
     // Count mode: left-drag boxes the example symbol (pan with Space or
     // the middle button); a press without a drag is a click.
-    if (e.button === 0 && !spaceDown && mode === 'count') {
+    if (e.button === 0 && !spaceDown && (mode === 'count' || mode === 'scaleArea')) {
       boxRef.current = toPage(pos.x, pos.y);
       setBoxLive(boxRef.current);
       return;
@@ -684,6 +734,10 @@ export default function Overlay(props: OverlayProps) {
       const p2 = toPage(pos.x, pos.y);
       const wPx = Math.abs(p2.x - start.x) * view.zoom;
       const hPx = Math.abs(p2.y - start.y) * view.zoom;
+      if (mode === 'scaleArea') {
+        if (wPx > 12 && hPx > 12) props.onScaleAreaBox?.(start, p2);
+        return;
+      }
       if (mode === 'count') {
         if (wPx > 6 && hPx > 6) props.onCountBox?.(start, p2);
         else if (down && Math.hypot(pos.x - down.x, pos.y - down.y) <= CLICK_SLOP) props.onCountClick?.(p2, 10 / view.zoom);
@@ -787,7 +841,8 @@ export default function Overlay(props: OverlayProps) {
           mode === 'measure' ||
           mode === 'quickArea' ||
           mode === 'openings' ||
-          mode === 'count'
+          mode === 'count' ||
+          mode === 'scaleArea'
         ? 'crosshair'
         : 'default';
 

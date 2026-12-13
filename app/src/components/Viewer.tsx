@@ -83,6 +83,9 @@ interface ViewerProps {
   onOpeningClick(p: PagePoint, shown: PagePoint): void;
   onCountBox?(a: PagePoint, b: PagePoint): void;
   onCountClick?(p: PagePoint, tolPage: number): void;
+  scaleAreas?: { id: string; x: number; y: number; w: number; h: number; label: string }[];
+  pointsPerMeterAt?(p: PagePoint): number | null;
+  onScaleAreaBox?(a: PagePoint, b: PagePoint): void;
   resetSignal: number;
   finishSignal: number;
   chainUndoSignal: number;
@@ -532,6 +535,9 @@ const Viewer = forwardRef<ViewerHandle, ViewerProps>(function Viewer(props, ref)
           onOpeningClick={props.onOpeningClick}
           onCountBox={props.onCountBox}
           onCountClick={props.onCountClick}
+          scaleAreas={props.scaleAreas}
+          pointsPerMeterAt={props.pointsPerMeterAt}
+          onScaleAreaBox={props.onScaleAreaBox}
           resetSignal={props.resetSignal}
           finishSignal={props.finishSignal}
           chainUndoSignal={props.chainUndoSignal}

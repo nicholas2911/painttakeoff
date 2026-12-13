@@ -43,6 +43,8 @@ interface ToolbarProps {
   scale: PageScale | undefined;
   onPresetSelect(ratio: number): void;
   onCustomScale(): void;
+  /** Box a drawing on the sheet that has its own scale. */
+  onScaleArea?(): void;
   /** Badge click: start the double-check flow for an unconfirmed scale. */
   onConfirmScale(): void;
   units: UnitSystem;
@@ -234,6 +236,10 @@ export default function Toolbar(props: ToolbarProps) {
               props.onCustomScale();
               return;
             }
+            if (e.target.value === 'area') {
+              props.onScaleArea?.();
+              return;
+            }
             const preset = SCALE_PRESETS.find((p) => p.id === e.target.value);
             if (preset) props.onPresetSelect(preset.ratio);
           }}
@@ -247,6 +253,7 @@ export default function Toolbar(props: ToolbarProps) {
             </option>
           ))}
           <option value="custom">Custom…</option>
+          {props.onScaleArea && <option value="area">Box a drawing at another scale…</option>}
         </select>
         <button
           className={`tool ${props.panelOpen ? 'active' : ''}`}

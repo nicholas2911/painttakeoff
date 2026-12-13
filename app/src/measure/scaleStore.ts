@@ -4,6 +4,19 @@
  * calibration. All math is in PDF-points-per-meter (see presets.ts).
  */
 
+/** A drawing on the sheet at its own scale (a detail beside the plan):
+ *  measurements that start inside the box use this scale. Page space. */
+export interface ScaleArea {
+  id: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  pointsPerMeter: number;
+  /** The scale as the user picked it, e.g. "1:8" or a note it came from. */
+  label: string;
+}
+
 export interface PageScale {
   /** PDF points (1/72") per real-world meter. */
   pointsPerMeter: number;
@@ -16,6 +29,21 @@ export interface PageScale {
   /** The user chose to keep this scale although the plan's dimensions
    *  pointed elsewhere. */
   dimsIgnored?: boolean;
+  /** Drawings on this sheet at other scales. */
+  areas?: ScaleArea[];
+}
+
+/** The smallest drawing box holding p, if any. */
+export function areaAt(scale: PageScale | null | undefined, p: { x: number; y: number }): ScaleArea | null {
+  let best: ScaleArea | null = null;
+  for (const a of scale?.areas ?? [])
+    if (p.x >= a.x && p.x <= a.x + a.w && p.y >= a.y && p.y <= a.y + a.h && (!best || a.w * a.h < best.w * best.h)) best = a;
+  return best;
+}
+
+/** Points per metre at p: its drawing box's scale, else the page's. */
+export function pointsPerMeterAt(scale: PageScale, p: { x: number; y: number }): number {
+  return areaAt(scale, p)?.pointsPerMeter ?? scale.pointsPerMeter;
 }
 
 export type ScaleMap = Record<number, PageScale>;

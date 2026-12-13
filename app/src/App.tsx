@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { destroyPlan, loadPlan, loadPlanFile, type LoadedPlan } from './pdf/pdfDocument';
 import {
+  areaAt,
   loadScales,
   loadUnits,
   saveScale,
+  pointsPerMeterAt,
   saveUnits,
   type PageScale,
   type ScaleMap,
@@ -44,7 +46,8 @@ import {
 } from './measure/pageProps';
 import { loadPresets, savePresets, MAX_PRESETS, type ToolPreset } from './measure/toolPresets';
 import { findTextAt, plausibleDimension } from './pdf/dimensions';
-import { readPageLines, readSheetScale, scaleRatiosOnSheet, type SheetScale } from './pdf/scaleNotes';
+import { readPageLines, readSheetScale, scaleNotesWithPos, scaleRatiosOnSheet, type SheetScale } from './pdf/scaleNotes';
+import ScaleAreaCard, { type DraftDimCheck, type ScaleAreaDraft } from './components/ScaleAreaCard';
 import { judgeScale, readDimensions, type DimMeasure } from './pdf/dimensionCheck';
 import { printedAreaInRoom, readAreaLabels, type AreaLabel } from './pdf/areaLabels';
 import { loadPaintCodes, savePaintCodes, type PaintCode } from './quote/paintCodes';
@@ -151,6 +154,8 @@ interface QaSession {
   bigBarrier: Uint8Array;
   cutouts: QaCutoutEntry[];
   sub: 'fill' | 'cutout' | 'draw';
+  /** Scale where the room was clicked (a drawing box's, else the page's). */
+  ppm: number;
 }
 
 function loadTheme(): Theme {
@@ -543,10 +548,13 @@ export default function App() {
   const setPageScale = useCallback(
     (s: PageScale) => {
       if (!plan) return;
-      setScales((prev) => ({ ...prev, [pageNum]: s }));
-      saveScale(plan.fingerprint, pageNum, s);
+      // A new main scale keeps the sheet's drawing boxes (their own scales).
+      const prevAreas = scales[pageNum]?.areas;
+      const next = s.areas === undefined && prevAreas?.length ? { ...s, areas: prevAreas } : s;
+      setScales((prev) => ({ ...prev, [pageNum]: next }));
+      saveScale(plan.fingerprint, pageNum, next);
     },
-    [plan, pageNum],
+    [plan, pageNum, scales],
   );
 
   const handleTwoPoints = useCallback(
@@ -815,8 +823,9 @@ export default function App() {
 
   const handleFinishMeasurement = useCallback(
     (points: PagePoint[]) => {
-      if (!scale || !plan) return;
-      const ppu = scale.pointsPerMeter;
+      if (!scale || !plan || !points.length) return;
+      // A measurement that starts inside a drawing box uses its scale.
+      const ppu = pointsPerMeterAt(scale, points[0]);
       const items = activeMeasurements;
       const scratchNote = scratchActive ? ' (scratch — not counted)' : '';
 
@@ -1205,12 +1214,65 @@ export default function App() {
       live = false;
     };
   }, [plan, pageNum, dimKey, hasScale]);
+  // Dimensions inside a drawing box belong to that drawing's scale; the
+  // rest judge the page scale.
   const dimVerdict = useMemo(
-    () => (scale && dimRead?.key === dimKey ? judgeScale(dimRead.ms, scale.pointsPerMeter) : null),
+    () =>
+      scale && dimRead?.key === dimKey
+        ? judgeScale(
+            dimRead.ms.filter((m) => !areaAt(scale, { x: m.dim.cx, y: m.dim.cy })),
+            scale.pointsPerMeter,
+          )
+        : null,
     [scale, dimRead, dimKey],
   );
+  // A sheet of drawings at several scales gets no sheet-wide warning until
+  // its other drawings are boxed.
+  const multiScaleUnboxed = !!dimRead?.multiScale && !scale?.areas?.length;
   const dimWarning =
-    dimVerdict?.kind === 'disagree' && !dimRead?.multiScale && !scale?.dimsIgnored ? dimVerdict : null;
+    dimVerdict?.kind === 'disagree' && !multiScaleUnboxed && !scale?.dimsIgnored ? dimVerdict : null;
+  const [scaleDraft, setScaleDraft] = useState<ScaleAreaDraft | null>(null);
+  const handleScaleAreaBox = useCallback(
+    (a: PagePoint, b: PagePoint) => {
+      if (!plan) return;
+      const rect = { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.abs(b.x - a.x), h: Math.abs(b.y - a.y) };
+      setScaleDraft({ ...rect, note: null });
+      // A scale note inside the box, or just under it (drawing titles sit
+      // below their drawing).
+      void plan.doc
+        .getPage(pageNum)
+        .then(readPageLines)
+        .then((lines) => {
+          if (!lines) return;
+          const notes = scaleNotesWithPos(lines.lines)
+            .map((n) => ({ n, cx: n.x + n.w / 2, cy: n.y + n.h / 2 }))
+            .filter(
+              ({ cx, cy }) =>
+                cx >= rect.x - 20 &&
+                cx <= rect.x + rect.w + 20 &&
+                cy >= rect.y &&
+                cy <= rect.y + rect.h + Math.max(40, rect.h * 0.25),
+            );
+          if (!notes.length) return;
+          const bottom = rect.y + rect.h;
+          const best = notes.reduce((p, q) => (Math.abs(q.cy - bottom) < Math.abs(p.cy - bottom) ? q : p)).n;
+          setScaleDraft((d) => (d && d.x === rect.x && d.y === rect.y ? { ...d, note: { ratio: best.ratio, text: best.text } } : d));
+        })
+        .catch(() => {});
+    },
+    [plan, pageNum],
+  );
+  const checkScaleDraft = useCallback(
+    (ratio: number): DraftDimCheck => {
+      if (!scaleDraft || dimRead?.key !== dimKey) return null;
+      const r = scaleDraft;
+      const inside = dimRead.ms.filter((m) => m.dim.cx >= r.x && m.dim.cx <= r.x + r.w && m.dim.cy >= r.y && m.dim.cy <= r.y + r.h);
+      const v = judgeScale(inside, pointsPerMeterFromRatio(ratio));
+      if (!v) return null;
+      return v.kind === 'agree' ? { kind: 'agree', n: v.check.agree } : { kind: 'disagree', n: v.check.agree, ratio: v.ratio };
+    },
+    [scaleDraft, dimRead, dimKey],
+  );
   // Dimensions agree: the scale is confirmed, no double-check needed.
   // Disagree: close the double-check prompt so the warning is seen.
   useEffect(() => {
@@ -1263,7 +1325,7 @@ export default function App() {
         bigBarrier: sess.bigBarrier,
         holes: sess.cutouts.filter((c) => c.kind === 'flood').map((c) => c.mask),
         polys: sess.cutouts.filter((c) => c.kind === 'poly').map((c) => c.mask),
-        pointsPerMeter: scale.pointsPerMeter,
+        pointsPerMeter: sess.ppm,
       });
     },
     [scale, qaComposite],
@@ -1288,7 +1350,8 @@ export default function App() {
             const img = ctx.getImageData(0, 0, raster.canvas.width, raster.canvas.height);
             roomFinderRef.current = { raster, finder: prepareRoomFinder(img) };
           }
-          const room = roomFinderRef.current.finder.fillAt(bx, by, raster.pointsPerPixel, scale.pointsPerMeter);
+          const ppm = pointsPerMeterAt(scale, p);
+          const room = roomFinderRef.current.finder.fillAt(bx, by, raster.pointsPerPixel, ppm);
           // Diagnostics: stash the cleaned barrier + fill as an image for tuning
           // (window.__qaBarrier in DevTools).
           if (room) {
@@ -1328,10 +1391,11 @@ export default function App() {
             bigBarrier: room.bigBarrier,
             cutouts: [],
             sub: qa?.sub === 'cutout' ? 'cutout' : 'fill',
+            ppm,
           };
           setQa(session);
           const nums = qaNumbers(session);
-          const m2PerPx = (raster.pointsPerPixel / scale.pointsPerMeter) ** 2;
+          const m2PerPx = (raster.pointsPerPixel / ppm) ** 2;
           const bandsM2 = room.wallBands
             ? { centre: room.wallBands.centrePx * m2PerPx, outside: room.wallBands.outsidePx * m2PerPx }
             : null;
@@ -1397,7 +1461,7 @@ export default function App() {
             showToast('That’s outside the shaded room area — click inside an obstacle in the room.');
             return;
           }
-          const mPerPx = qa.base.pointsPerPixel / scale.pointsPerMeter;
+          const mPerPx = qa.base.pointsPerPixel / qa.ppm;
           const cutouts: QaCutoutEntry[] = [
             ...qa.cutouts,
             { kind: 'flood', mask: removed, areaM2: removedPx * mPerPx * mPerPx },
@@ -1437,7 +1501,7 @@ export default function App() {
         showToast('Draw the cut-out inside the shaded room area.');
         return;
       }
-      const mPerPx = qa.base.pointsPerPixel / scale.pointsPerMeter;
+      const mPerPx = qa.base.pointsPerPixel / qa.ppm;
       const cutouts: QaCutoutEntry[] = [
         ...qa.cutouts,
         { kind: 'poly', mask: removed, areaM2: removedPx * mPerPx * mPerPx },
@@ -1556,6 +1620,7 @@ export default function App() {
           setCountRun(null);
           countImgRef.current = null;
         }
+        if (prev === 'scaleArea' && m !== 'scaleArea') setScaleDraft(null);
         return m;
       });
       setToolHint(null);
@@ -2263,6 +2328,12 @@ export default function App() {
           moves the plan. Done when finished.
         </StepBar>
       );
+    } else if (mode === 'scaleArea') {
+      stepBar = (
+        <StepBar kind="info" title="Drawing at its own scale">
+          Drag a box around the detail or drawing, then pick its scale. Space-drag moves the plan. Done when finished.
+        </StepBar>
+      );
     } else if (mode === 'openings') {
       stepBar = (
         <StepBar kind="info" title="Openings">
@@ -2415,6 +2486,13 @@ export default function App() {
         scale={scale}
         onPresetSelect={applyScaleRatio}
         onCustomScale={() => setCustomScaleOpen(true)}
+        onScaleArea={() => {
+          if (!scale) {
+            showToast('Set the main plan’s scale first — then box the drawings that differ from it.');
+            return;
+          }
+          changeMode('scaleArea');
+        }}
         onConfirmScale={startDoubleCheck}
         units={units}
         onToggleUnits={toggleUnits}
@@ -2526,6 +2604,9 @@ export default function App() {
           }}
           onCountBox={handleCountBox}
           onCountClick={handleCountClick}
+          scaleAreas={scale?.areas}
+          pointsPerMeterAt={(p) => (scale ? pointsPerMeterAt(scale, p) : null)}
+          onScaleAreaBox={handleScaleAreaBox}
           resetSignal={resetSignal}
           finishSignal={finishSignal}
           chainUndoSignal={chainUndoSignal}
@@ -2600,6 +2681,27 @@ export default function App() {
               savePanelOpen(false);
               setPanelOpen(false);
             }}
+          />
+        )}
+        {plan && mode === 'scaleArea' && scale && (
+          <ScaleAreaCard
+            areas={scale.areas ?? []}
+            draft={scaleDraft}
+            pageRatio={formatRatio(scale.pointsPerMeter)}
+            checkDraft={checkScaleDraft}
+            onSave={(ratio, label) => {
+              if (!scaleDraft) return;
+              const { x, y, w, h } = scaleDraft;
+              setPageScale({
+                ...scale,
+                areas: [...(scale.areas ?? []), { id: newId(), x, y, w, h, pointsPerMeter: pointsPerMeterFromRatio(ratio), label }],
+              });
+              setScaleDraft(null);
+              showToast(`Saved. Measurements that start inside that box use ${label}.`);
+            }}
+            onCancelDraft={() => setScaleDraft(null)}
+            onRemove={(id) => setPageScale({ ...scale, areas: (scale.areas ?? []).filter((a) => a.id !== id) })}
+            onDone={() => changeMode('pan')}
           />
         )}
         {plan && mode === 'count' && (() => {

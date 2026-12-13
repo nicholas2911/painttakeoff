@@ -1,0 +1,15 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { pageDimTexts } from '../../app/src/pdf/dimensionCheck';
+const [file, pg] = process.argv.slice(3);
+const CORPUS = path.resolve(process.cwd(), '../sample-plans/corpus');
+const legacy = pathToFileURL(path.resolve(process.cwd(), '../app/node_modules/pdfjs-dist/legacy/build/pdf.mjs')).href;
+const { getDocument } = await import(/* @vite-ignore */ legacy);
+const doc = await getDocument({ data: new Uint8Array(fs.readFileSync(path.resolve(CORPUS, file))), verbosity: 0, isEvalSupported: false }).promise;
+const page = await doc.getPage(+pg);
+const t = await pageDimTexts(page);
+console.log(t.map((d) => d.text).join(' | '));
+const tc = await page.getTextContent();
+const it = tc.items as any[];
+it.forEach((x, k) => { if (x.str.trim() === '401') console.log(it.slice(Math.max(0, k - 3), k + 5).map((y) => JSON.stringify(y.str) + '@' + y.transform[4].toFixed(0) + ',' + y.transform[5].toFixed(0) + ' w' + y.width.toFixed(0)).join('  ')); });
