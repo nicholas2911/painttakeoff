@@ -52,6 +52,10 @@ interface ViewerProps {
   mode: ToolMode;
   spaceDown: boolean;
   dark: boolean;
+  /** Page view locked: wheel, trackpad and drag don't pan or zoom. */
+  viewLocked?: boolean;
+  /** Someone tried to move a locked page. */
+  onLockedNudge?(): void;
   pointsPerMeter: number | null;
   units: UnitSystem;
   measurements: Measurement[];
@@ -463,18 +467,32 @@ const Viewer = forwardRef<ViewerHandle, ViewerProps>(function Viewer(props, ref)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [plan, pageNum, rotation, view, size, pageDims, committedZoom]);
 
-  // ---------- wheel: ctrl+wheel zoom (cursor-centered), wheel pan ----------
+  const lockedRef = useRef(false);
+  lockedRef.current = !!props.viewLocked;
+  const nudgeRef = useRef(props.onLockedNudge);
+  nudgeRef.current = props.onLockedNudge;
+
+  // ---------- wheel: zoom (cursor-centred) with Shift or Ctrl, else pan ----------
+  // Shift + wheel / Shift + two-finger swipe zooms; a trackpad pinch arrives
+  // as Ctrl + wheel. Windows turns Shift + wheel into a sideways scroll
+  // (deltaX), so take whichever axis moved.
   useEffect(() => {
     const el = containerRef.current;
     if (!el) return;
     const onWheel = (e: WheelEvent) => {
       if (!planRef.current) return;
       e.preventDefault();
+      if (lockedRef.current) {
+        nudgeRef.current?.();
+        return;
+      }
       const rect = el.getBoundingClientRect();
       const cx = e.clientX - rect.left;
       const cy = e.clientY - rect.top;
-      if (e.ctrlKey || e.metaKey) {
-        const factor = Math.exp(-e.deltaY * 0.0022);
+      const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? rect.height : 1;
+      if (e.ctrlKey || e.metaKey || e.shiftKey) {
+        const d = (Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX) * unit;
+        const factor = Math.exp(-Math.max(-300, Math.min(300, d)) * 0.0022);
         zoomAt(cx, cy, viewRef.current.zoom * factor);
       } else {
         const cur = viewRef.current;
@@ -487,6 +505,10 @@ const Viewer = forwardRef<ViewerHandle, ViewerProps>(function Viewer(props, ref)
 
   const onPanBy = useCallback(
     (dx: number, dy: number) => {
+      if (lockedRef.current) {
+        nudgeRef.current?.();
+        return;
+      }
       const cur = viewRef.current;
       applyView({ ...cur, panX: cur.panX + dx, panY: cur.panY + dy });
     },

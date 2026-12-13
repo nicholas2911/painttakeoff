@@ -301,6 +301,16 @@ export default function App() {
     toastTimer.current = setTimeout(() => setToast(null), 4500);
   }, []);
 
+  // Page view lock: scrolling, trackpad and dragging leave the page put.
+  const [viewLocked, setViewLocked] = useState(false);
+  const lockNudgeAt = useRef(0);
+  const onLockedNudge = useCallback(() => {
+    const now = Date.now();
+    if (now - lockNudgeAt.current < 4000) return;
+    lockNudgeAt.current = now;
+    showToast('The page is locked. Click the lock (or press L) to move it again.');
+  }, [showToast]);
+
   // Auto-update events (packaged Electron builds; absent on the web).
   useEffect(() => {
     const updates = window.painttakeoff?.updates;
@@ -1749,6 +1759,9 @@ export default function App() {
         case 'k':
           if (plan) changeMode('count');
           break;
+        case 'l':
+          if (plan) setViewLocked((v) => !v);
+          break;
         case 'o':
           if (plan) changeMode('openings');
           break;
@@ -2519,6 +2532,8 @@ export default function App() {
         onZoomOut={() => viewerRef.current?.zoomBy(1 / 1.2)}
         onFitWidth={() => viewerRef.current?.fitWidth()}
         onFitPage={() => viewerRef.current?.fitPage()}
+        viewLocked={viewLocked}
+        onToggleViewLock={() => setViewLocked((v) => !v)}
         mode={mode}
         onModeChange={changeMode}
         onToolBlocked={(tool) => setToolHint(tool)}
@@ -2610,6 +2625,8 @@ export default function App() {
           onViewChange={setView}
           mode={mode}
           spaceDown={spaceDown}
+          viewLocked={viewLocked}
+          onLockedNudge={onLockedNudge}
           dark={theme === 'dark'}
           pointsPerMeter={scale?.pointsPerMeter ?? null}
           units={units}

@@ -382,7 +382,9 @@ export function ShortcutsModal(props: { onClose(): void }) {
   const rows: [string, string][] = [
     ['Drag (left button)', 'Move around the plan — works in every mode'],
     ['Scroll', 'Move up and down'],
-    ['Ctrl + scroll', 'Zoom in and out'],
+    ['Shift + scroll', 'Zoom in and out (also Ctrl + scroll)'],
+    ['Shift + two-finger swipe', 'Zoom on a trackpad (or pinch)'],
+    ['L', 'Lock / unlock the page so it can’t move'],
     ['←  →', 'Previous / next page'],
     ['V · C · M · A', 'Move Around · Set Scale · Measure · Quick Area'],
     ['Click, click…', 'Add points when measuring'],

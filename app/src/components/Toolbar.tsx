@@ -23,6 +23,8 @@ import {
   RulerIcon,
   ZoomInIcon,
   ZoomOutIcon,
+  LockIcon,
+  UnlockIcon,
 } from './icons';
 
 interface ToolbarProps {
@@ -36,6 +38,9 @@ interface ToolbarProps {
   onZoomOut(): void;
   onFitWidth(): void;
   onFitPage(): void;
+  /** Page view locked: scrolling, trackpad and dragging don't move it. */
+  viewLocked?: boolean;
+  onToggleViewLock?(): void;
   mode: ToolMode;
   onModeChange(mode: ToolMode): void;
   /** Measure/Quick Area clicked with no scale set — App shows a friendly hint. */
@@ -331,6 +336,20 @@ export default function Toolbar(props: ToolbarProps) {
         <span className="zoom-pct">{plan ? `${Math.round(props.zoom * 100)}%` : '—'}</span>
         <button className="tool" disabled={!plan} onClick={props.onZoomIn} title="Zoom in (+)">
           <ZoomInIcon />
+        </button>
+        <button
+          className={`tool${props.viewLocked ? ' active lock-on' : ''}`}
+          disabled={!plan}
+          onClick={props.onToggleViewLock}
+          aria-pressed={!!props.viewLocked}
+          aria-label={props.viewLocked ? 'Unlock the page' : 'Lock the page'}
+          title={
+            props.viewLocked
+              ? 'Page locked: scrolling and dragging won’t move it. Click to unlock (L)'
+              : 'Lock the page so scrolling or dragging can’t move or zoom it (L)'
+          }
+        >
+          {props.viewLocked ? <LockIcon /> : <UnlockIcon />}
         </button>
         <div className="fit-wrap" ref={fitRef}>
           <button
