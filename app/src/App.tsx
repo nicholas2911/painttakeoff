@@ -49,6 +49,7 @@ import { findTextAt, plausibleDimension } from './pdf/dimensions';
 import { readPageLines, readSheetScale, scaleNotesWithPos, scaleRatiosOnSheet, type SheetScale } from './pdf/scaleNotes';
 import ScaleAreaCard, { type DraftDimCheck, type ScaleAreaDraft } from './components/ScaleAreaCard';
 import { judgeScale, readDimensions, type DimMeasure } from './pdf/dimensionCheck';
+import { LOW_DPI, readScanInfo, type ScanInfo } from './pdf/scanCheck';
 import { printedAreaInRoom, readAreaLabels, type AreaLabel } from './pdf/areaLabels';
 import { loadPaintCodes, savePaintCodes, type PaintCode } from './quote/paintCodes';
 import PaintCodesModal from './components/PaintCodesModal';
@@ -1293,6 +1294,29 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dimVerdict]);
 
+  // Scanned sheets: said up front (nothing can be read from the text, and
+  // fills follow faint lines).
+  const [scanInfo, setScanInfo] = useState<{ key: string; info: ScanInfo } | null>(null);
+  useEffect(() => {
+    if (!plan) return;
+    const key = `${plan.fingerprint}:${pageNum}`;
+    let live = true;
+    void plan.doc
+      .getPage(pageNum)
+      .then(readScanInfo)
+      .then((info) => {
+        if (live) setScanInfo({ key, info });
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [plan, pageNum]);
+  const scan = scanInfo && plan && scanInfo.key === `${plan.fingerprint}:${pageNum}` && scanInfo.info.scanned ? scanInfo.info : null;
+  const scanWords = scan
+    ? `This sheet is a scanned picture${scan.dpi && scan.dpi < LOW_DPI ? `, and a low-resolution one (about ${scan.dpi} dpi)` : ''}`
+    : '';
+
   // Changing page abandons anything half-done on the old page: an unfinished
   // chain, the first click of a scale, an open Quick Area room. Otherwise the
   // next click lands on the NEW page and mixes the two (a scale built from
@@ -2349,6 +2373,9 @@ export default function App() {
             : qa?.sub === 'draw'
               ? 'Click the corners of the obstacle, double-click to finish. Ctrl+Z undoes a point, Esc stops.'
               : 'Click inside a room — I’ll fill it in and give you a rough size. Then tweak the numbers on the right.'}
+          {scan && !qa?.sub?.match(/cutout|draw/) && (
+            <> {scanWords} — fills can leak through faint or broken lines, so check each room’s outline.</>
+          )}
         </StepBar>
       );
     } else if (!scale) {
@@ -2382,6 +2409,12 @@ export default function App() {
                 </>
               )}
               or click <strong>Set Scale</strong> and the two ends of something whose length you know.
+            </>
+          ) : scan ? (
+            <>
+              {scanWords}: its scale and dimensions can’t be read automatically, and sizes taken off it are less
+              exact. Click <strong>Set Scale</strong> and the two ends of the <strong>longest</strong> written
+              dimension you can find, then do the double-check.
             </>
           ) : sheetScale?.notToScale ? (
             <>
@@ -2432,10 +2465,16 @@ export default function App() {
           </button>
         </StepBar>
       ) : (
-        <StepBar kind="success" title="Step 3 of 3 · Measure">
-          Scale set! Use <strong>Measure</strong> for lengths or <strong>Quick Area</strong> for a
-          rough room square footage.
-        </StepBar>
+        scan ? (
+          <StepBar kind="info" title="Step 3 of 3 · Measure (scanned sheet)">
+            {scanWords}: sizes taken off it are less exact. Check a few against dimensions written on the plan.
+          </StepBar>
+        ) : (
+          <StepBar kind="success" title="Step 3 of 3 · Measure">
+            Scale set! Use <strong>Measure</strong> for lengths or <strong>Quick Area</strong> for a
+            rough room square footage.
+          </StepBar>
+        )
       );
     }
   }

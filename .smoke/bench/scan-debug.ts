@@ -1,0 +1,16 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+const [file, pg] = process.argv.slice(3);
+const CORPUS = path.resolve(process.cwd(), '../sample-plans/corpus');
+const legacy = pathToFileURL(path.resolve(process.cwd(), '../app/node_modules/pdfjs-dist/legacy/build/pdf.mjs')).href;
+const pdfjs = await import(/* @vite-ignore */ legacy);
+const doc = await pdfjs.getDocument({ data: new Uint8Array(fs.readFileSync(path.join(CORPUS, file))), verbosity: 0, isEvalSupported: false }).promise;
+const page = await doc.getPage(+pg);
+const ops = await page.getOperatorList();
+const counts: Record<string, number> = {};
+const names = Object.fromEntries(Object.entries(pdfjs.OPS).map(([k, v]) => [v, k]));
+for (const f of ops.fnArray) counts[names[f]] = (counts[names[f]] ?? 0) + 1;
+console.log(page.view, JSON.stringify(counts));
+const tc = await page.getTextContent();
+console.log('text items', tc.items.length);
