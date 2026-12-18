@@ -64,6 +64,10 @@ const WHATS_NEW: Record<string, string[]> = {
     'Details at their own scale: box a drawing on the sheet (e.g. a 1:20 detail beside a 1:100 plan) and measurements inside it use its scale.',
     'Quick Area also gives the room to the wall centres and to the outside of the walls, so it lines up with the area printed on the plan. Scanned sheets are now flagged up front.',
   ],
+  '0.8.7': [
+    'Hold Shift and scroll to zoom in and out — on a trackpad, Shift and a two-finger swipe. Pinch and Ctrl + scroll still work.',
+    'New lock button by the zoom controls (or press L): the page stays put while you work, so a stray scroll or drag can’t move it.',
+  ],
 };
 
 const TIPS = [
