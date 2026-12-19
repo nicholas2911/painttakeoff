@@ -46,11 +46,12 @@ import {
 } from './measure/pageProps';
 import { loadPresets, savePresets, MAX_PRESETS, type ToolPreset } from './measure/toolPresets';
 import { findTextAt, plausibleDimension } from './pdf/dimensions';
-import { readPageLines, readSheetScale, scaleNotesWithPos, scaleRatiosOnSheet, type SheetScale } from './pdf/scaleNotes';
+import { readPageLines, readSheetScale, scaleNotesWithPos, scaleRatiosOnSheet, type SheetScale, type TextLine } from './pdf/scaleNotes';
 import ScaleAreaCard, { type DraftDimCheck, type ScaleAreaDraft } from './components/ScaleAreaCard';
 import { judgeScale, readDimensions, type DimMeasure } from './pdf/dimensionCheck';
 import { LOW_DPI, readScanInfo, type ScanInfo } from './pdf/scanCheck';
-import { printedAreaInRoom, readAreaLabels, type AreaLabel } from './pdf/areaLabels';
+import { areaLabelsFromLines, printedAreaInRoom, type AreaLabel } from './pdf/areaLabels';
+import { roomNameInRoom } from './pdf/roomNames';
 import { loadPaintCodes, savePaintCodes, type PaintCode } from './quote/paintCodes';
 import PaintCodesModal from './components/PaintCodesModal';
 import { paintOrder } from './quote/materials';
@@ -212,6 +213,8 @@ function describeChange(before: Measurement[], after: Measurement[]): string {
   return changed ? `${changed.label} changed back` : 'no change';
 }
 
+const BOTH_SIDES_KEY = 'pt:v1:both-sides';
+
 export default function App() {
   const [plan, setPlan] = useState<LoadedPlan | null>(null);
   const [pageNum, setPageNum] = useState(1);
@@ -237,7 +240,9 @@ export default function App() {
   /** Quick Area's prepared page (~20 MB of masks) — dropped on page change. */
   const roomFinderRef = useRef<{ raster: PageRaster; finder: RoomFinder } | null>(null);
   /** Room areas printed on the current page (read once per page). */
-  const areaLabelsRef = useRef<{ key: string; labels: Promise<AreaLabel[]> } | null>(null);
+  const areaLabelsRef = useRef<{ key: string; labels: Promise<AreaLabel[]>; lines: Promise<TextLine[]> } | null>(null);
+  /** The last room name Quick Area filled in by itself (a name you typed is kept). */
+  const qaAutoName = useRef<string | null>(null);
   /** Bumped per room fill, so a late printed-area lookup can't land on the next room. */
   const qaFillSeq = useRef(0);
   /** Per page: how its printed room areas are measured (learned from rooms
@@ -274,6 +279,18 @@ export default function App() {
   const [chainUndoSignal, setChainUndoSignal] = useState(0);
   const [defaultHeightM, setDefaultHeightM] = useState<number>(() => loadDefaultWallHeight());
   const [measureKind, setMeasureKind] = useState<'wall' | 'trim' | 'ceiling'>('wall');
+  // New wall runs painted on both sides (interior partitions).
+  const [bothSides, setBothSides] = useState(() => localStorage.getItem(BOTH_SIDES_KEY) === '1');
+  const toggleBothSides = useCallback(() => {
+    setBothSides((v) => {
+      try {
+        localStorage.setItem(BOTH_SIDES_KEY, v ? '0' : '1');
+      } catch {
+        /* status bar says */
+      }
+      return !v;
+    });
+  }, []);
   /** A dimension read off the plan's text layer during Set Scale (prefill). */
   /** The scale written on the current sheet, offered while it has none. */
   const [sheetScale, setSheetScale] = useState<SheetScale | null>(null);
@@ -1050,6 +1067,7 @@ export default function App() {
         (m) => m.kind === 'length' && (m.purpose ?? 'wall') === measureKind,
       ).length + 1;
       const label = isWall ? `Wall ${n}` : `Trim ${n}`;
+      const sidesNote = isWall && bothSides ? ' (both sides)' : '';
       const next = [
         ...items,
         {
@@ -1062,14 +1080,16 @@ export default function App() {
           // Pin the height in force when it was drawn — otherwise changing
           // the default later (or a Wall preset) silently re-prices it.
           ...(isWall ? { wallHeightM: defaultHeightM } : {}),
+          ...(isWall && bothSides ? { sides: 2 as const } : {}),
           createdAt: Date.now(),
         },
       ];
       persistActive(pageNum, next);
-      showToast(`Saved ${label}: ${formatLength(totalMeters, units)}.${scratchNote}`);
+      showToast(`Saved ${label}: ${formatLength(totalMeters, units)}${sidesNote}.${scratchNote}`);
       if (!scratchActive) maybeShowRenameTip();
     },
     [
+      bothSides,
       scale,
       plan,
       activeMeasurements,
@@ -1338,6 +1358,18 @@ export default function App() {
       const items = (measurements[pageNum] ?? []).map((m) =>
         m.id === id && m.kind === 'length' ? { ...m, purpose } : m,
       );
+      persistMeasurements(pageNum, items);
+    },
+    [measurements, pageNum, persistMeasurements],
+  );
+
+  const setMeasurementSides = useCallback(
+    (id: string, sides: 1 | 2) => {
+      const items = (measurements[pageNum] ?? []).map((m) => {
+        if (m.id !== id || m.kind !== 'length') return m;
+        const { sides: _old, ...rest } = m;
+        return sides === 2 ? { ...rest, sides: 2 as const } : rest;
+      });
       persistMeasurements(pageNum, items);
     },
     [measurements, pageNum, persistMeasurements],
@@ -1672,10 +1704,12 @@ export default function App() {
           const bandsM2 = room.wallBands
             ? { centre: room.wallBands.centrePx * m2PerPx, outside: room.wallBands.outsidePx * m2PerPx }
             : null;
+          const fallbackName = `Room ${activeMeasurements.filter((m) => m.kind === 'area').length + (kept ? 2 : 1)}`;
+          const lastAuto = qaAutoName.current;
+          qaAutoName.current = fallbackName;
           setQaValues((prev) => ({
-            name: kept
-              ? `Room ${activeMeasurements.filter((m) => m.kind === 'area').length + 2}`
-              : (prev?.name ?? `Room ${activeMeasurements.filter((m) => m.kind === 'area').length + 1}`),
+            // A name you typed for this room stays; one we filled in follows the click.
+            name: !kept && prev && prev.name !== lastAuto ? prev.name : fallbackName,
             floorAreaM2: nums.floorAreaM2,
             perimeterM: nums.perimeterM,
             // The next room keeps the ceiling height you set on the last one.
@@ -1686,9 +1720,25 @@ export default function App() {
           // The plan's own printed area for this room, if it has one.
           const key = `${plan.fingerprint}:${pageNum}`;
           if (areaLabelsRef.current?.key !== key) {
-            areaLabelsRef.current = { key, labels: plan.doc.getPage(pageNum).then(readAreaLabels).catch(() => []) };
+            const lines = plan.doc
+              .getPage(pageNum)
+              .then(readPageLines)
+              .then((r) => r?.lines ?? [])
+              .catch(() => [] as TextLine[]);
+            areaLabelsRef.current = { key, lines, labels: lines.then(areaLabelsFromLines) };
           }
           const fillSeq = ++qaFillSeq.current;
+          // The room's own name, when the plan prints one inside it.
+          void areaLabelsRef.current.lines.then((lines) => {
+            if (fillSeq !== qaFillSeq.current) return;
+            const planName = roomNameInRoom(lines, room.area, p);
+            if (!planName) return;
+            setQaValues((v) => {
+              if (!v || v.name !== fallbackName) return v;
+              qaAutoName.current = planName;
+              return { ...v, name: planName };
+            });
+          });
           void areaLabelsRef.current.labels.then((labels) => {
             if (fillSeq !== qaFillSeq.current) return;
             const hit = printedAreaInRoom(labels, room.area, p);
@@ -2800,6 +2850,14 @@ export default function App() {
               </button>
             ))}
           </span>
+          {measureKind === 'wall' && (
+            <label
+              className="both-sides"
+              title="For an interior wall you paint on both sides — its wall area counts twice. Rooms from Quick Area already count each side from inside the room."
+            >
+              <input type="checkbox" checked={bothSides} onChange={toggleBothSides} /> Both sides
+            </label>
+          )}
           <span className="preset-chips">
             {presets.map((p) =>
               renamingPresetId === p.id ? (
@@ -3417,6 +3475,7 @@ export default function App() {
             onRename={(label) => renameMeasurement(m.id, label)}
             onSetPaintCode={(c) => setMeasurementPaintCode(m.id, c)}
             onSetPurpose={(p) => setMeasurementPurpose(m.id, p)}
+            onSetSides={(n) => setMeasurementSides(m.id, n)}
             onSetAssign={(r) => setOpeningAssignment(m.id, r)}
             onSetCountAs={(c) => setCountAs(m.id, c)}
             onZoomTo={() => void zoomToMeasurement(m)}

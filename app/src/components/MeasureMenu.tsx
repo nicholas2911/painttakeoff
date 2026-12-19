@@ -13,6 +13,7 @@ interface Props {
   onRename(label: string): void;
   onSetPaintCode(codeId: string | null): void;
   onSetPurpose(purpose: 'wall' | 'trim'): void;
+  onSetSides(sides: 1 | 2): void;
   onSetAssign(roomId: string | null): void;
   onSetCountAs(c: CountAs): void;
   onZoomTo(): void;
@@ -106,6 +107,11 @@ export default function MeasureMenu(props: Props) {
       {m.kind === 'length' && (
         <button role="menuitem" onClick={act(() => props.onSetPurpose(m.purpose === 'trim' ? 'wall' : 'trim'))}>
           {m.purpose === 'trim' ? 'Count it as a wall (× height)' : 'Count it as trim (per foot)'}
+        </button>
+      )}
+      {m.kind === 'length' && (m.purpose ?? 'wall') === 'wall' && (
+        <button role="menuitem" onClick={act(() => props.onSetSides(m.sides === 2 ? 1 : 2))}>
+          {m.sides === 2 ? 'Paint one side only' : 'Paint both sides (× 2)'}
         </button>
       )}
       {coded && props.paintCodes.length > 0 && (

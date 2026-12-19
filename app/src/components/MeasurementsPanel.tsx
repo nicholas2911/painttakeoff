@@ -7,6 +7,7 @@ import type {
   OpeningMeasurement,
   OpeningSizes,
 } from '../measure/measureStore';
+import { wallSides } from '../measure/measureStore';
 import {
   formatLength,
   parseLengthToMeters,
@@ -23,7 +24,7 @@ export function formatArea(m2: number, units: UnitSystem): string {
 /** Gross wall area of a wall/room row, honoring per-row heights. */
 export function rowWallArea(m: Measurement, defaultHeightM: number): number {
   if (m.kind === 'area') return m.perimeterM * m.wallHeightM;
-  if (m.kind === 'length') return m.totalMeters * (m.wallHeightM ?? defaultHeightM);
+  if (m.kind === 'length') return m.totalMeters * (m.wallHeightM ?? defaultHeightM) * wallSides(m);
   return 0;
 }
 
@@ -300,7 +301,7 @@ export default function MeasurementsPanel(props: PanelProps) {
     if (m.kind === 'length')
       return (m.purpose ?? 'wall') === 'trim'
         ? formatLength(m.totalMeters, units)
-        : formatArea(m.totalMeters * (m.wallHeightM ?? props.defaultHeightM), units);
+        : formatArea(m.totalMeters * (m.wallHeightM ?? props.defaultHeightM) * wallSides(m), units);
     if (m.kind === 'ceiling') return formatArea(m.areaM2, units);
     if (m.kind === 'area') return formatArea(m.floorAreaM2, units);
     if (m.kind === 'count') return `× ${m.points.length}`;
@@ -388,7 +389,7 @@ export default function MeasurementsPanel(props: PanelProps) {
         </div>
         <span className="mp-sub">
           {m.kind === 'length'
-            ? `${formatLength(m.totalMeters, units)} long`
+            ? `${formatLength(m.totalMeters, units)} long${wallSides(m) === 2 ? ' · both sides' : ''}`
             : `${formatArea(m.floorAreaM2, units)} floor · ~${formatLength(m.perimeterM, units)} around`}
           {' · wall area'}
         </span>

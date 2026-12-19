@@ -4189,3 +4189,12 @@ input[type='range'] {
   padding: 3px 10px;
   font-size: 12.5px;
 }
+.both-sides {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 8px;
+  font-size: 13px;
+  white-space: nowrap;
+  cursor: pointer;
+}

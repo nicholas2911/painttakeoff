@@ -4,6 +4,8 @@
 import * as pdfjs from '../../app/node_modules/pdfjs-dist/build/pdf.mjs';
 import { fillRoomAt, roomNumbers, wallBands } from '../../app/src/measure/quickArea';
 import { perimeterEdges } from '../../app/src/measure/floodfill';
+import { readPageLines } from '../../app/src/pdf/scaleNotes';
+import { roomNameInRoom } from '../../app/src/pdf/roomNames';
 import { fillRoomAt as fillRoomAtV083 } from './quickArea-v083';
 import { readAreaLabels, printedAreaInRoom } from '../../app/src/pdf/areaLabels';
 import { findSymbols, countRasterScale } from '../../app/src/measure/symbolMatch';
@@ -72,6 +74,14 @@ async function measure(url: string, pageNum: number, points: { x: number; y: num
     const perimeterEdgeM =
       perimeterEdges({ fill: room.area.data, w: room.area.width, h: room.area.height, barrier: room.barrier, bigBarrier: room.bigBarrier }) /
       r.scale / pointsPerMeter;
+    // The room name Quick Area would fill in from the plan's text.
+    let planName: string | null = null;
+    try {
+      const lines = await readPageLines(await doc!.getPage(pageNum));
+      if (lines) planName = roomNameInRoom(lines.lines, { ...room.area, pointsPerPixel: 1 / r.scale }, points[i]);
+    } catch {
+      /* no text */
+    }
     let png: string | null = null;
     if (withImage) {
       let bandsDbg: { centre: Uint8Array; outside: Uint8Array } | undefined;
@@ -85,7 +95,7 @@ async function measure(url: string, pageNum: number, points: { x: number; y: num
     const bands = 'wallBands' in room ? room.wallBands : undefined;
     const centreAreaM2 = bands ? nums.floorAreaM2 + bands.centrePx * m2PerPx : null;
     const outsideAreaM2 = bands ? nums.floorAreaM2 + bands.outsidePx * m2PerPx : null;
-    return { ok: true, pointIndex: i, floorAreaM2: nums.floorAreaM2, centreAreaM2, outsideAreaM2, perimeterM: nums.perimeterM, perimeterEdgeM, sealPx: room.sealPx, tRender, tFill, png };
+    return { ok: true, pointIndex: i, floorAreaM2: nums.floorAreaM2, centreAreaM2, outsideAreaM2, perimeterM: nums.perimeterM, perimeterEdgeM, planName, sealPx: room.sealPx, tRender, tFill, png };
   }
   return { ok: false, tRender, png: withImage ? overlay(r, null, points[0].x * r.scale, points[0].y * r.scale) : null };
 }

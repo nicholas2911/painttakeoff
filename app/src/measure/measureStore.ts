@@ -19,9 +19,17 @@ export interface LengthMeasurement {
   /** Ceiling height for this wall run (m). Absent in pre-0.3 data — the
    *  panel's default height is used then. */
   wallHeightM?: number;
+  /** 2 = an interior partition painted on both sides: its wall area counts
+   *  twice. Absent = one side. */
+  sides?: 2;
   /** Paint code id (PT-1…) from the project's finish schedule. */
   paintCode?: string;
   createdAt: number;
+}
+
+/** Faces painted on a wall run: 2 for "both sides", else 1. */
+export function wallSides(m: { sides?: number }): 1 | 2 {
+  return m.sides === 2 ? 2 : 1;
 }
 
 export interface CeilingMeasurement {

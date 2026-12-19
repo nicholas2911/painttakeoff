@@ -60,6 +60,9 @@ await page.keyboard.press('Enter');
 await page.waitForTimeout(500);
 const rooms = (await ls(`pt:v1:measure:${fp}:5`)) ?? [];
 check('a room was kept', rooms.length === 1, String(rooms.length));
+// This sheet draws its room names as linework (no text) and its notes as
+// text: the room must not pick up a note as its name.
+check('no note is taken for the room name', rooms[0]?.label === 'Room 1', rooms[0]?.label);
 const room = rooms[0];
 if (room) {
   const ratio = room.perimeterM / (4 * Math.sqrt(room.floorAreaM2));
@@ -153,6 +156,15 @@ await page.keyboard.press('Control+z'); // undo the trim switch → still there,
 await page.waitForTimeout(300);
 items = (await ls(`pt:v1:measure:${fp}:5`)) ?? [];
 check('Ctrl+Z undoes an edit (trim → back to wall)', (items.find((m) => m.id === wall?.id)?.purpose ?? 'wall') === 'wall');
+await page.mouse.click(box2.x + 220, box2.y + box2.height - 60, { button: 'right' });
+await menu.waitFor({ timeout: 3000 }).catch(() => {});
+await menu.getByRole('menuitem', { name: /both sides/ }).click().catch(() => {});
+await page.waitForTimeout(300);
+items = (await ls(`pt:v1:measure:${fp}:5`)) ?? [];
+check('right-click → Paint both sides marks the wall', items.find((m) => m.id === wall?.id)?.sides === 2);
+check('…and the page total counts it twice', /walls [\d,]+ sq ft/.test((await bar.textContent()) ?? ''));
+await page.keyboard.press('Control+z');
+await page.waitForTimeout(300);
 check('the Edit menu has Redo', await (async () => {
   await page.getByRole('button', { name: /^Edit/ }).click();
   const ok = await page.locator('.fit-menu button', { hasText: 'Redo' }).isEnabled();

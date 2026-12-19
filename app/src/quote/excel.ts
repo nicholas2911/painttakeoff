@@ -1,6 +1,6 @@
 import * as XLSX from 'xlsx';
 import type { PaintOrderLine } from './materials';
-import type { Measurement, OpeningMeasurement } from '../measure/measureStore';
+import { wallSides, type Measurement, type OpeningMeasurement } from '../measure/measureStore';
 import { marginFromMarkup, type PriceBook } from './priceBook';
 import type { AddOnPriced, Quote, QuoteGroup } from './quote';
 import { ADD_ON_SOURCES, pageTotals } from './quote';
@@ -31,7 +31,7 @@ function measurementRows(pages: PageInput[]): Cell[][] {
       if (m.kind === 'length') {
         const purpose = m.purpose ?? 'wall';
         const heightM = m.wallHeightM ?? page.defaultHeightM;
-        const gross = m.totalMeters * heightM * SQFT_PER_M2;
+        const gross = m.totalMeters * heightM * SQFT_PER_M2 * wallSides(m);
         const openings = page.items
           .filter((o): o is OpeningMeasurement => o.kind === 'opening' && o.assignedTo === m.id)
           .reduce((s, o) => s + o.sfM2, 0);
@@ -39,7 +39,7 @@ function measurementRows(pages: PageInput[]): Cell[][] {
         rows.push([
           page.pageNum,
           m.label,
-          purpose,
+          purpose === 'wall' && wallSides(m) === 2 ? 'wall (both sides)' : purpose,
           purpose === 'wall' || purpose === 'trim' ? +(m.totalMeters * FT_PER_M).toFixed(1) : '',
           purpose === 'wall' ? +(heightM * FT_PER_M).toFixed(1) : '',
           purpose === 'wall' ? +gross.toFixed(1) : '',

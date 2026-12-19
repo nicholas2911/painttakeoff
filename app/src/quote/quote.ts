@@ -1,4 +1,4 @@
-import type { Measurement, OpeningMeasurement } from '../measure/measureStore';
+import { wallSides, type Measurement, type OpeningMeasurement } from '../measure/measureStore';
 import type { PriceBook } from './priceBook';
 import { describePaintCode, type PaintCode } from './paintCodes';
 
@@ -63,7 +63,7 @@ export function pageTotals(
   let roomWallsGrossM2 = 0;
   for (const m of items) {
     if (m.kind === 'length' && (m.purpose ?? 'wall') === 'wall') {
-      wallsGrossM2 += m.totalMeters * (m.wallHeightM ?? defaultHeightM);
+      wallsGrossM2 += m.totalMeters * (m.wallHeightM ?? defaultHeightM) * wallSides(m);
     } else if (m.kind === 'length' && m.purpose === 'trim') {
       trimM += m.totalMeters;
     } else if (m.kind === 'ceiling') {
@@ -434,7 +434,7 @@ export function computeGroups(
       let ceilingM2 = 0;
       let trimM = 0;
       if (m.kind === 'length' && (m.purpose ?? 'wall') === 'wall') {
-        const gross = m.totalMeters * (m.wallHeightM ?? pg.defaultHeightM);
+        const gross = m.totalMeters * (m.wallHeightM ?? pg.defaultHeightM) * wallSides(m);
         const openings = pg.deduct
           ? pg.items
               .filter((o): o is OpeningMeasurement => o.kind === 'opening' && o.assignedTo === m.id)
