@@ -267,6 +267,36 @@ check('…the plan opens', await page.evaluate(() => (document.querySelector('.p
 check('…with its measurements', ((await ls(`pt:v1:measure:${fp}:5`)) ?? []).length === nMeasured, String(nMeasured));
 fs.rmSync(backupPath, { force: true });
 
+// ---------- job templates ----------
+const projectsNow = async () => (await ls('pt:v1:projects')) ?? [];
+const srcProject = (await projectsNow())[0];
+await page.keyboard.press('q');
+await page.waitForTimeout(400);
+await page.locator('.quote-modal select, .modal select').first().selectOption({ index: 2 }).catch(() => {});
+const grade = (await ls(`pt:v1:quoteoverrides:${srcProject.id}`))?.paintGrade;
+await page.getByRole('button', { name: 'Close', exact: true }).click();
+await page.getByRole('button', { name: /^Edit/ }).click();
+await page.locator('.fit-menu button', { hasText: 'Save as job template' }).click();
+await page.locator('.modal .np-input.big').fill('Condo repaint');
+await page.getByRole('button', { name: 'Save template' }).click();
+await page.waitForTimeout(300);
+const tpls = (await ls('pt:v1:templates')) ?? [];
+check('Save as job template stores it', tpls.length === 1 && tpls[0].name === 'Condo repaint' && !!grade, `${grade}`);
+await page.getByRole('button', { name: 'Home' }).click();
+await page.waitForSelector('.dash-card', { timeout: 15000 });
+await page.setInputFiles('input[type=file][accept*="pdf"]', PDF);
+await page.waitForSelector('.modal .np-input.big');
+await page.fill('.np-input.big', 'From template');
+check('New project offers Start from', (await page.locator('.modal select').count()) === 1);
+await page.locator('.modal select').selectOption({ label: 'Template: Condo repaint' });
+check('…and says what the template holds', /quote settings/.test((await page.locator('.np-hint').textContent()) ?? ''));
+await page.getByRole('button', { name: 'Create project' }).click();
+await page.waitForSelector('.picker-modal');
+await page.locator('.picker-footer .go-button').click();
+await page.waitForFunction(() => document.querySelector('.pdf-canvas')?.width > 400, null, { timeout: 60000 });
+const fresh = (await projectsNow()).find((p) => p.name === 'From template');
+check('…the new job starts with the template’s quote settings', (await ls(`pt:v1:quoteoverrides:${fresh?.id}`))?.paintGrade === grade);
+
 console.log(errors.length ? `\nFAILED: ${errors.join(' | ')}` : '\nALL PASS');
 await browser.close();
 process.exitCode = errors.length ? 1 : 0;

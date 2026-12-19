@@ -122,6 +122,8 @@ import TotalsBar, { type TotalsBarNumbers } from './components/TotalsBar';
 import MeasureMenu from './components/MeasureMenu';
 import JumpToSheet from './components/JumpToSheet';
 import SavedIndicator from './components/SavedIndicator';
+import TemplateModal from './components/TemplateModal';
+import { applyTemplate, saveTemplateFrom } from './quote/templates';
 import {
   PROJECT_EXT,
   applyProjectImport,
@@ -322,6 +324,7 @@ export default function App() {
   const [toolHint, setToolHint] = useState<'measure' | 'quickArea' | null>(null);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [jumpOpen, setJumpOpen] = useState(false);
+  const [templateOpen, setTemplateOpen] = useState(false);
   const [winMaximized, setWinMaximized] = useState(false);
   const [updateState, setUpdateState] = useState<UpdateState | null>(null);
   const isElectron = !!window.painttakeoff?.windowControls;
@@ -476,13 +479,13 @@ export default function App() {
 
   /** Step A done → load the PDF and go to the page picker. */
   const createProjectDetails = useCallback(
-    async (name: string, company: string, notes: string) => {
+    async (name: string, company: string, notes: string, templateId?: string) => {
       if (!newProjectFile) return;
       setLoading(true);
       try {
         const next = await loadPlanFile(newProjectFile);
         setPendingPlan(next);
-        (window as unknown as { __npMeta?: object }).__npMeta = { name, company, notes };
+        (window as unknown as { __npMeta?: object }).__npMeta = { name, company, notes, templateId };
         setShowNewProject(false);
         setShowPagePicker('create');
       } catch (err) {
@@ -499,7 +502,9 @@ export default function App() {
   const confirmPagePicker = useCallback(
     async (pages: number[]) => {
       if (showPagePicker === 'create' && pendingPlan) {
-        const meta = (window as unknown as { __npMeta?: { name: string; company: string; notes: string } }).__npMeta;
+        const meta = (
+          window as unknown as { __npMeta?: { name: string; company: string; notes: string; templateId?: string } }
+        ).__npMeta;
         if (!meta) return;
         setLoading(true);
         try {
@@ -532,6 +537,7 @@ export default function App() {
             createdAt: Date.now(),
             modifiedAt: Date.now(),
           };
+          if (meta.templateId) applyTemplate(meta.templateId, id);
           // keep the bytes safe regardless of where the original file moves
           const bytes = await pendingPlan.doc.getData();
           await savePdfBytes(id, bytes.buffer as ArrayBuffer);
@@ -3115,6 +3121,7 @@ export default function App() {
         onToggleScratch={toggleScratch}
         onOpenHistory={() => setHistoryOpen(true)}
         onBackup={currentProject ? () => void backupProject(currentProject) : undefined}
+        onSaveTemplate={currentProject ? () => setTemplateOpen(true) : undefined}
       />
       )}
       {pageRenameOpen && (
@@ -3510,6 +3517,17 @@ export default function App() {
         />
       )}
       {shortcutsOpen && <ShortcutsModal onClose={() => setShortcutsOpen(false)} />}
+      {currentProject && templateOpen && (
+        <TemplateModal
+          defaultName={currentProject.name}
+          onSave={(name) => {
+            saveTemplateFrom(currentProject.id, name);
+            setTemplateOpen(false);
+            showToast(`Saved the template “${name}”. Pick it under Start from when you make a new project.`);
+          }}
+          onClose={() => setTemplateOpen(false)}
+        />
+      )}
       {plan && jumpOpen && (
         <JumpToSheet
           pages={panelPages.map((p) => ({ pageNum: p.pageNum, label: p.label, count: p.items.length }))}
@@ -3538,7 +3556,7 @@ export default function App() {
             setShowNewProject(false);
             setNewProjectFile(null);
           }}
-          onCreate={(name, company, notes) => void createProjectDetails(name, company, notes)}
+          onCreate={(name, company, notes, templateId) => void createProjectDetails(name, company, notes, templateId)}
         />
       )}
       {showPagePicker && (pendingPlan || plan) && (

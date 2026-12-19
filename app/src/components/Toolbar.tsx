@@ -75,6 +75,7 @@ interface ToolbarProps {
   onToggleScratch(): void;
   onOpenHistory(): void;
   onBackup?(): void;
+  onSaveTemplate?(): void;
   /** Custom label for the current page ("" = default "Page N"). */
   pageCustomLabel: string;
   onRenamePage(): void;
@@ -341,6 +342,17 @@ export default function Toolbar(props: ToolbarProps) {
                   title="Save one file with the plan and everything measured"
                 >
                   Back up project…
+                </button>
+              )}
+              {props.onSaveTemplate && (
+                <button
+                  onClick={() => {
+                    setMoreOpen(false);
+                    props.onSaveTemplate?.();
+                  }}
+                  title="Start new jobs with this one’s paint codes, quote settings and wording"
+                >
+                  Save as job template…
                 </button>
               )}
             </div>

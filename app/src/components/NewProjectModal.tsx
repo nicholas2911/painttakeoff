@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { FolderIcon } from './icons';
+import { describeTemplate, loadTemplates } from '../quote/templates';
 
 /** New project: name / company / notes / the plan PDF. One calm modal.
  *  In edit mode (existing project), the PDF section is hidden. */
@@ -8,8 +9,11 @@ export default function NewProjectModal(props: {
   edit?: { name: string; company: string; notes: string };
   onPickFile(): void;
   onCancel(): void;
-  onCreate(name: string, company: string, notes: string): void;
+  onCreate(name: string, company: string, notes: string, templateId?: string): void;
 }) {
+  const [templates] = useState(() => loadTemplates());
+  const [templateId, setTemplateId] = useState('');
+  const picked = templates.find((t) => t.id === templateId);
   const [name, setName] = useState(() =>
     props.edit ? props.edit.name : props.file ? props.file.name.replace(/\.pdf$/i, '') : '',
   );
@@ -24,7 +28,8 @@ export default function NewProjectModal(props: {
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            if (name.trim() && (editing || props.file)) props.onCreate(name.trim(), company.trim(), notes.trim());
+            if (name.trim() && (editing || props.file))
+              props.onCreate(name.trim(), company.trim(), notes.trim(), templateId || undefined);
           }}
         >
           <label className="np-field">
@@ -56,6 +61,20 @@ export default function NewProjectModal(props: {
               onChange={(e) => setNotes(e.target.value)}
             />
           </label>
+          {!editing && templates.length > 0 && (
+            <label className="np-field">
+              <span>Start from</span>
+              <select className="np-input" value={templateId} onChange={(e) => setTemplateId(e.target.value)}>
+                <option value="">Blank — your Price Book</option>
+                {templates.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    Template: {t.name}
+                  </option>
+                ))}
+              </select>
+              {picked && <span className="np-hint">{describeTemplate(picked)}</span>}
+            </label>
+          )}
           {!editing && (
           <div className="np-file">
             {props.file ? (
