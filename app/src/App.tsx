@@ -118,6 +118,7 @@ import {
   type ManualAddOn,
 } from './quote/quote';
 import { exportQuoteXlsx } from './quote/excel';
+import TotalsBar, { type TotalsBarNumbers } from './components/TotalsBar';
 import type { AreaOverlay, LiveMeasure } from './components/Overlay';
 import {
   AxisExpectedModal,
@@ -2040,6 +2041,25 @@ export default function App() {
     return computeQuote(totals, effectivePriceBook);
   }, [quotePages, effectivePriceBook]);
 
+  // Running totals along the bottom: this page and the whole job.
+  const pageBarTotals = useMemo((): TotalsBarNumbers => {
+    const t = pageTotals(pageMeasurements, defaultHeightM, deduct);
+    return {
+      wallSF: t.netWallM2 * 10.7639,
+      ceilingSF: t.ceilingM2 * 10.7639,
+      trimLF: t.trimM * 3.28084,
+      doors: t.doorCount,
+      windows: t.windowCount,
+    };
+  }, [pageMeasurements, defaultHeightM, deduct]);
+  const jobBarTotals: TotalsBarNumbers = {
+    wallSF: quote.netWallSF,
+    ceilingSF: quote.ceilings.qty,
+    trimLF: quote.trim.qty,
+    doors: quote.items.doors,
+    windows: quote.items.windows,
+  };
+
   // Optional: draw measurement names on the plan instead of just lengths.
   const [showNamesOnPlan, setShowNamesOnPlan] = useState(false);
 
@@ -3095,7 +3115,18 @@ export default function App() {
         />
       )}
       <div className="statusbar">
-        <span className="hint">{loading ? 'Opening your plan…' : ''}</span>
+        {loading || !plan ? (
+          <span className="hint">{loading ? 'Opening your plan…' : ''}</span>
+        ) : (
+          <TotalsBar
+            page={pageBarTotals}
+            job={jobBarTotals}
+            price={quote.totalPrice + addOnsPriced.price}
+            units={units}
+            pageLabel={pageLabelOf(pageNum)}
+            onOpenQuote={() => setQuoteOpen(true)}
+          />
+        )}
         {toast && <span className="toast">{toast}</span>}
       </div>
       {dragging && <div className="drop-veil">Drop the PDF anywhere to open it</div>}

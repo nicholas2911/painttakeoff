@@ -654,8 +654,47 @@ body {
   font-size: 13.5px;
 }
 
+/* running totals (status bar, left) */
+.totals-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  color: var(--text-dim);
+}
+.totals-bar .tb-part {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.totals-bar strong {
+  color: var(--text);
+  font-weight: 600;
+}
+.totals-bar .tb-sep {
+  opacity: 0.5;
+}
+.totals-bar .tb-price {
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--accent-strong);
+  font-weight: 700;
+  border-radius: 6px;
+  padding: 1px 8px;
+  cursor: pointer;
+  font-size: 13px;
+}
+.totals-bar .tb-price:hover {
+  border-color: var(--accent);
+}
+.totals-empty {
+  font-style: italic;
+}
+
 .toast {
   margin-left: auto;
+  flex-shrink: 0;
   color: var(--accent-strong);
   font-weight: 600;
 }
