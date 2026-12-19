@@ -136,6 +136,8 @@ interface PanelProps {
   onSetOpeningAssignment(id: string, assignedTo: string | null): void;
   onSetCountAs(id: string, countAs: CountAs): void;
   onDelete(id: string): void;
+  /** Copy this page's measurements to other pages (typical floors). */
+  onCopyToPages?(): void;
   onClose(): void;
 }
 
@@ -418,6 +420,17 @@ export default function MeasurementsPanel(props: PanelProps) {
         />
         <span>Show names on the plan</span>
       </label>
+      {props.onCopyToPages && !multiPage && items.length > 0 && props.pages.length > 1 && (
+        <div className="mp-copy">
+          <button
+            className="tool"
+            onClick={props.onCopyToPages}
+            title="Floors that repeat: copy this page's measurements onto the other floors' pages"
+          >
+            Copy to other pages…
+          </button>
+        </div>
+      )}
       <div className="mp-filters">
         <div className="mp-chips">
           {(

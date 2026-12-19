@@ -22,6 +22,8 @@ export default function QuoteView(props: {
   onExport(): void;
   onCreateInvoice(): void;
   onCreateProposal(): void;
+  /** The crew's work order: quantities and colours, no prices. */
+  onCreateWorkOrder?(): void;
   onClose(): void;
   /** Effective price book for this quote (Price Book defaults + any
    *  per-quote overrides already merged in). */
@@ -448,6 +450,15 @@ export default function QuoteView(props: {
           <button className="tool" onClick={props.onExport}>
             Export to Excel
           </button>
+          {props.onCreateWorkOrder && (
+            <button
+              className="tool"
+              onClick={props.onCreateWorkOrder}
+              title="A printable sheet for the painters: rooms, colours and paint to bring, no prices"
+            >
+              Work order
+            </button>
+          )}
           <button className="tool" onClick={props.onCreateProposal}>
             Client proposal
           </button>

@@ -56,6 +56,9 @@ import PaintCodesModal from './components/PaintCodesModal';
 import { paintOrder } from './quote/materials';
 import { loadProposal, saveProposal, scopeLines, taxPhrase, unitPrices, type ProposalDraft } from './quote/proposal';
 import ProposalView from './components/ProposalView';
+import WorkOrderView from './components/WorkOrderView';
+import { copyMeasurements } from './measure/copyPages';
+import { loadWorkOrderNotes, saveWorkOrderNotes, workOrder } from './quote/workOrder';
 import {
   floodFillFromBarrier,
   maskPixelCount,
@@ -121,11 +124,14 @@ import {
   AxisPromptModal,
   AxisWarningModal,
   CalibrationModal,
+  CopyToPagesModal,
   CustomScaleModal,
   ShortcutsModal,
+  type CopyTarget,
 } from './components/Modals';
 
 const AXIS_TOLERANCE = 0.02;
+const QA_KEEP_GOING_KEY = 'pt:v1:qa-keep-going';
 /** Count strictness rungs (symbolMatch threshold); Stricter / Looser step. */
 const COUNT_STEPS = [0.08, 0.12, 0.15, 0.2, 0.25];
 const COUNT_DEFAULT_STEP = 2;
@@ -200,6 +206,25 @@ export default function App() {
   const planConventionRef = useRef(new Map<string, AreaConvention>());
   const [qaValues, setQaValues] = useState<QaValues | null>(null);
   const [qaBusy, setQaBusy] = useState(false);
+  const [qaKeepGoing, setQaKeepGoing] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(QA_KEEP_GOING_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
+  const toggleQaKeepGoing = useCallback(() => {
+    setQaKeepGoing((v) => {
+      try {
+        localStorage.setItem(QA_KEEP_GOING_KEY, v ? '0' : '1');
+      } catch {
+        /* non-fatal */
+      }
+      return !v;
+    });
+  }, []);
+  // acceptQa is declared below the click handler that needs it.
+  const acceptQaRef = useRef<() => void>(() => {});
   const [liveMeasure, setLiveMeasure] = useState<LiveMeasure | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -556,6 +581,12 @@ export default function App() {
   }, [openFile, showToast]);
 
   // ---------- scale management ----------
+  const [scaleOfferReq, setScaleOfferReq] = useState<{ page: number; ppm: number; at: number } | null>(null);
+  useEffect(() => setScaleOfferReq(null), [plan]);
+  useEffect(() => setScaleOffer(null), [pageNum]);
+  const [scaleOffer, setScaleOffer] = useState<{ page: number; ppm: number; pages: number[]; skipped: number } | null>(
+    null,
+  );
   const setPageScale = useCallback(
     (s: PageScale) => {
       if (!plan) return;
@@ -564,6 +595,9 @@ export default function App() {
       const next = s.areas === undefined && prevAreas?.length ? { ...s, areas: prevAreas } : s;
       setScales((prev) => ({ ...prev, [pageNum]: next }));
       saveScale(plan.fingerprint, pageNum, next);
+      // A new scale on this page: offer it to the same-size sheets.
+      if (next.pointsPerMeter !== scales[pageNum]?.pointsPerMeter)
+        setScaleOfferReq({ page: pageNum, ppm: next.pointsPerMeter, at: Date.now() });
     },
     [plan, pageNum, scales],
   );
@@ -686,6 +720,8 @@ export default function App() {
     (page: number, items: Measurement[]) => {
       if (!plan) return;
       pushHistory('main', page, measurementsRef.current[page] ?? []);
+      // Measuring on means "not now" to the same-scale offer.
+      setScaleOffer(null);
       measurementsRef.current = { ...measurementsRef.current, [page]: items };
       setMeasurements((prev) => ({ ...prev, [page]: items }));
       saveMeasurements(plan.fingerprint, page, items);
@@ -1368,6 +1404,25 @@ export default function App() {
   const handleQuickAreaClick = useCallback(
     async (p: PagePoint) => {
       if (!scale || !plan) return;
+      // Keep going: a click outside the room on screen keeps that room
+      // first (a click inside it just fills it again, as before).
+      let kept: QaValues | null = null;
+      if (qaKeepGoing && qa && qa.sub === 'fill' && qaValues) {
+        // A click right on the room's own edge (within 2 px) counts as inside.
+        const ix = Math.floor(p.x / qa.base.pointsPerPixel);
+        const iy = Math.floor(p.y / qa.base.pointsPerPixel);
+        let inside = false;
+        for (let dy = -2; dy <= 2 && !inside; dy++)
+          for (let dx = -2; dx <= 2 && !inside; dx++) {
+            const x = ix + dx;
+            const y = iy + dy;
+            inside = x >= 0 && y >= 0 && x < qa.base.width && y < qa.base.height && !!qa.base.data[y * qa.base.width + x];
+          }
+        if (!inside) {
+          kept = qaValues;
+          acceptQaRef.current();
+        }
+      }
       setQaBusy(true);
       try {
         const raster = await viewerRef.current?.getPageRaster();
@@ -1434,10 +1489,13 @@ export default function App() {
             ? { centre: room.wallBands.centrePx * m2PerPx, outside: room.wallBands.outsidePx * m2PerPx }
             : null;
           setQaValues((prev) => ({
-            name: prev?.name ?? `Room ${activeMeasurements.filter((m) => m.kind === 'area').length + 1}`,
+            name: kept
+              ? `Room ${activeMeasurements.filter((m) => m.kind === 'area').length + 2}`
+              : (prev?.name ?? `Room ${activeMeasurements.filter((m) => m.kind === 'area').length + 1}`),
             floorAreaM2: nums.floorAreaM2,
             perimeterM: nums.perimeterM,
-            wallHeightM: prev?.wallHeightM ?? defaultHeightM,
+            // The next room keeps the ceiling height you set on the last one.
+            wallHeightM: kept?.wallHeightM ?? prev?.wallHeightM ?? defaultHeightM,
             printed: null,
             bandsM2,
           }));
@@ -1508,7 +1566,7 @@ export default function App() {
         setQaBusy(false);
       }
     },
-    [scale, plan, qa, qaNumbers, activeMeasurements, units, showToast],
+    [scale, plan, qa, qaValues, qaKeepGoing, qaNumbers, activeMeasurements, units, showToast],
   );
 
   /** Hand-drawn polygon cut-out (Quick Area "Draw a cut-out"). */
@@ -1613,6 +1671,7 @@ export default function App() {
     qaComposite,
     maybeShowRenameTip,
   ]);
+  acceptQaRef.current = acceptQa;
 
   // ---------- navigation & modes ----------
   const gotoPage = useCallback(
@@ -1687,7 +1746,9 @@ export default function App() {
       return (
         el instanceof HTMLInputElement ||
         el instanceof HTMLTextAreaElement ||
-        el instanceof HTMLSelectElement
+        el instanceof HTMLSelectElement ||
+        // the proposal's and work order's editable text
+        (el instanceof HTMLElement && el.isContentEditable)
       );
     };
     const onKeyDown = (e: KeyboardEvent) => {
@@ -1702,6 +1763,7 @@ export default function App() {
         const el = document.activeElement;
         const textEditing =
           el instanceof HTMLTextAreaElement ||
+          (el instanceof HTMLElement && el.isContentEditable) ||
           (el instanceof HTMLInputElement &&
             !['checkbox', 'radio', 'button', 'submit', 'range'].includes(el.type));
         if (!textEditing && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
@@ -1735,6 +1797,7 @@ export default function App() {
           break;
         case 'Enter':
           if (mode === 'measure') setFinishSignal((n) => n + 1);
+          else if (mode === 'quickArea' && qa?.sub === 'fill' && qaValues && !qaBusy) acceptQa();
           break;
         case 'Delete':
         case 'Backspace':
@@ -1785,7 +1848,7 @@ export default function App() {
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
     };
-  }, [pageNum, plan, scale, flow.step, mode, selectedId, liveMeasure, gotoPage, pageOffset, changeMode, resetInteraction, deleteActiveMeasurement, undoLastActiveMeasurement]);
+  }, [pageNum, plan, scale, flow.step, mode, selectedId, liveMeasure, gotoPage, pageOffset, changeMode, resetInteraction, deleteActiveMeasurement, undoLastActiveMeasurement, qa, qaValues, qaBusy, acceptQa]);
 
   // ---------- overlay images for Quick Area ----------
   const getImage = useCallback((url: string): HTMLImageElement => {
@@ -2012,6 +2075,154 @@ export default function App() {
     });
   }, [plan, selectedPages, pagePropsMap, measurements]);
 
+  // ---------- copy to other pages / one scale for same-size sheets ----------
+  const pageSizeCache = useRef(new Map<string, Promise<{ w: number; h: number } | null>>());
+  const pageSize = useCallback(
+    (n: number) => {
+      if (!plan) return Promise.resolve(null);
+      const key = `${plan.fingerprint}:${n}`;
+      let hit = pageSizeCache.current.get(key);
+      if (!hit) {
+        hit = plan.doc
+          .getPage(n)
+          .then((pg) => {
+            const vp = pg.getViewport({ scale: 1 });
+            return { w: vp.width, h: vp.height };
+          })
+          .catch(() => null);
+        pageSizeCache.current.set(key, hit);
+      }
+      return hit;
+    },
+    [plan],
+  );
+
+  // A scale was just set on a page: find the project's other sheets of the
+  // same size with no scale yet, leaving out any whose own written scale
+  // says something else (or not to scale).
+  useEffect(() => {
+    const req = scaleOfferReq;
+    setScaleOffer(null);
+    if (!plan || !req) return;
+    let live = true;
+    void (async () => {
+      const mine = await pageSize(req.page);
+      const pages: number[] = [];
+      let skipped = 0;
+      for (const p of panelPages) {
+        if (!live) return;
+        if (p.pageNum === req.page || scales[p.pageNum]) continue;
+        const other = await pageSize(p.pageNum);
+        if (!mine || !other || Math.abs(mine.w - other.w) > 2 || Math.abs(mine.h - other.h) > 2) continue;
+        try {
+          const sheet = await readSheetScale(await plan.doc.getPage(p.pageNum));
+          const r = sheet.suggestion?.ratio;
+          if (sheet.notToScale || (r && Math.abs(pointsPerMeterFromRatio(r) / req.ppm - 1) > 0.03)) {
+            skipped++;
+            continue;
+          }
+        } catch {
+          /* unreadable: no note to disagree */
+        }
+        pages.push(p.pageNum);
+      }
+      if (live && pages.length > 0) setScaleOffer({ page: req.page, ppm: req.ppm, pages, skipped });
+    })();
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [scaleOfferReq]);
+
+  const applyScaleOffer = useCallback(() => {
+    if (!plan || !scaleOffer) return;
+    const src = scales[scaleOffer.page];
+    if (!src) return;
+    const added: ScaleMap = {};
+    for (const p of scaleOffer.pages) {
+      if (scales[p]) continue;
+      const s: PageScale = {
+        pointsPerMeter: src.pointsPerMeter,
+        verified: src.verified,
+        method: src.method,
+        axisCheckPassed: src.axisCheckPassed,
+        timestamp: Date.now(),
+        copiedFrom: scaleOffer.page,
+      };
+      added[p] = s;
+      saveScale(plan.fingerprint, p, s);
+    }
+    const n = Object.keys(added).length;
+    setScales((prev) => ({ ...prev, ...added }));
+    setScaleOffer(null);
+    showToast(`${formatRatio(src.pointsPerMeter)} set on ${n} more sheet${n === 1 ? '' : 's'}.`);
+  }, [plan, scaleOffer, scales, showToast]);
+
+  const [copyOpen, setCopyOpen] = useState<CopyTarget[] | null>(null);
+  const openCopyToPages = useCallback(async () => {
+    const src = scales[pageNum];
+    const mine = await pageSize(pageNum);
+    const targets: CopyTarget[] = [];
+    for (const p of panelPages) {
+      if (p.pageNum === pageNum) continue;
+      const t = scales[p.pageNum];
+      const size = await pageSize(p.pageNum);
+      const note = !src
+        ? undefined
+        : !t
+          ? `no scale yet: gets ${formatRatio(src.pointsPerMeter)}`
+          : Math.abs(t.pointsPerMeter / src.pointsPerMeter - 1) > 0.005
+            ? `at ${formatRatio(t.pointsPerMeter)}: sizes follow it`
+            : undefined;
+      targets.push({
+        pageNum: p.pageNum,
+        label: p.label,
+        count: p.items.length,
+        note,
+        otherSize: !!mine && !!size && (Math.abs(mine.w - size.w) > 2 || Math.abs(mine.h - size.h) > 2),
+      });
+    }
+    setCopyOpen(targets);
+  }, [scales, pageNum, pageSize, panelPages]);
+
+  const copyToPages = useCallback(
+    (pages: number[]) => {
+      if (!plan) return;
+      const items = measurementsRef.current[pageNum] ?? [];
+      const src = scales[pageNum];
+      const added: ScaleMap = {};
+      for (const p of pages) {
+        let t = scales[p];
+        if (!t && src) {
+          // A page with no scale takes this one (and its detail boxes, when
+          // the sheet is the same size).
+          const same = copyOpen?.find((c) => c.pageNum === p)?.otherSize === false;
+          t = {
+            pointsPerMeter: src.pointsPerMeter,
+            verified: src.verified,
+            method: src.method,
+            axisCheckPassed: src.axisCheckPassed,
+            timestamp: Date.now(),
+            copiedFrom: pageNum,
+            ...(same && src.areas?.length ? { areas: src.areas.map((a) => ({ ...a, id: newId() })) } : {}),
+          };
+          added[p] = t;
+          saveScale(plan.fingerprint, p, t);
+        }
+        const copies = copyMeasurements(items, src?.pointsPerMeter ?? null, t?.pointsPerMeter ?? null);
+        persistMeasurements(p, [...(measurementsRef.current[p] ?? []), ...copies]);
+      }
+      if (Object.keys(added).length) setScales((prev) => ({ ...prev, ...added }));
+      setCopyOpen(null);
+      showToast(
+        `Copied ${items.length} measurement${items.length === 1 ? '' : 's'} to ${pages.length} page${
+          pages.length === 1 ? '' : 's'
+        }. A page's History can take them back off.`,
+      );
+    },
+    [plan, pageNum, scales, copyOpen, persistMeasurements, showToast],
+  );
+
   /** Jump straight to an original 1-based page number (panel cross-page rows). */
   const gotoPageDirect = useCallback((n: number) => {
     setPageNum(n);
@@ -2043,14 +2254,14 @@ export default function App() {
     },
     [currentProject],
   );
-  const saveProposalPdf = useCallback(async () => {
+  const saveDocPdf = useCallback(async (suffix: string, what: string) => {
     if (!currentProject) return;
     const base = currentProject.name.replace(/[^a-z0-9-_ ]/gi, '').trim() || 'project';
     const bridge = window.painttakeoff;
     if (bridge?.printPdf) {
       try {
-        const out = await bridge.printPdf(`${base}-proposal.pdf`);
-        showToast(`Proposal saved to ${out}`);
+        const out = await bridge.printPdf(`${base}-${suffix}.pdf`);
+        showToast(`${what} saved to ${out}`);
       } catch (err) {
         console.error(err);
         showToast('Couldn’t save the PDF — try again.');
@@ -2059,6 +2270,15 @@ export default function App() {
       window.print();
     }
   }, [currentProject, showToast]);
+  const saveProposalPdf = useCallback(() => saveDocPdf('proposal', 'Proposal'), [saveDocPdf]);
+
+  // ---------- crew work order ----------
+  const [workOrderOpen, setWorkOrderOpen] = useState(false);
+  const [workOrderNotes, setWorkOrderNotes] = useState('');
+  const crewOrder = useMemo(
+    () => (workOrderOpen ? workOrder(quotePages, effectivePriceBook, pageLabelOf, paintCodes) : null),
+    [workOrderOpen, quotePages, effectivePriceBook, pageLabelOf, paintCodes],
+  );
 
   // ---------- card actions + invoice ----------
   const openProjectWithQuote = useCallback(
@@ -2385,7 +2605,9 @@ export default function App() {
             ? 'Click inside an obstacle (island, cabinets, stairs) to subtract it. Esc stops cutting out.'
             : qa?.sub === 'draw'
               ? 'Click the corners of the obstacle, double-click to finish. Ctrl+Z undoes a point, Esc stops.'
-              : 'Click inside a room — I’ll fill it in and give you a rough size. Then tweak the numbers on the right.'}
+              : qaKeepGoing && qa
+                ? 'Click the next room: this one is kept. Enter keeps the last room, Esc throws it away.'
+                : 'Click inside a room — I’ll fill it in and give you a rough size. Then tweak the numbers on the right.'}
           {scan && !qa?.sub?.match(/cutout|draw/) && (
             <> {scanWords} — fills can leak through faint or broken lines, so check each room’s outline.</>
           )}
@@ -2465,6 +2687,27 @@ export default function App() {
             title="Keep this scale — e.g. you checked it against a known length"
           >
             Keep {formatRatio(scale.pointsPerMeter)}
+          </button>
+        </StepBar>
+      );
+    } else if (scaleOffer && scaleOffer.page === pageNum && scale?.pointsPerMeter === scaleOffer.ppm) {
+      const n = scaleOffer.pages.length;
+      stepBar = (
+        <StepBar kind="action" title="Same scale on the other sheets?">
+          {n} other sheet{n === 1 ? ' is' : 's are'} this size with no scale yet
+          {scaleOffer.skipped > 0 && (
+            <>
+              {' '}
+              ({scaleOffer.skipped} more {scaleOffer.skipped === 1 ? 'says' : 'say'} another scale on the sheet, so{' '}
+              {scaleOffer.skipped === 1 ? 'it keeps' : 'they keep'} {scaleOffer.skipped === 1 ? 'its' : 'their'} own)
+            </>
+          )}
+          . Use <strong>{formatRatio(scaleOffer.ppm)}</strong> on {n === 1 ? 'it' : 'them'} too?{' '}
+          <button className="tool go-button step-bar-action" onClick={applyScaleOffer}>
+            Use on {n} sheet{n === 1 ? '' : 's'}
+          </button>{' '}
+          <button className="tool step-bar-action" onClick={() => setScaleOffer(null)}>
+            No thanks
           </button>
         </StepBar>
       );
@@ -2733,6 +2976,7 @@ export default function App() {
             onSetOpeningAssignment={setOpeningAssignment}
             onSetCountAs={setCountAs}
             onDelete={deleteMeasurement}
+            onCopyToPages={scratchActive ? undefined : () => void openCopyToPages()}
             onClose={() => {
               savePanelOpen(false);
               setPanelOpen(false);
@@ -2793,6 +3037,8 @@ export default function App() {
             cuttingOut={qa.sub === 'cutout'}
             drawingCutout={qa.sub === 'draw'}
             busy={qaBusy}
+            keepGoing={qaKeepGoing}
+            onToggleKeepGoing={toggleQaKeepGoing}
             onChange={setQaValues}
             onToggleCutout={() =>
               setQa({ ...qa, sub: qa.sub === 'cutout' ? 'fill' : 'cutout' })
@@ -2921,6 +3167,15 @@ export default function App() {
         />
       )}
       {shortcutsOpen && <ShortcutsModal onClose={() => setShortcutsOpen(false)} />}
+      {copyOpen && (
+        <CopyToPagesModal
+          sourceLabel={pageLabelOf(pageNum)}
+          count={pageMeasurements.length}
+          targets={copyOpen}
+          onCopy={copyToPages}
+          onCancel={() => setCopyOpen(null)}
+        />
+      )}
       {showNewProject && (
         <NewProjectModal
           file={newProjectFile}
@@ -2983,6 +3238,23 @@ export default function App() {
           onClose={() => setProposalOpen(false)}
         />
       )}
+      {workOrderOpen && crewOrder && currentProject && (
+        <WorkOrderView
+          business={business}
+          client={currentProject.company ?? ''}
+          projectName={currentProject.name}
+          order={crewOrder}
+          paint={paintOrderLines}
+          codes={paintCodes}
+          notes={workOrderNotes}
+          onNotesChange={(v) => {
+            setWorkOrderNotes(v);
+            saveWorkOrderNotes(currentProject.id, v);
+          }}
+          onSavePdf={() => void saveDocPdf('work-order', 'Work order')}
+          onClose={() => setWorkOrderOpen(false)}
+        />
+      )}
       {paintCodesOpen && (
         <PaintCodesModal
           codes={paintCodes}
@@ -3012,6 +3284,15 @@ export default function App() {
             setQuoteOpen(false);
             setProposalOpen(true);
           }}
+          onCreateWorkOrder={
+            currentProject
+              ? () => {
+                  setWorkOrderNotes(loadWorkOrderNotes(currentProject.id));
+                  setQuoteOpen(false);
+                  setWorkOrderOpen(true);
+                }
+              : undefined
+          }
           paintOrder={paintOrderLines}
           projectName={currentProject?.name ?? plan?.name ?? 'project'}
           quote={quote}

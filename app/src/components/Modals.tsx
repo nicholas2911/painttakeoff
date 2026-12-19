@@ -389,6 +389,7 @@ export function ShortcutsModal(props: { onClose(): void }) {
     ['V · C · M · A', 'Move Around · Set Scale · Measure · Quick Area'],
     ['Click, click…', 'Add points when measuring'],
     ['Double-click or Enter', 'Finish a measurement'],
+    ['Enter (Quick Area)', 'Keep the room you just filled'],
     ['Ctrl + Z', 'Undo a point · remove the last measurement'],
     ['Delete', 'Remove the selected measurement'],
     ['Esc', 'Cancel whatever you’re doing'],
@@ -406,6 +407,87 @@ export function ShortcutsModal(props: { onClose(): void }) {
       <div className="modal-actions">
         <button className="tool go-button" onClick={props.onClose}>
           Got it
+        </button>
+      </div>
+    </ModalShell>
+  );
+}
+
+export interface CopyTarget {
+  pageNum: number;
+  label: string;
+  /** Measurements already on that page. */
+  count: number;
+  /** What happens to its scale: "no scale yet: gets 1:100", "1:50: sizes follow it"… */
+  note?: string;
+  /** Not the same sheet size as the page being copied. */
+  otherSize?: boolean;
+}
+
+/**
+ * Copy this page's measurements to other pages (typical floors). Copies are
+ * added to what's already there; each page's History can take them off.
+ */
+export function CopyToPagesModal(props: {
+  sourceLabel: string;
+  count: number;
+  targets: CopyTarget[];
+  onCopy(pages: number[]): void;
+  onCancel(): void;
+}) {
+  const [picked, setPicked] = useState<Set<number>>(new Set());
+  const all = picked.size === props.targets.length && props.targets.length > 0;
+  const toggle = (n: number) =>
+    setPicked((s) => {
+      const next = new Set(s);
+      if (next.has(n)) next.delete(n);
+      else next.add(n);
+      return next;
+    });
+  return (
+    <ModalShell title="Copy to other pages" onCancel={props.onCancel}>
+      <p className="modal-text">
+        Copies the {props.count} measurement{props.count === 1 ? '' : 's'} on <strong>{props.sourceLabel}</strong> to
+        the pages you pick, in the same spots on the sheet: handy for floors that repeat. They're added to what's
+        already there.
+      </p>
+      {props.targets.length === 0 ? (
+        <p className="modal-text">This project has no other pages.</p>
+      ) : (
+        <>
+          <label className="copy-all">
+            <input
+              type="checkbox"
+              checked={all}
+              onChange={() => setPicked(all ? new Set() : new Set(props.targets.map((t) => t.pageNum)))}
+            />
+            <span>All pages</span>
+          </label>
+          <div className="copy-list" role="group" aria-label="Pages to copy to">
+            {props.targets.map((t) => (
+              <label key={t.pageNum} className="copy-row">
+                <input type="checkbox" checked={picked.has(t.pageNum)} onChange={() => toggle(t.pageNum)} />
+                <span className="copy-name">{t.label}</span>
+                <span className="copy-meta">
+                  {t.count > 0 ? `${t.count} already` : 'empty'}
+                  {t.note ? ` · ${t.note}` : ''}
+                  {t.otherSize ? ' · different sheet size' : ''}
+                </span>
+              </label>
+            ))}
+          </div>
+        </>
+      )}
+      <div className="modal-actions">
+        <button className="tool" onClick={props.onCancel}>
+          Cancel
+        </button>
+        <button
+          className="tool go-button"
+          disabled={picked.size === 0}
+          onClick={() => props.onCopy(props.targets.filter((t) => picked.has(t.pageNum)).map((t) => t.pageNum))}
+        >
+          {picked.size === 0 ? 'Copy' : `Copy to ${picked.size} page${picked.size === 1 ? '' : 's'}`}
         </button>
       </div>
     </ModalShell>

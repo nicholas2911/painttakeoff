@@ -1,0 +1,107 @@
+import { computeGroups, type QuotePageInput } from './quote';
+import type { PriceBook } from './priceBook';
+import type { PaintCode } from './paintCodes';
+
+/**
+ * The crew work order: what to paint, where, in which colour, and how much
+ * paint to bring. Quantities only, never prices. Built from the same
+ * per-room breakdown as the quote, so its numbers match the quote's.
+ */
+export interface WorkOrderRow {
+  name: string;
+  /** "Room", "Walls", "Ceiling", "Trim" or "Other". */
+  kind: string;
+  /** "PT-1", or '' with no paint code. */
+  code: string;
+  wallsSF: number;
+  ceilingSF: number;
+  trimLF: number;
+  doors: number;
+  windows: number;
+  hours: number;
+}
+
+export interface WorkOrderSheet {
+  pageNum: number;
+  label: string;
+  rows: WorkOrderRow[];
+}
+
+export interface WorkOrder {
+  sheets: WorkOrderSheet[];
+  total: Omit<WorkOrderRow, 'name' | 'kind' | 'code'>;
+}
+
+const NAMED = /^(Walls|Room|Ceiling|Trim|Other)$/;
+
+export function workOrder(
+  pages: QuotePageInput[],
+  pb: PriceBook,
+  labelOfPage: (pageNum: number) => string,
+  codes: PaintCode[],
+): WorkOrder {
+  const known = new Map(codes.map((c) => [c.id, c.code]));
+  const total = { wallsSF: 0, ceilingSF: 0, trimLF: 0, doors: 0, windows: 0, hours: 0 };
+  const sheets: WorkOrderSheet[] = [];
+  for (const pg of pages) {
+    const byId = new Map(pg.items.map((m) => [m.id, m]));
+    const rows: WorkOrderRow[] = [];
+    for (const g of computeGroups([pg], pb, 'room', labelOfPage, codes)) {
+      const m = byId.get(g.id);
+      const kind = !m
+        ? 'Other'
+        : m.kind === 'area'
+          ? 'Room'
+          : m.kind === 'ceiling'
+            ? 'Ceiling'
+            : m.kind === 'length'
+              ? (m.purpose ?? 'wall') === 'trim'
+                ? 'Trim'
+                : 'Walls'
+              : 'Other';
+      const code = m && 'paintCode' in m && m.paintCode ? (known.get(m.paintCode) ?? '') : '';
+      const row: WorkOrderRow = {
+        name: m ? m.label : g.title,
+        kind: NAMED.test(kind) ? kind : 'Other',
+        code,
+        wallsSF: g.walls.qty,
+        ceilingSF: g.ceilings.qty,
+        trimLF: g.trim.qty,
+        doors: g.items.doors,
+        windows: g.items.windows,
+        hours: g.walls.hours + g.ceilings.hours + g.trim.hours,
+      };
+      // Rows with nothing in them are noise for a crew. Leftover deductions
+      // (openings not tied to a room) stay, so the totals match the quote.
+      if (Math.abs(row.wallsSF) + row.ceilingSF + row.trimLF + row.doors + row.windows < 0.5) continue;
+      rows.push(row);
+      total.wallsSF += row.wallsSF;
+      total.ceilingSF += row.ceilingSF;
+      total.trimLF += row.trimLF;
+      total.doors += row.doors;
+      total.windows += row.windows;
+      total.hours += row.hours;
+    }
+    if (rows.length) sheets.push({ pageNum: pg.pageNum, label: labelOfPage(pg.pageNum), rows });
+  }
+  return { sheets, total };
+}
+
+// ---------- notes for the crew (per project) ----------
+const NOTES_PREFIX = 'pt:v1:workorder-notes:';
+
+export function loadWorkOrderNotes(projectId: string): string {
+  try {
+    return localStorage.getItem(NOTES_PREFIX + projectId) ?? '';
+  } catch {
+    return '';
+  }
+}
+
+export function saveWorkOrderNotes(projectId: string, notes: string): void {
+  try {
+    localStorage.setItem(NOTES_PREFIX + projectId, notes);
+  } catch {
+    /* non-fatal */
+  }
+}

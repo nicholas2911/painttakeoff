@@ -72,6 +72,9 @@ export default function QuickAreaCard(props: {
   cuttingOut: boolean;
   drawingCutout: boolean;
   busy: boolean;
+  /** Clicking the next room keeps this one. */
+  keepGoing: boolean;
+  onToggleKeepGoing(): void;
   onChange(v: QaValues): void;
   onToggleCutout(): void;
   onToggleDrawCutout(): void;
@@ -256,6 +259,10 @@ export default function QuickAreaCard(props: {
           Keep this room
         </button>
       </div>
+      <label className="qa-keep-going" title="Click room after room: each new click keeps the room before it. Enter keeps the last one, Esc throws it away.">
+        <input type="checkbox" checked={props.keepGoing} onChange={props.onToggleKeepGoing} />
+        <span>Keep going: clicking the next room keeps this one</span>
+      </label>
       <p className="qa-hint">
         Rough only — odd shapes or open doorways may measure better with the Measure tool.
       </p>

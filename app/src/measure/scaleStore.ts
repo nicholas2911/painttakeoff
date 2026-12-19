@@ -31,6 +31,8 @@ export interface PageScale {
   dimsIgnored?: boolean;
   /** Drawings on this sheet at other scales. */
   areas?: ScaleArea[];
+  /** Copied from this page (a sheet of the same size). */
+  copiedFrom?: number;
 }
 
 /** The smallest drawing box holding p, if any. */

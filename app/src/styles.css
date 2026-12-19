@@ -3850,3 +3850,89 @@ input[type='range'] {
   color: var(--text);
   font-size: 13px;
 }
+
+/* ---------- copy to other pages ---------- */
+.copy-all {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 12px 0 6px;
+  font-weight: 600;
+}
+.copy-list {
+  max-height: 300px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.copy-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--border);
+  cursor: pointer;
+}
+.copy-row:last-child {
+  border-bottom: none;
+}
+.copy-row:hover {
+  background: var(--bg-hover, color-mix(in srgb, var(--accent) 6%, transparent));
+}
+.copy-name {
+  font-weight: 600;
+}
+.copy-meta {
+  margin-left: auto;
+  color: var(--text-dim);
+  font-size: 13px;
+  text-align: right;
+}
+.mp-copy {
+  margin: 6px 12px 0;
+}
+.mp-copy .tool {
+  width: 100%;
+}
+.qa-keep-going {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 0 0;
+  font-size: 14px;
+  color: var(--text-dim);
+}
+
+/* ---------- crew work order ---------- */
+.wo-table td {
+  padding: 6px 4px;
+}
+.wo-sheet td {
+  padding-top: 14px;
+  font-weight: 700;
+  border-bottom: 1.5px solid #c9c0ad;
+}
+.wo-kind {
+  color: #6d6a60;
+  font-size: 12.5px;
+}
+.wo-total td {
+  font-weight: 700;
+  border-top: 2px solid #26302b;
+  border-bottom: none;
+}
+.wo-foot {
+  margin: 6px 0 0;
+  color: #6d6a60;
+  font-size: 12px;
+}
+.wo-notes:empty::before {
+  content: attr(data-placeholder);
+  color: #9a9488;
+  font-style: italic;
+}
+@media print {
+  .wo-notes:empty {
+    display: none;
+  }
+}
