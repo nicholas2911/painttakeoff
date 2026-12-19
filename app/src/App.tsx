@@ -120,6 +120,7 @@ import {
 import { exportQuoteXlsx } from './quote/excel';
 import TotalsBar, { type TotalsBarNumbers } from './components/TotalsBar';
 import MeasureMenu from './components/MeasureMenu';
+import JumpToSheet from './components/JumpToSheet';
 import { maskBounds } from './measure/maskBounds';
 import type { AreaOverlay, LiveMeasure } from './components/Overlay';
 import {
@@ -174,6 +175,30 @@ function loadTheme(): Theme {
   } catch {
     return 'light';
   }
+}
+
+/** Ctrl+Y, or Ctrl+Shift+Z (⌘⇧Z on a Mac). */
+function isRedoKey(e: KeyboardEvent): boolean {
+  const k = e.key.toLowerCase();
+  return (e.ctrlKey || e.metaKey) && (k === 'y' || (k === 'z' && e.shiftKey));
+}
+
+/** "removed Wall 3", "put back Room 2", "Room 2 changed back"… */
+function describeChange(before: Measurement[], after: Measurement[]): string {
+  const had = new Map(before.map((m) => [m.id, m]));
+  const has = new Map(after.map((m) => [m.id, m]));
+  const added = after.filter((m) => !had.has(m.id));
+  const removed = before.filter((m) => !has.has(m.id));
+  if (added.length === 1 && removed.length === 0) return `put back ${added[0].label}`;
+  if (removed.length === 1 && added.length === 0) return `took off ${removed[0].label}`;
+  if (added.length || removed.length) {
+    const parts = [];
+    if (added.length) parts.push(`${added.length} put back`);
+    if (removed.length) parts.push(`${removed.length} taken off`);
+    return parts.join(', ');
+  }
+  const changed = after.find((m) => JSON.stringify(m) !== JSON.stringify(had.get(m.id)));
+  return changed ? `${changed.label} changed back` : 'no change';
 }
 
 export default function App() {
@@ -287,6 +312,7 @@ export default function App() {
   const [firstPointPlaced, setFirstPointPlaced] = useState(false);
   const [toolHint, setToolHint] = useState<'measure' | 'quickArea' | null>(null);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [jumpOpen, setJumpOpen] = useState(false);
   const [winMaximized, setWinMaximized] = useState(false);
   const [updateState, setUpdateState] = useState<UpdateState | null>(null);
   const isElectron = !!window.painttakeoff?.windowControls;
@@ -710,13 +736,17 @@ export default function App() {
     scratchRef.current = scratchMeasurements;
   }, [scratchMeasurements]);
 
-  const HISTORY_LIMIT = 20;
+  const HISTORY_LIMIT = 50;
+  // Redo: snapshots an undo stepped back over, per page + layer. Any new
+  // change clears it (as in every editor).
+  const [redo, setRedo] = useState<Record<string, { items: Measurement[]; at: number }[]>>({});
   const pushHistory = useCallback((layer: 'main' | 'scratch', page: number, prevItems: Measurement[]) => {
     const key = `${layer}:${page}`;
     setHistory((h) => {
       const list = h[key] ?? [];
       return { ...h, [key]: [...list, { items: prevItems, at: Date.now() }].slice(-HISTORY_LIMIT) };
     });
+    setRedo((r) => (r[key]?.length ? { ...r, [key]: [] } : r));
   }, []);
 
   const persistMeasurements = useCallback(
@@ -760,6 +790,53 @@ export default function App() {
     },
     [persistMeasurements, persistScratch, showToast],
   );
+
+  /** Ctrl+Z / Ctrl+Y: step this page's active layer back or forward one
+   *  change (adds, deletes, renames, heights, codes — anything saved).
+   *  Returns false when there's nothing to step to. */
+  const stepHistory = useCallback(
+    (dir: 'undo' | 'redo'): boolean => {
+      if (!plan) return false;
+      const layer = scratchActive ? 'scratch' : 'main';
+      const key = `${layer}:${pageNum}`;
+      const from = (dir === 'undo' ? history[key] : redo[key]) ?? [];
+      if (from.length === 0) return false;
+      const target = from[from.length - 1];
+      const ref = layer === 'main' ? measurementsRef : scratchRef;
+      const current = ref.current[pageNum] ?? [];
+      const moved = { items: current, at: Date.now() };
+      if (dir === 'undo') {
+        setHistory((h) => ({ ...h, [key]: (h[key] ?? []).slice(0, -1) }));
+        setRedo((r) => ({ ...r, [key]: [...(r[key] ?? []), moved] }));
+      } else {
+        setRedo((r) => ({ ...r, [key]: (r[key] ?? []).slice(0, -1) }));
+        setHistory((h) => ({ ...h, [key]: [...(h[key] ?? []), moved].slice(-HISTORY_LIMIT) }));
+      }
+      ref.current = { ...ref.current, [pageNum]: target.items };
+      if (layer === 'main') {
+        setMeasurements((prev) => ({ ...prev, [pageNum]: target.items }));
+        saveMeasurements(plan.fingerprint, pageNum, target.items);
+      } else {
+        setScratchMeasurements((prev) => ({ ...prev, [pageNum]: target.items }));
+        saveScratchMeasurements(plan.fingerprint, pageNum, target.items);
+      }
+      setSelectedId(null);
+      showToast(`${dir === 'undo' ? 'Undo' : 'Redo'}: ${describeChange(current, target.items)}.`);
+      return true;
+    },
+    [plan, scratchActive, pageNum, history, redo, showToast],
+  );
+  const undoStep = useCallback(() => {
+    // Nothing recorded this session (e.g. just reopened): fall back to
+    // taking off the newest measurement, which is itself undoable.
+    if (!stepHistory('undo')) undoLastActiveMeasurement();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stepHistory]);
+  const redoStep = useCallback(() => {
+    if (!stepHistory('redo')) showToast('Nothing to redo on this page.');
+  }, [stepHistory, showToast]);
+  const canRedo = (redo[`${scratchActive ? 'scratch' : 'main'}:${pageNum}`] ?? []).length > 0;
+  const canUndoHistory = (history[`${scratchActive ? 'scratch' : 'main'}:${pageNum}`] ?? []).length > 0;
 
   const toggleScratch = useCallback(() => {
     setScratchActive((v) => !v);
@@ -1822,23 +1899,100 @@ export default function App() {
           (el instanceof HTMLElement && el.isContentEditable) ||
           (el instanceof HTMLInputElement &&
             !['checkbox', 'radio', 'button', 'submit', 'range'].includes(el.type));
-        if (!textEditing && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+        if (!textEditing && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !e.shiftKey) {
           e.preventDefault();
           if (liveMeasure && liveMeasure.points > 0) setChainUndoSignal((n) => n + 1);
-          else undoLastActiveMeasurement();
+          else undoStep();
+        } else if (!textEditing && isRedoKey(e)) {
+          e.preventDefault();
+          redoStep();
         }
         return;
       }
-      // Ctrl+Z: while drawing, undo the last point; otherwise remove the
-      // most recent measurement on this page (whichever layer is active).
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+      // Ctrl+Z: while drawing, undo the last point; otherwise undo the last
+      // change on this page (whichever layer is active). Ctrl+Y redoes.
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !e.shiftKey) {
         e.preventDefault();
         if (liveMeasure && liveMeasure.points > 0) setChainUndoSignal((n) => n + 1);
-        else undoLastActiveMeasurement();
+        else undoStep();
         return;
       }
+      if (isRedoKey(e)) {
+        e.preventDefault();
+        redoStep();
+        return;
+      }
+      const modalUp = !!document.querySelector('.modal-backdrop, .invoice-backdrop');
+      if (e.ctrlKey || e.metaKey) {
+        const k = e.key.toLowerCase();
+        if (k === 'g' && plan && !modalUp) {
+          e.preventDefault();
+          setJumpOpen(true);
+        } else if (k === 's') {
+          e.preventDefault();
+          showToast('Everything saves as you go — nothing to do.');
+        }
+        // Other Ctrl/⌘ keys (copy, paste, print…) are not tool keys.
+        return;
+      }
+      if (e.altKey) return;
+      // Keys that open things or change the page wait while a window is open.
+      if (modalUp && e.key !== 'Escape') return;
       switch (e.key) {
         case 'ArrowLeft':
+        case 'PageUp':
+          pageOffset(-1);
+          break;
+        case 'PageDown':
+          pageOffset(1);
+          break;
+        case 'Home':
+          if (plan) pageOffset(-10000);
+          break;
+        case 'End':
+          if (plan) pageOffset(10000);
+          break;
+        case 'g':
+          // preventDefault: the G must not land in the box that opens.
+          e.preventDefault();
+          if (plan) setJumpOpen(true);
+          break;
+        case 'f':
+          viewerRef.current?.fitPage();
+          break;
+        case 'F':
+          viewerRef.current?.fitWidth();
+          break;
+        case 'w':
+        case 't':
+        case 'C':
+          if (!plan) break;
+          if (!scale) {
+            setToolHint('measure');
+            break;
+          }
+          setMeasureKind(e.key === 'w' ? 'wall' : e.key === 't' ? 'trim' : 'ceiling');
+          if (mode !== 'measure') changeMode('measure');
+          break;
+        case 'q':
+          if (plan) setQuoteOpen(true);
+          break;
+        case 'p':
+          if (plan)
+            setPanelOpen((open) => {
+              savePanelOpen(!open);
+              return !open;
+            });
+          break;
+        case 'n':
+          if (plan) setShowNamesOnPlan((v) => !v);
+          break;
+        case 'h':
+          if (plan) setHistoryOpen(true);
+          break;
+        case '?':
+          setShortcutsOpen(true);
+          break;
           pageOffset(-1);
           break;
         case 'ArrowRight':
@@ -1904,7 +2058,7 @@ export default function App() {
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
     };
-  }, [pageNum, plan, scale, flow.step, mode, selectedId, liveMeasure, gotoPage, pageOffset, changeMode, resetInteraction, deleteActiveMeasurement, undoLastActiveMeasurement, qa, qaValues, qaBusy, acceptQa]);
+  }, [pageNum, plan, scale, flow.step, mode, selectedId, liveMeasure, gotoPage, pageOffset, changeMode, resetInteraction, deleteActiveMeasurement, undoStep, redoStep, qa, qaValues, qaBusy, acceptQa, showToast]);
 
   // ---------- overlay images for Quick Area ----------
   const getImage = useCallback((url: string): HTMLImageElement => {
@@ -2895,7 +3049,10 @@ export default function App() {
         }}
         onRotatePage={rotatePage}
         activeCount={activeMeasurements.length}
-        onUndo={undoLastActiveMeasurement}
+        onUndo={undoStep}
+        onRedo={redoStep}
+        canRedo={canRedo}
+        canUndo={canUndoHistory}
         onClearAll={clearAllActive}
         scratchActive={scratchActive}
         onToggleScratch={toggleScratch}
@@ -3293,6 +3450,17 @@ export default function App() {
         />
       )}
       {shortcutsOpen && <ShortcutsModal onClose={() => setShortcutsOpen(false)} />}
+      {plan && jumpOpen && (
+        <JumpToSheet
+          pages={panelPages.map((p) => ({ pageNum: p.pageNum, label: p.label, count: p.items.length }))}
+          current={pageNum}
+          onGo={(n) => {
+            setJumpOpen(false);
+            gotoPageDirect(n);
+          }}
+          onClose={() => setJumpOpen(false)}
+        />
+      )}
       {copyOpen && (
         <CopyToPagesModal
           sourceLabel={pageLabelOf(pageNum)}

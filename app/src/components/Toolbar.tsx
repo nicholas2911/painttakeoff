@@ -67,6 +67,9 @@ interface ToolbarProps {
   /** Whichever layer is active right now (real, or the scratch overlay). */
   activeCount: number;
   onUndo(): void;
+  onRedo(): void;
+  canRedo: boolean;
+  canUndo: boolean;
   onClearAll(): void;
   scratchActive: boolean;
   onToggleScratch(): void;
@@ -292,14 +295,24 @@ export default function Toolbar(props: ToolbarProps) {
           {moreOpen && (
             <div className="fit-menu">
               <button
-                disabled={props.activeCount === 0}
+                disabled={props.activeCount === 0 && !props.canUndo}
                 onClick={() => {
                   setMoreOpen(false);
                   props.onUndo();
                 }}
-                title={props.scratchActive ? 'Undo the last scratch measurement (Ctrl+Z)' : 'Undo the last measurement (Ctrl+Z)'}
+                title={props.scratchActive ? 'Undo the last scratch change (Ctrl+Z)' : 'Undo the last change (Ctrl+Z)'}
               >
-                Undo{props.scratchActive ? ' (scratch)' : ''}
+                Undo{props.scratchActive ? ' (scratch)' : ''} <kbd>Ctrl+Z</kbd>
+              </button>
+              <button
+                disabled={!props.canRedo}
+                onClick={() => {
+                  setMoreOpen(false);
+                  props.onRedo();
+                }}
+                title="Put back what Undo took back (Ctrl+Y)"
+              >
+                Redo <kbd>Ctrl+Y</kbd>
               </button>
               <button
                 disabled={props.activeCount === 0}

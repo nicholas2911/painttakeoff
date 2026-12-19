@@ -7,7 +7,7 @@ import {
   type UnitSystem,
 } from '../measure/units';
 
-function ModalShell(props: { title: string; children: ReactNode; onCancel: () => void }) {
+export function ModalShell(props: { title: string; children: ReactNode; onCancel: () => void; className?: string }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') props.onCancel();
@@ -17,7 +17,7 @@ function ModalShell(props: { title: string; children: ReactNode; onCancel: () =>
   }, [props]);
   return (
     <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && props.onCancel()}>
-      <div className="modal">
+      <div className={`modal ${props.className ?? ''}`}>
         <div className="modal-title">{props.title}</div>
         {props.children}
       </div>
@@ -379,28 +379,72 @@ export function CustomScaleModal(props: {
 
 /** Discoverable shortcut list ("?" button in the toolbar). */
 export function ShortcutsModal(props: { onClose(): void }) {
-  const rows: [string, string][] = [
-    ['Drag (left button)', 'Move around the plan — works in every mode'],
-    ['Scroll', 'Move up and down'],
-    ['Shift + scroll', 'Zoom in and out (also Ctrl + scroll)'],
-    ['Shift + two-finger swipe', 'Zoom on a trackpad (or pinch)'],
-    ['L', 'Lock / unlock the page so it can’t move'],
-    ['←  →', 'Previous / next page'],
-    ['V · C · M · A', 'Move Around · Set Scale · Measure · Quick Area'],
-    ['Click, click…', 'Add points when measuring'],
-    ['Double-click or Enter', 'Finish a measurement'],
-    ['Enter (Quick Area)', 'Keep the room you just filled'],
-    ['Ctrl + Z', 'Undo a point · remove the last measurement'],
-    ['Delete', 'Remove the selected measurement'],
-    ['Esc', 'Cancel whatever you’re doing'],
+  const groups: [string, [string, string][]][] = [
+    [
+      'Moving around',
+      [
+        ['Drag (left button)', 'Move around the plan — works in every mode'],
+        ['Scroll', 'Move up and down'],
+        ['Shift + scroll', 'Zoom in and out (also Ctrl + scroll)'],
+        ['Shift + two-finger swipe', 'Zoom on a trackpad (or pinch)'],
+        ['+  −', 'Zoom in / out'],
+        ['F · Shift + F', 'Fit the whole page · fit the width'],
+        ['L', 'Lock / unlock the page so it can’t move'],
+      ],
+    ],
+    [
+      'Pages',
+      [
+        ['←  →  (or Page Up / Page Down)', 'Previous / next page'],
+        ['Home · End', 'First / last page'],
+        ['G (or Ctrl + G)', 'Go to a sheet by number or name'],
+      ],
+    ],
+    [
+      'Tools',
+      [
+        ['V · C · M · A', 'Move Around · Set Scale · Measure · Quick Area'],
+        ['W · T · Shift + C', 'Measure walls · trim · ceilings'],
+        ['O · K', 'Openings (doors and windows) · Count symbols'],
+        ['Click, click…', 'Add points when measuring'],
+        ['Double-click or Enter', 'Finish a measurement'],
+        ['Enter (Quick Area)', 'Keep the room you just filled'],
+        ['Esc', 'Cancel whatever you’re doing'],
+      ],
+    ],
+    [
+      'Editing',
+      [
+        ['Right-click a measurement', 'Rename, wall ↔ trim, paint code, zoom to it, delete'],
+        ['Ctrl + Z', 'Undo a point while drawing · otherwise undo the last change'],
+        ['Ctrl + Y (or Ctrl + Shift + Z)', 'Redo'],
+        ['Delete', 'Remove the selected measurement'],
+        ['H', 'History for this page'],
+      ],
+    ],
+    [
+      'Windows',
+      [
+        ['Q', 'Open the quote'],
+        ['P', 'Show / hide the Measurements list'],
+        ['N', 'Show names on the plan'],
+        ['Ctrl + S', 'Nothing needed — everything saves as you go'],
+        ['?', 'This list'],
+      ],
+    ],
   ];
   return (
-    <ModalShell title="Handy shortcuts" onCancel={props.onClose}>
+    <ModalShell title="Handy shortcuts" onCancel={props.onClose} className="shortcuts-modal">
       <div className="shortcut-list">
-        {rows.map(([keys, what]) => (
-          <div className="shortcut-row" key={keys}>
-            <span className="shortcut-keys">{keys}</span>
-            <span>{what}</span>
+        {groups.map(([title, rows]) => (
+          <div className="shortcut-group" key={title}>
+            <div className="shortcut-group-title">{title}</div>
+            {rows.map(([keys, what]) => (
+              <div className="shortcut-row" key={keys}>
+                <span className="shortcut-keys">{keys}</span>
+                <span>{what}</span>
+              </div>
+            ))}
           </div>
         ))}
       </div>

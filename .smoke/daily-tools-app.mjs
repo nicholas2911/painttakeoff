@@ -132,6 +132,84 @@ if (await row.count()) {
   check('…deleted from the list row menu', !items.some((m) => m.id === wall?.id));
 } else check('the wall shows in the Measurements list', false);
 
+// ---------- undo / redo ----------
+const count5 = async () => ((await ls(`pt:v1:measure:${fp}:5`)) ?? []).length;
+await page.locator('.measure-panel').click({ position: { x: 5, y: 5 } }).catch(() => {});
+await page.locator('.viewer').click({ position: { x: 5, y: 5 } });
+const before = await count5();
+await page.keyboard.press('Control+z'); // undoes the delete above
+await page.waitForTimeout(300);
+const afterUndo = await count5();
+check('Ctrl+Z undoes a delete (puts it back)', afterUndo === before + 1, `${before} → ${afterUndo}`);
+await page.keyboard.press('Control+y');
+await page.waitForTimeout(300);
+check('Ctrl+Y redoes it', (await count5()) === before);
+await page.keyboard.press('Control+z');
+await page.keyboard.press('Control+Shift+z');
+await page.waitForTimeout(300);
+check('Ctrl+Shift+Z redoes too', (await count5()) === before);
+await page.keyboard.press('Control+z');
+await page.keyboard.press('Control+z'); // undo the trim switch → still there, as a wall
+await page.waitForTimeout(300);
+items = (await ls(`pt:v1:measure:${fp}:5`)) ?? [];
+check('Ctrl+Z undoes an edit (trim → back to wall)', (items.find((m) => m.id === wall?.id)?.purpose ?? 'wall') === 'wall');
+check('the Edit menu has Redo', await (async () => {
+  await page.getByRole('button', { name: /^Edit/ }).click();
+  const ok = await page.locator('.fit-menu button', { hasText: 'Redo' }).isEnabled();
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: /^Edit/ }).click();
+  return ok;
+})());
+
+// ---------- shortcuts ----------
+const modeOf = async () => page.locator('.tb-group button.active').allTextContents();
+await page.keyboard.press('v');
+await page.keyboard.press('Control+c');
+await page.waitForTimeout(200);
+check('Ctrl+C does not switch to Set Scale', !(await modeOf()).some((t) => /Set Scale/.test(t)), (await modeOf()).join(','));
+await page.keyboard.press('g');
+await page.waitForSelector('.jump-input', { timeout: 3000 }).catch(() => {});
+check('G opens Go to sheet', (await page.locator('.jump-input').count()) === 1);
+await page.keyboard.type('8');
+await page.keyboard.press('Enter');
+await page.waitForTimeout(800);
+check('…typing 8 + Enter goes to page 8', (await page.inputValue('.page-input')) === '8');
+await page.keyboard.press('Home');
+await page.waitForTimeout(500);
+check('Home goes to the first page', (await page.inputValue('.page-input')) === '1');
+await page.keyboard.press('End');
+await page.waitForTimeout(500);
+check('End goes to the last page', (await page.inputValue('.page-input')) === '11');
+await page.keyboard.press('Control+g');
+await page.waitForSelector('.jump-input', { timeout: 3000 }).catch(() => {});
+await page.keyboard.type('page 5');
+await page.keyboard.press('Enter');
+await page.waitForTimeout(800);
+check('Ctrl+G + a name goes there', (await page.inputValue('.page-input')) === '5');
+await page.keyboard.press('q');
+await page.waitForTimeout(400);
+check('Q opens the quote', await page.getByRole('button', { name: 'Work order' }).isVisible().catch(() => false));
+await page.getByRole('button', { name: 'Close', exact: true }).click();
+const panelVis = async () => page.locator('.measure-panel').isVisible().catch(() => false);
+const p0 = await panelVis();
+await page.keyboard.press('p');
+await page.waitForTimeout(300);
+check('P shows / hides the Measurements list', (await panelVis()) !== p0);
+await page.keyboard.press('t');
+await page.waitForTimeout(300);
+check('T starts measuring trim', await page.locator('.kind-picker button.active', { hasText: 'Trim' }).isVisible().catch(() => false));
+await page.keyboard.press('Escape');
+await page.keyboard.press('v');
+await page.keyboard.press('?');
+await page.waitForTimeout(300);
+const rowsN = await page.locator('.shortcut-row').count();
+const listText = (await page.locator('.shortcut-list').textContent()) ?? '';
+check('? opens the shortcuts list', rowsN >= 25, String(rowsN));
+for (const k of ['Ctrl + Y', 'G (or Ctrl + G)', 'Home', 'W · T · Shift + C', 'Right-click', 'Q', 'P', 'F · Shift + F', 'H'])
+  check(`the list has ${k}`, listText.includes(k));
+if (SHOTS) await page.screenshot({ path: 'shortcuts.png' });
+await page.getByRole('button', { name: 'Got it' }).click();
+
 console.log(errors.length ? `\nFAILED: ${errors.join(' | ')}` : '\nALL PASS');
 await browser.close();
 process.exitCode = errors.length ? 1 : 0;
