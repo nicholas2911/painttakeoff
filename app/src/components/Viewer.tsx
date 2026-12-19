@@ -82,6 +82,7 @@ interface ViewerProps {
   onFinishCutoutPolygon(points: PagePoint[]): void;
   onLiveMeasure(info: LiveMeasure | null): void;
   onSelect(id: string | null): void;
+  onMeasureMenu?(id: string, clientX: number, clientY: number): void;
   onDeleteMeasurement(id: string): void;
   onQuickAreaClick(p: PagePoint): void;
   onOpeningClick(p: PagePoint, shown: PagePoint): void;
@@ -552,6 +553,7 @@ const Viewer = forwardRef<ViewerHandle, ViewerProps>(function Viewer(props, ref)
           onFinishCutoutPolygon={props.onFinishCutoutPolygon}
           onLiveMeasure={props.onLiveMeasure}
           onSelect={props.onSelect}
+          onMeasureMenu={props.onMeasureMenu}
           onDeleteMeasurement={props.onDeleteMeasurement}
           onQuickAreaClick={props.onQuickAreaClick}
           onOpeningClick={props.onOpeningClick}

@@ -119,6 +119,8 @@ import {
 } from './quote/quote';
 import { exportQuoteXlsx } from './quote/excel';
 import TotalsBar, { type TotalsBarNumbers } from './components/TotalsBar';
+import MeasureMenu from './components/MeasureMenu';
+import { maskBounds } from './measure/maskBounds';
 import type { AreaOverlay, LiveMeasure } from './components/Overlay';
 import {
   AxisExpectedModal,
@@ -1201,6 +1203,59 @@ export default function App() {
       );
     },
     [activeMeasurements, persistActive, pageNum],
+  );
+
+  const setMeasurementPurpose = useCallback(
+    (id: string, purpose: 'wall' | 'trim') => {
+      const items = (measurements[pageNum] ?? []).map((m) =>
+        m.id === id && m.kind === 'length' ? { ...m, purpose } : m,
+      );
+      persistMeasurements(pageNum, items);
+    },
+    [measurements, pageNum, persistMeasurements],
+  );
+
+  // Right-click menu on a measurement (plan or list).
+  const [measureMenu, setMeasureMenu] = useState<{ id: string; x: number; y: number } | null>(null);
+  useEffect(() => setMeasureMenu(null), [pageNum, plan]);
+
+  /** Centre the view on a measurement and zoom so it fills the screen. */
+  const zoomToMeasurement = useCallback(
+    async (m: Measurement) => {
+      const ps = viewerRef.current?.pageSize();
+      const el = document.querySelector('.viewer') as HTMLElement | null;
+      if (!ps || !el) return;
+      let pts: PagePoint[] = [];
+      if (m.kind === 'opening') pts = [m.point];
+      else if (m.kind === 'area') {
+        if (m.maskDataUrl && m.maskRect) pts = await maskBounds(m.maskDataUrl, m.maskRect);
+      } else pts = m.points;
+      if (pts.length === 0) return;
+      const rot = pageRotation(pagePropsMap, pageNum);
+      const fwd = (p: PagePoint): PagePoint =>
+        rot === 90
+          ? { x: ps.h - p.y, y: p.x }
+          : rot === 180
+            ? { x: ps.w - p.x, y: ps.h - p.y }
+            : rot === 270
+              ? { x: p.y, y: ps.w - p.x }
+              : p;
+      const q = pts.map(fwd);
+      const x0 = Math.min(...q.map((p) => p.x));
+      const x1 = Math.max(...q.map((p) => p.x));
+      const y0 = Math.min(...q.map((p) => p.y));
+      const y1 = Math.max(...q.map((p) => p.y));
+      const bw = Math.max(x1 - x0, 80);
+      const bh = Math.max(y1 - y0, 80);
+      const zoom = Math.min(4, Math.max(0.05, Math.min(el.clientWidth / (bw * 1.4), el.clientHeight / (bh * 1.4))));
+      setView({
+        zoom,
+        panX: el.clientWidth / 2 - ((x0 + x1) / 2) * zoom,
+        panY: el.clientHeight / 2 - ((y0 + y1) / 2) * zoom,
+      });
+      setSelectedId(m.id);
+    },
+    [pagePropsMap, pageNum],
   );
 
   const setCountAs = useCallback(
@@ -2922,6 +2977,14 @@ export default function App() {
           onFinishCutoutPolygon={handleCutoutPolygon}
           onLiveMeasure={setLiveMeasure}
           onSelect={setSelectedId}
+          onMeasureMenu={
+            scratchActive
+              ? undefined
+              : (id, x, y) => {
+                  setSelectedId(id);
+                  setMeasureMenu({ id, x, y });
+                }
+          }
           onDeleteMeasurement={deleteActiveMeasurement}
           onQuickAreaClick={(p) => void handleQuickAreaClick(p)}
           onOpeningClick={(p, shown) => {
@@ -3003,6 +3066,7 @@ export default function App() {
             onSetOpeningAssignment={setOpeningAssignment}
             onSetCountAs={setCountAs}
             onDelete={deleteMeasurement}
+            onRowMenu={scratchActive ? undefined : (id, x, y) => setMeasureMenu({ id, x, y })}
             onCopyToPages={scratchActive ? undefined : () => void openCopyToPages()}
             onClose={() => {
               savePanelOpen(false);
@@ -3114,6 +3178,30 @@ export default function App() {
           }}
         />
       )}
+      {plan && measureMenu && (() => {
+        const m = pageMeasurements.find((x) => x.id === measureMenu.id);
+        if (!m) return null;
+        return (
+          <MeasureMenu
+            key={m.id}
+            m={m}
+            x={measureMenu.x}
+            y={measureMenu.y}
+            paintCodes={paintCodes}
+            rooms={pageMeasurements
+              .filter((x) => (x.kind === 'length' && (x.purpose ?? 'wall') === 'wall') || x.kind === 'area')
+              .map((x) => ({ id: x.id, label: x.label }))}
+            onRename={(label) => renameMeasurement(m.id, label)}
+            onSetPaintCode={(c) => setMeasurementPaintCode(m.id, c)}
+            onSetPurpose={(p) => setMeasurementPurpose(m.id, p)}
+            onSetAssign={(r) => setOpeningAssignment(m.id, r)}
+            onSetCountAs={(c) => setCountAs(m.id, c)}
+            onZoomTo={() => void zoomToMeasurement(m)}
+            onDelete={() => deleteMeasurement(m.id)}
+            onClose={() => setMeasureMenu(null)}
+          />
+        );
+      })()}
       <div className="statusbar">
         {loading || !plan ? (
           <span className="hint">{loading ? 'Opening your plan…' : ''}</span>

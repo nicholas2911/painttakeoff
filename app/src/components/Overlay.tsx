@@ -74,6 +74,8 @@ interface OverlayProps {
   onFinishCutoutPolygon(points: PagePoint[]): void;
   onLiveMeasure(info: LiveMeasure | null): void;
   onSelect(id: string | null): void;
+  /** Right-click on a measurement (nothing in progress): open its menu. */
+  onMeasureMenu?(id: string, clientX: number, clientY: number): void;
   onDeleteMeasurement(id: string): void;
   onQuickAreaClick(p: PagePoint): void;
   /** p in stored page space; shown is the same point as displayed (rotated). */
@@ -664,6 +666,36 @@ export default function Overlay(props: OverlayProps) {
     return best;
   };
 
+  /** A kept Quick Area room under the point (its tinted mask). */
+  const maskCache = useRef(new Map<string, { src: AreaOverlay['source']; data: Uint8ClampedArray; w: number; h: number }>());
+  const areaHit = (p: PagePoint): string | null => {
+    const ids = new Set(props.measurements.filter((m) => m.kind === 'area').map((m) => m.id));
+    for (const ov of props.areaOverlays) {
+      if (!ids.has(ov.id)) continue;
+      const { qx, qy, qw, qh } = ov.rect;
+      if (p.x < qx || p.y < qy || p.x > qx + qw || p.y > qy + qh) continue;
+      let hit = maskCache.current.get(ov.id);
+      if (!hit || hit.src !== ov.source) {
+        const w = ov.source instanceof HTMLImageElement ? ov.source.naturalWidth : ov.source.width;
+        const h = ov.source instanceof HTMLImageElement ? ov.source.naturalHeight : ov.source.height;
+        if (!w || !h) continue;
+        const c = document.createElement('canvas');
+        c.width = w;
+        c.height = h;
+        const cx = c.getContext('2d', { willReadFrequently: true });
+        if (!cx) continue;
+        cx.drawImage(ov.source, 0, 0);
+        hit = { src: ov.source, data: cx.getImageData(0, 0, w, h).data, w, h };
+        maskCache.current.set(ov.id, hit);
+      }
+      const ix = Math.floor(((p.x - qx) / qw) * hit.w);
+      const iy = Math.floor(((p.y - qy) / qh) * hit.h);
+      if (ix < 0 || iy < 0 || ix >= hit.w || iy >= hit.h) continue;
+      if (hit.data[(iy * hit.w + ix) * 4 + 3] > 0) return ov.id;
+    }
+    return null;
+  };
+
   // ---------- pointer handling ----------
   const localPos = (e: React.PointerEvent): { x: number; y: number } => {
     const rect = canvasRef.current!.getBoundingClientRect();
@@ -827,6 +859,17 @@ export default function Overlay(props: OverlayProps) {
 
   const onContextMenu = (e: React.MouseEvent) => {
     e.preventDefault();
+    // Nothing in progress: right-click on a measurement opens its menu.
+    const idle = !pendingRef.current && chain.length === 0 && !boxRef.current && mode !== 'quickArea';
+    if (idle && props.onMeasureMenu) {
+      const rect = canvasRef.current!.getBoundingClientRect();
+      const p = toPage(e.clientX - rect.left, e.clientY - rect.top);
+      const id = hitTest(p) ?? areaHit(p);
+      if (id) {
+        props.onMeasureMenu(id, e.clientX, e.clientY);
+        return;
+      }
+    }
     // Right-click is never required; treat it as a plain cancel.
     pendingRef.current = null;
     setPending(null);

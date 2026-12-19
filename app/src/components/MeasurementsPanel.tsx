@@ -136,6 +136,8 @@ interface PanelProps {
   onSetOpeningAssignment(id: string, assignedTo: string | null): void;
   onSetCountAs(id: string, countAs: CountAs): void;
   onDelete(id: string): void;
+  /** Right-click on a row: the measurement's menu. */
+  onRowMenu?(id: string, clientX: number, clientY: number): void;
   /** Copy this page's measurements to other pages (typical floors). */
   onCopyToPages?(): void;
   onClose(): void;
@@ -311,6 +313,12 @@ export default function MeasurementsPanel(props: PanelProps) {
       key={m.id}
       className={`mp-row ${m.id === props.selectedId ? 'selected' : ''}`}
       onClick={() => props.onSelect(m.id)}
+      onContextMenu={(e) => {
+        if (!props.onRowMenu) return;
+        e.preventDefault();
+        props.onSelect(m.id);
+        props.onRowMenu(m.id, e.clientX, e.clientY);
+      }}
     >
       <div className="mp-main">
         {children}

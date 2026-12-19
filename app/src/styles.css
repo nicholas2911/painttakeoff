@@ -3975,3 +3975,85 @@ input[type='range'] {
     display: none;
   }
 }
+
+/* ---------- right-click menu on a measurement ---------- */
+.measure-menu {
+  position: fixed;
+  z-index: 60;
+  min-width: 220px;
+  max-width: 280px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px;
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.18);
+  font-size: 13.5px;
+}
+.measure-menu .mm-head {
+  font-size: 11.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-dim);
+  padding: 0 4px 4px;
+}
+.measure-menu .mm-name,
+.measure-menu .mm-select {
+  margin: 0 2px 6px;
+  padding: 5px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+}
+.measure-menu > button {
+  text-align: left;
+  padding: 6px 8px;
+  border: none;
+  background: none;
+  color: var(--text);
+  border-radius: 6px;
+  cursor: pointer;
+  font: inherit;
+}
+.measure-menu > button:hover {
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+.measure-menu .mm-danger {
+  color: #c0392b;
+}
+.measure-menu .mm-label {
+  font-size: 12px;
+  color: var(--text-dim);
+  padding: 4px 4px 2px;
+}
+.measure-menu .mm-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 0 2px 4px;
+}
+.measure-menu .mm-chips button {
+  padding: 3px 8px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg);
+  color: var(--text);
+  cursor: pointer;
+  font: inherit;
+  font-size: 12.5px;
+}
+.measure-menu .mm-chips button.on {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 16%, var(--bg));
+  font-weight: 600;
+}
+.measure-menu .mm-sep {
+  height: 1px;
+  background: var(--border);
+  margin: 4px 2px;
+}
