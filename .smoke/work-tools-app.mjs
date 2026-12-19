@@ -67,6 +67,11 @@ console.log('  sheets given 1:75:', scaled.join(', '));
 check('"Use on N sheets" sets them all', scaled.length === nOffered && nOffered > 0, `${scaled.length} of ${nOffered}`);
 check('…not the page that had its own scale', !scaled.includes(8) && Math.abs((await ls(`pt:v1:scale:${fp}:8`)).pointsPerMeter - PPM_150) < 1e-6);
 check('…and the offer goes away', (await offer.count()) === 0);
+check('the offer names the sheets', /\(([^)]+)\)/.test(offerText ?? '') && scaled.every((p) => (offerText ?? '').includes(`Page ${p}`)));
+check('copied scales are marked not checked', await (async () => {
+  for (const p of scaled) if ((await ls(`pt:v1:scale:${fp}:${p}`)).verified !== false) return false;
+  return scaled.length > 0;
+})());
 check('the scale badge on a copied sheet reads 1:75', await (async () => {
   if (!scaled.length) return false;
   await page.fill('.page-input', String(scaled[0]));
@@ -76,7 +81,10 @@ check('the scale badge on a copied sheet reads 1:75', await (async () => {
   await page.fill('.page-input', '5');
   await page.locator('.page-input').blur();
   await page.waitForTimeout(1000);
-  return /1:75/.test(t ?? '');
+  console.log('  badge on a copied sheet:', t);
+  // Either still borrowed ("Scale from …") or confirmed by the dimensions
+  // written on that sheet.
+  return /1:75/.test(t ?? '') && /Scale from .+ check|Scale is set ✓/.test(t ?? '');
 })());
 
 // ---------- Quick Area: keep going ----------

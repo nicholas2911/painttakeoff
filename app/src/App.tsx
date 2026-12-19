@@ -2143,9 +2143,11 @@ export default function App() {
       if (scales[p]) continue;
       const s: PageScale = {
         pointsPerMeter: src.pointsPerMeter,
-        verified: src.verified,
+        // Borrowed, not checked on this sheet: it asks for its own check
+        // (or confirms itself from the dimensions written on it).
+        verified: false,
         method: src.method,
-        axisCheckPassed: src.axisCheckPassed,
+        axisCheckPassed: false,
         timestamp: Date.now(),
         copiedFrom: scaleOffer.page,
       };
@@ -2155,7 +2157,9 @@ export default function App() {
     const n = Object.keys(added).length;
     setScales((prev) => ({ ...prev, ...added }));
     setScaleOffer(null);
-    showToast(`${formatRatio(src.pointsPerMeter)} set on ${n} more sheet${n === 1 ? '' : 's'}.`);
+    showToast(
+      `${formatRatio(src.pointsPerMeter)} set on ${n} more sheet${n === 1 ? '' : 's'}. Each one is marked “not checked” until you check it there.`,
+    );
   }, [plan, scaleOffer, scales, showToast]);
 
   const [copyOpen, setCopyOpen] = useState<CopyTarget[] | null>(null);
@@ -2199,9 +2203,9 @@ export default function App() {
           const same = copyOpen?.find((c) => c.pageNum === p)?.otherSize === false;
           t = {
             pointsPerMeter: src.pointsPerMeter,
-            verified: src.verified,
+            verified: false,
             method: src.method,
-            axisCheckPassed: src.axisCheckPassed,
+            axisCheckPassed: false,
             timestamp: Date.now(),
             copiedFrom: pageNum,
             ...(same && src.areas?.length ? { areas: src.areas.map((a) => ({ ...a, id: newId() })) } : {}),
@@ -2694,7 +2698,9 @@ export default function App() {
       const n = scaleOffer.pages.length;
       stepBar = (
         <StepBar kind="action" title="Same scale on the other sheets?">
-          {n} other sheet{n === 1 ? ' is' : 's are'} this size with no scale yet
+          {n} other sheet{n === 1 ? ' is' : 's are'} this size with no scale yet (
+          {scaleOffer.pages.slice(0, 6).map(pageLabelOf).join(', ')}
+          {n > 6 ? ` and ${n - 6} more` : ''})
           {scaleOffer.skipped > 0 && (
             <>
               {' '}
@@ -2791,6 +2797,7 @@ export default function App() {
           changeMode('scaleArea');
         }}
         onConfirmScale={startDoubleCheck}
+        scaleFromLabel={scale?.copiedFrom ? pageLabelOf(scale.copiedFrom) : undefined}
         units={units}
         onToggleUnits={toggleUnits}
         onShowShortcuts={() => setShortcutsOpen(true)}

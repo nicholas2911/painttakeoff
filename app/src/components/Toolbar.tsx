@@ -52,6 +52,8 @@ interface ToolbarProps {
   onScaleArea?(): void;
   /** Badge click: start the double-check flow for an unconfirmed scale. */
   onConfirmScale(): void;
+  /** The scale was copied from this sheet and not checked here yet. */
+  scaleFromLabel?: string;
   units: UnitSystem;
   onToggleUnits(): void;
   onShowShortcuts(): void;
@@ -398,6 +400,14 @@ export default function Toolbar(props: ToolbarProps) {
               <span className="scale-badge verified" title={`Confirmed scale · ${formatRatio(scale.pointsPerMeter)}`}>
                 Scale is set ✓ <em>{formatRatio(scale.pointsPerMeter)}</em>
               </span>
+            ) : props.scaleFromLabel ? (
+              <button
+                className="scale-badge unverified as-button"
+                title={`This sheet uses the scale from ${props.scaleFromLabel}. It hasn't been checked on this sheet — click to do the quick double-check`}
+                onClick={props.onConfirmScale}
+              >
+                ⚠ Scale from {props.scaleFromLabel} — check <em>{formatRatio(scale.pointsPerMeter)}</em>
+              </button>
             ) : (
               <button
                 className="scale-badge unverified as-button"
