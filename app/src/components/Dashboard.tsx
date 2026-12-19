@@ -68,6 +68,10 @@ const WHATS_NEW: Record<string, string[]> = {
     'Hold Shift and scroll to zoom in and out — on a trackpad, Shift and a two-finger swipe. Pinch and Ctrl + scroll still work.',
     'New lock button by the zoom controls (or press L): the page stays put while you work, so a stray scroll or drag can’t move it.',
   ],
+  '0.8.8': [
+    'Floors that repeat: in Measurements, “Copy to other pages…” copies a page’s measurements onto the floors you pick. Set a scale and it offers to use it on the other sheets the same size.',
+    'Quick Area “Keep going”: click room after room and each one is kept, then Enter keeps the last. Quote → Work order makes a sheet for the crew: rooms, colours and paint to bring, no prices.',
+  ],
 };
 
 const TIPS = [
