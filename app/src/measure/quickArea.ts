@@ -15,6 +15,7 @@ import {
   growWithin,
   interiorPockets,
   maskPixelCount,
+  outlinePerimeterPx,
   perimeterEdges,
   type FillMask,
 } from './floodfill';
@@ -336,19 +337,27 @@ export function roomNumbers(opts: {
   pointsPerMeter: number;
 }): { floorAreaM2: number; perimeterM: number } {
   const mPerPx = opts.base.pointsPerPixel / opts.pointsPerMeter;
-  // Perimeter = outer walls only: big barrier components (walls) count,
-  // text/symbol speckle doesn't; cut-out outlines don't either.
-  const edges = perimeterEdges({
-    fill: opts.base.data,
-    w: opts.base.width,
-    h: opts.base.height,
-    barrier: opts.barrier,
-    bigBarrier: opts.bigBarrier,
-    holes: opts.holes ?? [],
-    polys: opts.polys ?? [],
-  });
+  const pxPerM = 1 / mPerPx;
+  const { width: w, height: h, data } = opts.base;
+  // The walls' length, from the room's straightened outline (see
+  // outlinePerimeterPx): notches under OUTLINE_CLOSE_M wide are bridged.
+  let px = outlinePerimeterPx(data, w, h, OUTLINE_CLOSE_M * pxPerM, Math.max(1.5, OUTLINE_TOL_M * pxPerM));
+  // Walls shared with a cut-out don't count: take off the same share of
+  // the edge that touches cut-outs.
+  if ((opts.holes?.length ?? 0) > 0 || (opts.polys?.length ?? 0) > 0) {
+    const edgesOf = (holes: Uint8Array[], polys: Uint8Array[]) =>
+      perimeterEdges({ fill: data, w, h, barrier: opts.barrier, bigBarrier: opts.bigBarrier, holes, polys });
+    const all = edgesOf([], []);
+    if (all > 0) px *= edgesOf(opts.holes ?? [], opts.polys ?? []) / all;
+  }
   return {
     floorAreaM2: maskPixelCount(opts.composite) * mPerPx * mPerPx,
-    perimeterM: edges * mPerPx,
+    perimeterM: px * mPerPx,
   };
 }
+
+/** Notches in a room's outline narrower than twice this (m) — text tags,
+ *  symbols and door stops against a wall — don't add to its perimeter. */
+const OUTLINE_CLOSE_M = 0.25;
+/** Outline wobble (m) straightened out before measuring. */
+const OUTLINE_TOL_M = 0.05;

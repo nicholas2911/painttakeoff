@@ -727,6 +727,190 @@ export function perimeterEdges(opts: {
 }
 
 /**
+ * Length (px) of a room's walls, read from its outline instead of counting
+ * pixel edges. Counting edges overstates it: every notch around a text tag,
+ * a symbol or a door swing adds its own sides, and a slanted wall counts as
+ * a staircase (up to 1.4× its length). Here the room is first closed by
+ * `closeR` px (notches narrower than 2 × closeR disappear) and its holes
+ * filled; then each piece's outer edge is traced, straightened to within
+ * `tolPx`, and measured.
+ */
+export function outlinePerimeterPx(fill: Uint8Array, w: number, h: number, closeR: number, tolPx: number): number {
+  let x0 = w, x1 = -1, y0 = h, y1 = -1;
+  for (let i = 0; i < fill.length; i++) {
+    if (!fill[i]) continue;
+    const x = i % w;
+    const y = (i / w) | 0;
+    if (x < x0) x0 = x;
+    if (x > x1) x1 = x;
+    if (y < y0) y0 = y;
+    if (y > y1) y1 = y;
+  }
+  if (x1 < 0) return 0;
+  // Work on a padded crop: dilationDepth never sets the outer 1 px ring.
+  const r = Math.max(0, Math.round(closeR));
+  const pad = r + 3;
+  const cw = x1 - x0 + 1 + 2 * pad;
+  const ch = y1 - y0 + 1 + 2 * pad;
+  const n = cw * ch;
+  const m = new Uint8Array(n);
+  for (let y = y0; y <= y1; y++) {
+    const src = y * w;
+    const dst = (y - y0 + pad) * cw + pad - x0;
+    for (let x = x0; x <= x1; x++) if (fill[src + x]) m[dst + x] = 1;
+  }
+  // Closing: grow by r, then shrink back by r.
+  let closed = m;
+  if (r > 0) {
+    const grown = dilationDepth(m, cw, ch, r);
+    const outside = new Uint8Array(n);
+    for (let i = 0; i < n; i++) if (grown[i] > r) outside[i] = 1;
+    const back = dilationDepth(outside, cw, ch, r);
+    closed = new Uint8Array(n);
+    for (let i = 0; i < n; i++) if (back[i] > r) closed[i] = 1;
+  }
+  // Fill holes: background not reachable from the crop's edge.
+  const reach = new Uint8Array(n);
+  const stack = new Int32Array(n);
+  let top = 0;
+  for (let x = 0; x < cw; x++) {
+    for (const i of [x, (ch - 1) * cw + x]) if (!closed[i] && !reach[i]) { reach[i] = 1; stack[top++] = i; }
+  }
+  for (let y = 0; y < ch; y++) {
+    for (const i of [y * cw, y * cw + cw - 1]) if (!closed[i] && !reach[i]) { reach[i] = 1; stack[top++] = i; }
+  }
+  while (top > 0) {
+    const i = stack[--top];
+    const x = i % cw;
+    let j: number;
+    if (x > 0 && !closed[(j = i - 1)] && !reach[j]) { reach[j] = 1; stack[top++] = j; }
+    if (x < cw - 1 && !closed[(j = i + 1)] && !reach[j]) { reach[j] = 1; stack[top++] = j; }
+    if (i >= cw && !closed[(j = i - cw)] && !reach[j]) { reach[j] = 1; stack[top++] = j; }
+    if (i < n - cw && !closed[(j = i + cw)] && !reach[j]) { reach[j] = 1; stack[top++] = j; }
+  }
+  const solid = new Uint8Array(n);
+  for (let i = 0; i < n; i++) if (!reach[i]) solid[i] = 1;
+
+  // Trace the outer edge of each 8-connected piece (Moore neighbour tracing).
+  const DX = [-1, -1, 0, 1, 1, 1, 0, -1];
+  const DY = [0, -1, -1, -1, 0, 1, 1, 1];
+  const done = new Uint8Array(n);
+  let total = 0;
+  for (let s = 0; s < n; s++) {
+    if (!solid[s] || done[s] || (s % cw > 0 && solid[s - 1])) continue;
+    // s is the top-left-most pixel of a piece not yet traced only if no
+    // traced piece contains it: mark the whole piece as we go.
+    const piece: number[] = [s];
+    done[s] = 1;
+    for (let k = 0; k < piece.length; k++) {
+      const i = piece[k];
+      const x = i % cw;
+      const y = (i / cw) | 0;
+      for (let d = 0; d < 8; d++) {
+        const nx = x + DX[d];
+        const ny = y + DY[d];
+        if (nx < 0 || ny < 0 || nx >= cw || ny >= ch) continue;
+        const j = ny * cw + nx;
+        if (solid[j] && !done[j]) { done[j] = 1; piece.push(j); }
+      }
+    }
+    // Start from the piece's first pixel in raster order (its left is empty).
+    let start = s;
+    for (const i of piece) if (i < start) start = i;
+    const pts: number[] = [];
+    let cur = start;
+    let back = 0; // direction (from cur) of the empty pixel we came from: west
+    let firstNext = -1;
+    const cap = piece.length * 4 + 8;
+    for (let step = 0; step < cap; step++) {
+      pts.push(cur);
+      const cx = cur % cw;
+      const cy = (cur / cw) | 0;
+      let next = -1;
+      let nb = 0;
+      for (let k = 1; k <= 8; k++) {
+        const d = (back + k) % 8;
+        const nx = cx + DX[d];
+        const ny = cy + DY[d];
+        if (nx < 0 || ny < 0 || nx >= cw || ny >= ch) continue;
+        const j = ny * cw + nx;
+        if (solid[j]) {
+          next = j;
+          // The empty pixel checked just before, seen from `next`.
+          const pd = (d + 7) % 8;
+          const bx = cx + DX[pd] - nx;
+          const by = cy + DY[pd] - ny;
+          for (let q = 0; q < 8; q++) if (DX[q] === bx && DY[q] === by) nb = q;
+          break;
+        }
+      }
+      if (next < 0) break; // a lone pixel
+      if (cur === start) {
+        if (firstNext === next) { pts.pop(); break; }
+        if (firstNext < 0) firstNext = next;
+      }
+      cur = next;
+      back = nb;
+    }
+    if (pts.length < 2) {
+      total += Math.PI; // a single pixel: a circle of diameter 1
+      continue;
+    }
+    const xs = pts.map((i) => i % cw);
+    const ys = pts.map((i) => (i / cw) | 0);
+    // Straighten: Douglas–Peucker on the closed loop, split at the point
+    // farthest from the start.
+    let far = 0;
+    let farD = -1;
+    for (let i = 1; i < xs.length; i++) {
+      const d = (xs[i] - xs[0]) ** 2 + (ys[i] - ys[0]) ** 2;
+      if (d > farD) { farD = d; far = i; }
+    }
+    const keep = new Uint8Array(xs.length + 1);
+    keep[0] = 1;
+    keep[far] = 1;
+    keep[xs.length] = 1;
+    // Spans a..b to straighten (b may be xs.length: the start again).
+    const spans: number[] = [0, far, far, xs.length];
+    while (spans.length > 0) {
+      const b = spans.pop()!;
+      const a = spans.pop()!;
+      const bxp = xs[b % xs.length];
+      const byp = ys[b % xs.length];
+      const ax = xs[a];
+      const ay = ys[a];
+      const len = Math.hypot(bxp - ax, byp - ay);
+      let best = -1;
+      let bestD = tolPx;
+      for (let i = a + 1; i < b; i++) {
+        const d = len > 0
+          ? Math.abs((bxp - ax) * (ay - ys[i]) - (ax - xs[i]) * (byp - ay)) / len
+          : Math.hypot(xs[i] - ax, ys[i] - ay);
+        if (d > bestD) { bestD = d; best = i; }
+      }
+      if (best < 0) continue;
+      keep[best] = 1;
+      spans.push(a, best, best, b);
+    }
+    let len = 0;
+    let px = xs[0];
+    let py = ys[0];
+    for (let i = 1; i <= xs.length; i++) {
+      if (!keep[i]) continue;
+      const qx = xs[i % xs.length];
+      const qy = ys[i % xs.length];
+      len += Math.hypot(qx - px, qy - py);
+      px = qx;
+      py = qy;
+    }
+    // The trace runs through edge pixel centres, half a pixel inside the
+    // edge; widening a closed outline by ½ px adds π px.
+    total += len + Math.PI;
+  }
+  return total;
+}
+
+/**
  * Connected-component labeling of a barrier map; returns a mask of the
  * "big" components (walls), dilated by 2px to cover the gap-bridging skirt
  * the fill was computed with. IMPORTANT: pass the RAW barrier map

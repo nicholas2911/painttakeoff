@@ -3,6 +3,7 @@
  * background) and runs the app's own Quick Area engine at page-space points. */
 import * as pdfjs from '../../app/node_modules/pdfjs-dist/build/pdf.mjs';
 import { fillRoomAt, roomNumbers, wallBands } from '../../app/src/measure/quickArea';
+import { perimeterEdges } from '../../app/src/measure/floodfill';
 import { fillRoomAt as fillRoomAtV083 } from './quickArea-v083';
 import { readAreaLabels, printedAreaInRoom } from '../../app/src/pdf/areaLabels';
 import { findSymbols, countRasterScale } from '../../app/src/measure/symbolMatch';
@@ -67,6 +68,10 @@ async function measure(url: string, pageNum: number, points: { x: number; y: num
       bigBarrier: room.bigBarrier,
       pointsPerMeter,
     });
+    // The pre-v0.8.9 perimeter (pixel edges) — for before/after comparison.
+    const perimeterEdgeM =
+      perimeterEdges({ fill: room.area.data, w: room.area.width, h: room.area.height, barrier: room.barrier, bigBarrier: room.bigBarrier }) /
+      r.scale / pointsPerMeter;
     let png: string | null = null;
     if (withImage) {
       let bandsDbg: { centre: Uint8Array; outside: Uint8Array } | undefined;
@@ -80,7 +85,7 @@ async function measure(url: string, pageNum: number, points: { x: number; y: num
     const bands = 'wallBands' in room ? room.wallBands : undefined;
     const centreAreaM2 = bands ? nums.floorAreaM2 + bands.centrePx * m2PerPx : null;
     const outsideAreaM2 = bands ? nums.floorAreaM2 + bands.outsidePx * m2PerPx : null;
-    return { ok: true, pointIndex: i, floorAreaM2: nums.floorAreaM2, centreAreaM2, outsideAreaM2, perimeterM: nums.perimeterM, sealPx: room.sealPx, tRender, tFill, png };
+    return { ok: true, pointIndex: i, floorAreaM2: nums.floorAreaM2, centreAreaM2, outsideAreaM2, perimeterM: nums.perimeterM, perimeterEdgeM, sealPx: room.sealPx, tRender, tFill, png };
   }
   return { ok: false, tRender, png: withImage ? overlay(r, null, points[0].x * r.scale, points[0].y * r.scale) : null };
 }
