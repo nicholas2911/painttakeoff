@@ -6,6 +6,7 @@ export default function CardActionSheet(props: {
   onOpen(): void;
   onGoToQuote(): void;
   onEdit(): void;
+  onBackup(): void;
   onDelete(): void;
   onClose(): void;
 }) {
@@ -24,6 +25,9 @@ export default function CardActionSheet(props: {
           </button>
           <button className="tool action-big" onClick={props.onEdit}>
             Edit details
+          </button>
+          <button className="tool action-big" onClick={props.onBackup} title="One file with the plan and everything measured — for safekeeping or another computer">
+            Back up (save a copy)
           </button>
           <button className="tool danger-button action-big" onClick={props.onDelete}>
             Delete project

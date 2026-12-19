@@ -121,6 +121,15 @@ import { exportQuoteXlsx } from './quote/excel';
 import TotalsBar, { type TotalsBarNumbers } from './components/TotalsBar';
 import MeasureMenu from './components/MeasureMenu';
 import JumpToSheet from './components/JumpToSheet';
+import SavedIndicator from './components/SavedIndicator';
+import {
+  PROJECT_EXT,
+  applyProjectImport,
+  downloadBlob,
+  exportProject,
+  projectFileName,
+  readProjectFile,
+} from './pdf/projectFile';
 import { maskBounds } from './measure/maskBounds';
 import type { AreaOverlay, LiveMeasure } from './components/Overlay';
 import {
@@ -318,6 +327,7 @@ export default function App() {
   const isElectron = !!window.painttakeoff?.windowControls;
   const viewerRef = useRef<ViewerHandle>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const importInputRef = useRef<HTMLInputElement>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const imgCache = useRef(new Map<string, HTMLImageElement>());
   const [, setImgVersion] = useState(0);
@@ -428,6 +438,41 @@ export default function App() {
   }, []);
 
   const openFile = startProjectFlow;
+
+  // ---------- project backups (.ptproj) ----------
+  const backupProject = useCallback(
+    async (p: ProjectMeta) => {
+      try {
+        const blob = await exportProject(p);
+        downloadBlob(blob, projectFileName(p));
+        showToast(`Saved a backup of “${p.name}”. Open it on any computer with Open a backup on Home.`);
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : 'Couldn’t back up that project.');
+      }
+    },
+    [showToast],
+  );
+  const importProjectFile = useCallback(
+    async (f: File) => {
+      try {
+        const plan = await readProjectFile(f);
+        if (
+          plan.samePlanAs &&
+          !window.confirm(
+            `“${plan.samePlanAs.name}” here is the same plan. Measurements are kept per plan, so opening this backup replaces that project’s measurements with the backup’s.\n\nOpen the backup anyway?`,
+          )
+        )
+          return;
+        const id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+        const meta = await applyProjectImport(plan, id);
+        setProjects(loadProjects());
+        showToast(`Opened the backup “${meta.name}”.`);
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : 'Couldn’t open that backup.');
+      }
+    },
+    [showToast],
+  );
 
   /** Step A done → load the PDF and go to the page picker. */
   const createProjectDetails = useCallback(
@@ -592,12 +637,12 @@ export default function App() {
     const onDrop = (e: DragEvent) => {
       e.preventDefault();
       setDragging(false);
-      const file = Array.from(e.dataTransfer?.files ?? []).find(
-        (f) => f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf'),
-      );
-      if (file) openFile(file);
-      else if ((e.dataTransfer?.files.length ?? 0) > 0)
-        showToast('That’s not a PDF. Drop the plan file itself.');
+      const files = Array.from(e.dataTransfer?.files ?? []);
+      const backup = files.find((f) => f.name.toLowerCase().endsWith(PROJECT_EXT));
+      const file = files.find((f) => f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf'));
+      if (backup) void importProjectFile(backup);
+      else if (file) openFile(file);
+      else if (files.length > 0) showToast('That’s not a PDF. Drop the plan file itself.');
     };
     window.addEventListener('dragover', onDragOver);
     window.addEventListener('dragleave', onDragLeave);
@@ -607,7 +652,7 @@ export default function App() {
       window.removeEventListener('dragleave', onDragLeave);
       window.removeEventListener('drop', onDrop);
     };
-  }, [openFile, showToast]);
+  }, [openFile, showToast, importProjectFile]);
 
   // ---------- scale management ----------
   const [scaleOfferReq, setScaleOfferReq] = useState<{ page: number; ppm: number; at: number } | null>(null);
@@ -2998,6 +3043,18 @@ export default function App() {
           e.target.value = '';
         }}
       />
+      <input
+        ref={importInputRef}
+        type="file"
+        accept={PROJECT_EXT}
+        data-testid="import-input"
+        style={{ display: 'none' }}
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          if (f) void importProjectFile(f);
+          e.target.value = '';
+        }}
+      />
       {plan && (
       <Toolbar
         plan={plan}
@@ -3057,6 +3114,7 @@ export default function App() {
         scratchActive={scratchActive}
         onToggleScratch={toggleScratch}
         onOpenHistory={() => setHistoryOpen(true)}
+        onBackup={currentProject ? () => void backupProject(currentProject) : undefined}
       />
       )}
       {pageRenameOpen && (
@@ -3328,6 +3386,7 @@ export default function App() {
             setNewProjectFile(null);
             setShowNewProject(true);
           }}
+          onImportProject={() => importInputRef.current?.click()}
           onOpenProject={(id) => setCardAction(projects.find((x) => x.id === id) ?? null)}
           onDeleteProject={(id) => {
             const p = projects.find((x) => x.id === id);
@@ -3373,6 +3432,7 @@ export default function App() {
           />
         )}
         {toast && <span className="toast">{toast}</span>}
+        {plan && <SavedIndicator onBackup={currentProject ? () => void backupProject(currentProject) : undefined} />}
       </div>
       {dragging && <div className="drop-veil">Drop the PDF anywhere to open it</div>}
 
@@ -3615,6 +3675,10 @@ export default function App() {
           }}
           onGoToQuote={() => {
             void openProjectWithQuote(cardAction.id);
+            setCardAction(null);
+          }}
+          onBackup={() => {
+            void backupProject(cardAction);
             setCardAction(null);
           }}
           onEdit={() => {

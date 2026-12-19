@@ -74,6 +74,7 @@ interface ToolbarProps {
   scratchActive: boolean;
   onToggleScratch(): void;
   onOpenHistory(): void;
+  onBackup?(): void;
   /** Custom label for the current page ("" = default "Page N"). */
   pageCustomLabel: string;
   onRenamePage(): void;
@@ -329,8 +330,19 @@ export default function Toolbar(props: ToolbarProps) {
                 }}
                 title="See recent changes and revert"
               >
-                History
+                History <kbd>H</kbd>
               </button>
+              {props.onBackup && (
+                <button
+                  onClick={() => {
+                    setMoreOpen(false);
+                    props.onBackup?.();
+                  }}
+                  title="Save one file with the plan and everything measured"
+                >
+                  Back up project…
+                </button>
+              )}
             </div>
           )}
         </div>

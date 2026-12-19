@@ -98,6 +98,7 @@ export default function Dashboard(props: {
   whatsNew: boolean;
   onDismissWhatsNew(): void;
   onNewProject(): void;
+  onImportProject(): void;
   onOpenProject(id: string): void;
   onDeleteProject(id: string): void;
 }) {
@@ -124,6 +125,9 @@ export default function Dashboard(props: {
           <p className="dash-sub">What are we quoting today?</p>
           <button className="big-open-button" onClick={props.onNewProject}>
             <FolderIcon size={20} /> New project
+          </button>
+          <button className="dash-import" onClick={props.onImportProject} title="Open a .ptproj backup saved from PaintTakeoff">
+            Open a backup
           </button>
         </div>
       </div>

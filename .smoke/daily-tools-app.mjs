@@ -210,6 +210,63 @@ for (const k of ['Ctrl + Y', 'G (or Ctrl + G)', 'Home', 'W · T · Shift + C', '
 if (SHOTS) await page.screenshot({ path: 'shortcuts.png' });
 await page.getByRole('button', { name: 'Got it' }).click();
 
+// ---------- saved indicator ----------
+const saved = page.locator('.statusbar .saved-ind');
+check('the status bar says Saved', /Saved/.test((await saved.textContent()) ?? ''));
+// fill this computer's storage, then make a change: the save fails and says so
+await page.evaluate(() => {
+  let i = 0;
+  for (const size of [256 * 1024, 16 * 1024, 1024, 64]) {
+    const chunk = 'x'.repeat(size);
+    for (let k = 0; k < 400; k++) {
+      try { localStorage.setItem(`zz-fill-${i++}`, chunk); } catch { break; }
+    }
+  }
+});
+await page.mouse.click(...at([620, 400]), { button: 'right' });
+await menu.locator('.mm-name').fill('Hobby room 2');
+await menu.locator('.mm-name').press('Enter');
+await page.waitForTimeout(300);
+const failText = (await saved.textContent()) ?? '';
+check('a failed save says so in the status bar', /Not saved/.test(failText), failText.slice(0, 60));
+await page.evaluate(() => {
+  for (let i = 0; i < 2000; i++) localStorage.removeItem(`zz-fill-${i}`);
+});
+await page.mouse.click(...at([620, 400]), { button: 'right' });
+await menu.locator('.mm-name').fill('Hobby room');
+await menu.locator('.mm-name').press('Enter');
+await page.waitForTimeout(300);
+check('…and goes back to Saved once a save works', /✓ Saved/.test((await saved.textContent()) ?? ''));
+
+// ---------- back up + open the backup ----------
+const nMeasured = (await ls(`pt:v1:measure:${fp}:5`)).length;
+await page.getByRole('button', { name: /^Edit/ }).click();
+const [dl] = await Promise.all([
+  page.waitForEvent('download', { timeout: 20000 }),
+  page.locator('.fit-menu button', { hasText: 'Back up project' }).click(),
+]);
+const backupPath = new URL('./.daily-backup.ptproj', import.meta.url).pathname.replace(/^\/([A-Z]:)/, '$1');
+await dl.saveAs(backupPath);
+check('Back up saves a .ptproj file', dl.suggestedFilename() === 'Daily Tools.ptproj', dl.suggestedFilename());
+const fs = await import('node:fs');
+const bk = JSON.parse(fs.readFileSync(backupPath, 'utf8'));
+check('…with the plan PDF and the measurements in it', bk.pdf.length > 100000 && Object.keys(bk.data).some((k) => k.includes(':measure:')), `${(bk.pdf.length / 1e6).toFixed(1)} MB, ${Object.keys(bk.data).length} rows`);
+// wipe everything (as if on a new computer), then open the backup
+await page.evaluate(async () => {
+  localStorage.clear();
+  await new Promise((r) => { const q = indexedDB.deleteDatabase('painttakeoff'); q.onsuccess = q.onerror = q.onblocked = () => r(); });
+});
+await page.reload({ waitUntil: 'networkidle' });
+await page.locator('input[data-testid=import-input]').setInputFiles(backupPath);
+await page.waitForSelector('.dash-card', { timeout: 15000 }).catch(() => {});
+check('Open a backup adds the project on a fresh computer', (await page.locator('.dash-card').count()) === 1);
+await page.locator('.dash-card').first().click();
+await page.getByRole('button', { name: 'Open project' }).click();
+await page.waitForFunction(() => document.querySelector('.pdf-canvas')?.width > 400, null, { timeout: 60000 }).catch(() => {});
+check('…the plan opens', await page.evaluate(() => (document.querySelector('.pdf-canvas')?.width ?? 0) > 400));
+check('…with its measurements', ((await ls(`pt:v1:measure:${fp}:5`)) ?? []).length === nMeasured, String(nMeasured));
+fs.rmSync(backupPath, { force: true });
+
 console.log(errors.length ? `\nFAILED: ${errors.join(' | ')}` : '\nALL PASS');
 await browser.close();
 process.exitCode = errors.length ? 1 : 0;
