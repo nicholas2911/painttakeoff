@@ -4198,3 +4198,77 @@ input[type='range'] {
   white-space: nowrap;
   cursor: pointer;
 }
+.pct-input {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.pct-input input {
+  width: 44px;
+  padding: 3px 5px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  text-align: right;
+}
+.quote-tiers {
+  margin: 10px 0 4px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.quote-tier-table {
+  width: 100%;
+  margin-top: 6px;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+.quote-tier-table td {
+  padding: 3px 4px;
+}
+.quote-tier-table tr.current td {
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+.quote-tier-table input,
+.quote-tier-table select {
+  padding: 3px 5px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+}
+.quote-tier-table .tier-name {
+  width: 70px;
+  font-weight: 600;
+}
+.quote-tier-table .tier-note input {
+  width: 100%;
+  min-width: 160px;
+}
+.tier-current {
+  font-size: 11px;
+  color: var(--accent);
+  font-weight: 600;
+}
+.tier-use {
+  padding: 2px 8px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--panel);
+  color: var(--text);
+  cursor: pointer;
+}
+.prop-options td {
+  vertical-align: top;
+}
+.prop-options .prop-check {
+  width: 22px;
+  font-size: 16px;
+}
+.prop-option-note {
+  font-size: 12px;
+  color: #555;
+}

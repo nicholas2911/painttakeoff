@@ -141,6 +141,10 @@ export interface Quote {
   totalLabourCost: number;
   totalMaterialCost: number;
   heavyPrepCost: number;
+  /** Sundries (share of the paint cost) and overhead (share of the cost),
+   *  both before the markup. */
+  sundriesCost: number;
+  overheadCost: number;
   totalCost: number;
   totalPrice: number;
   netWallSF: number;
@@ -219,6 +223,14 @@ function paintMathLinear(
   };
 }
 
+/** Sundries on the paint cost, then overhead on everything — both linear,
+ *  so grouped breakdowns still add up to the grand total. */
+function extrasOn(paintCost: number, cost: number, pb: PriceBook): { sundriesCost: number; overheadCost: number } {
+  const sundriesCost = paintCost * Math.max(0, pb.sundriesPct ?? 0);
+  const overheadCost = (cost + sundriesCost) * Math.max(0, pb.overheadPct ?? 0);
+  return { sundriesCost, overheadCost };
+}
+
 export function computeQuote(
   totals: PageTotals,
   pb: PriceBook,
@@ -243,8 +255,11 @@ export function computeQuote(
 
   const heavyPrepCost = pb.heavyPrep ? netWallSF * pb.heavyPrepAdder : 0;
   const items = eachItems(totals.doorCount ?? 0, totals.windowCount ?? 0, pb);
-  const totalCost = walls.cost + ceilings.cost + trim.cost + items.cost + heavyPrepCost;
-  const totalPrice = walls.price + ceilings.price + trim.price + items.price + heavyPrepCost * (1 + pb.margin);
+  const base = walls.cost + ceilings.cost + trim.cost + items.cost + heavyPrepCost;
+  const { sundriesCost, overheadCost } = extrasOn(walls.materialCost + ceilings.materialCost, base, pb);
+  const totalCost = base + sundriesCost + overheadCost;
+  const totalPrice =
+    walls.price + ceilings.price + trim.price + items.price + (heavyPrepCost + sundriesCost + overheadCost) * (1 + pb.margin);
   // Each-items are bundled labour + material, counted as labour like trim.
   const totalLabourCost = walls.labourCost + ceilings.labourCost + trim.labourCost + items.cost;
   const totalMaterialCost = walls.materialCost + ceilings.materialCost;
@@ -290,6 +305,8 @@ export function computeQuote(
     totalLabourCost,
     totalMaterialCost,
     heavyPrepCost,
+    sundriesCost,
+    overheadCost,
     totalCost,
     totalPrice,
     netWallSF,
@@ -335,6 +352,8 @@ export interface QuoteGroup {
   trim: QuoteCategory;
   items: EachItems;
   heavyPrepCost: number;
+  sundriesCost: number;
+  overheadCost: number;
   totalCost: number;
   totalPrice: number;
 }
@@ -364,14 +383,19 @@ function priceQuantities(
   };
   const heavyPrepCost = pb.heavyPrep ? netWallSF * pb.heavyPrepAdder : 0;
   const items = eachItems(doors, windows, pb);
+  const base = walls.cost + ceilings.cost + trim.cost + items.cost + heavyPrepCost;
+  const { sundriesCost, overheadCost } = extrasOn(walls.materialCost + ceilings.materialCost, base, pb);
   return {
     walls,
     ceilings,
     trim,
     items,
     heavyPrepCost,
-    totalCost: walls.cost + ceilings.cost + trim.cost + items.cost + heavyPrepCost,
-    totalPrice: walls.price + ceilings.price + trim.price + items.price + heavyPrepCost * (1 + pb.margin),
+    sundriesCost,
+    overheadCost,
+    totalCost: base + sundriesCost + overheadCost,
+    totalPrice:
+      walls.price + ceilings.price + trim.price + items.price + (heavyPrepCost + sundriesCost + overheadCost) * (1 + pb.margin),
   };
 }
 
@@ -707,6 +731,17 @@ export function explainQuote(q: Quote, pb: PriceBook): string[] {
   if (q.heavyPrepCost > 0) {
     lines.push(
       `Heavy prep: ${Math.round(q.netWallSF).toLocaleString('en-CA')} SF × $${pb.heavyPrepAdder}/SF adder = ${fmtMoney(q.heavyPrepCost)} × ${(1 + pb.margin).toFixed(2)} markup = ${fmtMoney(q.heavyPrepCost * (1 + pb.margin))}.`,
+    );
+  }
+
+  if (q.sundriesCost > 0) {
+    lines.push(
+      `Sundries (tape, plastic, caulk, filler, sandpaper, sleeves): ${(pb.sundriesPct * 100).toFixed(0)}% of the ${fmtMoney(q.walls.materialCost + q.ceilings.materialCost)} paint cost = ${fmtMoney(q.sundriesCost)} × ${(1 + pb.margin).toFixed(2)} markup = ${fmtMoney(q.sundriesCost * (1 + pb.margin))}.`,
+    );
+  }
+  if (q.overheadCost > 0) {
+    lines.push(
+      `Overhead (truck, insurance, office): ${(pb.overheadPct * 100).toFixed(0)}% of the ${fmtMoney(q.totalCost - q.overheadCost)} job cost = ${fmtMoney(q.overheadCost)} × ${(1 + pb.margin).toFixed(2)} markup = ${fmtMoney(q.overheadCost * (1 + pb.margin))}.`,
     );
   }
 

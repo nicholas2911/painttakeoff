@@ -36,6 +36,8 @@ export default function ProposalView(props: {
   scope: string[];
   unitPrices: UnitPrice[];
   totalPrice: number;
+  /** Good / Better / Best — shown as a choice when the quote has them on. */
+  options?: { name: string; note: string; price: number; current: boolean }[];
   taxPhrase: string;
   draft: ProposalDraft;
   onChange(d: ProposalDraft): void;
@@ -131,11 +133,32 @@ export default function ProposalView(props: {
             + Add an exclusion
           </button>
 
-          <div className="prop-price">
-            <span>Total price</span>
-            <strong>{fmtMoney(props.totalPrice)}</strong>
-            {props.taxPhrase && <span className="prop-tax">{props.taxPhrase}</span>}
-          </div>
+          {props.options && props.options.length > 1 ? (
+            <>
+              <h3 className="prop-h">Choose your finish</h3>
+              <table className="prop-table prop-options" data-testid="prop-options">
+                <tbody>
+                  {props.options.map((o) => (
+                    <tr key={o.name} className={o.current ? 'current' : ''}>
+                      <td className="prop-check">☐</td>
+                      <td>
+                        <strong>{o.name}</strong>
+                        {o.note && <div className="prop-option-note">{o.note}</div>}
+                      </td>
+                      <td className="prop-amount">{fmtMoney(o.price)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              {props.taxPhrase && <p className="prop-tax">Prices {props.taxPhrase}</p>}
+            </>
+          ) : (
+            <div className="prop-price">
+              <span>Total price</span>
+              <strong>{fmtMoney(props.totalPrice)}</strong>
+              {props.taxPhrase && <span className="prop-tax">{props.taxPhrase}</span>}
+            </div>
+          )}
 
           {d.alternates.length > 0 && (
             <>

@@ -3,6 +3,7 @@ import { packText, paintOrderText, type PaintOrderLine } from '../quote/material
 import type { AddOnPriced, AddOnSource, ManualAddOn, Quote, QuoteGroup, QuoteGrouping } from '../quote/quote';
 import { ADD_ON_SOURCES, explainAddOns, explainQuote, fmtMoney } from '../quote/quote';
 import type { PriceBook } from '../quote/priceBook';
+import type { FinishOption, QuoteExtras } from '../quote/options';
 
 function Row(props: { label: string; value: string; strong?: boolean }) {
   return (
@@ -10,6 +11,30 @@ function Row(props: { label: string; value: string; strong?: boolean }) {
       <span>{props.label}</span>
       <strong>{props.value}</strong>
     </div>
+  );
+}
+
+/** A percent box (shows 10 for 0.10); commits on blur or Enter. */
+function PctInput(props: { value: number; onChange(v: number): void }) {
+  const [text, setText] = useState(String(Math.round((props.value ?? 0) * 1000) / 10));
+  useEffect(() => setText(String(Math.round((props.value ?? 0) * 1000) / 10)), [props.value]);
+  const commit = () => {
+    const v = parseFloat(text);
+    const next = Number.isFinite(v) ? Math.min(100, Math.max(0, v)) / 100 : 0;
+    if (Math.abs(next - (props.value ?? 0)) > 1e-9) props.onChange(next);
+    else setText(String(Math.round((props.value ?? 0) * 1000) / 10));
+  };
+  return (
+    <span className="pct-input">
+      <input
+        inputMode="decimal"
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        onBlur={commit}
+        onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+      />
+      %
+    </span>
   );
 }
 
@@ -40,6 +65,11 @@ export default function QuoteView(props: {
   /** Gallons per product × colour × sheen (from paint codes). */
   paintOrder: PaintOrderLine[];
   projectName: string;
+  /** Good / Better / Best. */
+  extras?: QuoteExtras;
+  optionRows?: { option: FinishOption; price: number; current: boolean }[];
+  onExtrasChange?(x: QuoteExtras): void;
+  onUseOption?(o: FinishOption): void;
 }) {
   const q = props.quote;
   const pb = props.priceBook;
@@ -114,6 +144,8 @@ export default function QuoteView(props: {
       )}
       {g.items.cost !== 0 && <Row label="Doors & frames" value={[g.items.doors ? `${g.items.doors} door${g.items.doors === 1 ? '' : 's'}` : '', g.items.windows ? `${g.items.windows} window${g.items.windows === 1 ? '' : 's'}` : ''].filter(Boolean).join(', ')} />}
       {g.heavyPrepCost !== 0 && <Row label="Heavy prep" value={fmtMoney(g.heavyPrepCost)} />}
+      {g.sundriesCost !== 0 && <Row label="Sundries" value={fmtMoney(g.sundriesCost)} />}
+      {g.overheadCost !== 0 && <Row label="Overhead" value={fmtMoney(g.overheadCost)} />}
       <Row label="Cost" value={fmtMoney(g.totalCost)} />
       <Row label="Group subtotal" value={fmtMoney(g.totalPrice)} strong />
     </div>
@@ -190,6 +222,14 @@ export default function QuoteView(props: {
               />
               <span>Ladders/lift for high ceilings (+{(pb.highCeilingAdder * 100).toFixed(0)}% labour)</span>
             </label>
+            <label className="quote-opt-field quote-opt-pct" title="Tape, plastic, caulk, filler, sandpaper, roller sleeves — as a share of the paint cost">
+              <span>Sundries</span>
+              <PctInput value={pb.sundriesPct} onChange={(v) => props.onOverrideChange({ sundriesPct: v })} />
+            </label>
+            <label className="quote-opt-field quote-opt-pct" title="Truck, insurance, office — as a share of the job's cost, before markup">
+              <span>Overhead</span>
+              <PctInput value={pb.overheadPct} onChange={(v) => props.onOverrideChange({ overheadPct: v })} />
+            </label>
             {Object.keys(props.overrides).length > 0 && (
               <button className="quote-options-reset" onClick={props.onResetOverrides}>
                 Reset to defaults
@@ -237,6 +277,28 @@ export default function QuoteView(props: {
                   <td />
                 </tr>
               )}
+              {q.sundriesCost > 0 && (
+                <tr className="quote-cat">
+                  <td>Sundries</td>
+                  <td className="num">{`${(pb.sundriesPct * 100).toFixed(0)}% of paint`}</td>
+                  <td className="num">—</td>
+                  <td className="num">—</td>
+                  <td className="num dim">{fmtMoney(q.sundriesCost)}</td>
+                  <td className="num price">{fmtMoney(q.sundriesCost * (1 + pb.margin))}</td>
+                  <td />
+                </tr>
+              )}
+              {q.overheadCost > 0 && (
+                <tr className="quote-cat">
+                  <td>Overhead</td>
+                  <td className="num">{`${(pb.overheadPct * 100).toFixed(0)}% of cost`}</td>
+                  <td className="num">—</td>
+                  <td className="num">—</td>
+                  <td className="num dim">{fmtMoney(q.overheadCost)}</td>
+                  <td className="num price">{fmtMoney(q.overheadCost * (1 + pb.margin))}</td>
+                  <td />
+                </tr>
+              )}
               {props.addOns.map((a) => (
                 <tr className="quote-addon-row" key={a.id}>
                   <td>
@@ -270,6 +332,69 @@ export default function QuoteView(props: {
               <p className="modal-text">Nothing measured yet — measure some walls first.</p>
             )}
             {props.groups.map(groupBlock)}
+          </div>
+        )}
+
+        {props.extras && props.onExtrasChange && (
+          <div className="quote-tiers" data-testid="quote-tiers">
+            <label className="quote-opt-check">
+              <input
+                type="checkbox"
+                checked={props.extras.optionsOn}
+                onChange={(e) => props.onExtrasChange!({ ...props.extras!, optionsOn: e.target.checked })}
+              />
+              <span>Offer Good / Better / Best (same job, different paint and coats — shown on the proposal)</span>
+            </label>
+            {props.extras.optionsOn && (
+              <table className="quote-tier-table">
+                <tbody>
+                  {props.extras.options.map((o, i) => {
+                    const row = props.optionRows?.find((r) => r.option.id === o.id);
+                    const edit = (patch: Partial<FinishOption>) =>
+                      props.onExtrasChange!({
+                        ...props.extras!,
+                        options: props.extras!.options.map((x, j) => (j === i ? { ...x, ...patch } : x)),
+                      });
+                    return (
+                      <tr key={o.id} className={row?.current ? 'current' : ''}>
+                        <td>
+                          <input className="tier-name" value={o.name} onChange={(e) => edit({ name: e.target.value })} aria-label="Option name" />
+                        </td>
+                        <td>
+                          <select value={o.paintGrade} onChange={(e) => edit({ paintGrade: e.target.value as PriceBook['paintGrade'] })} aria-label="Paint">
+                            <option value="contractor">Contractor</option>
+                            <option value="mid">Mid</option>
+                            <option value="premium">Premium</option>
+                          </select>
+                        </td>
+                        <td>
+                          <select value={o.coats} onChange={(e) => edit({ coats: Number(e.target.value) })} aria-label="Coats">
+                            {[1, 2, 3].map((n) => (
+                              <option key={n} value={n}>
+                                {n} coat{n > 1 ? 's' : ''}
+                              </option>
+                            ))}
+                          </select>
+                        </td>
+                        <td className="tier-note">
+                          <input value={o.note} onChange={(e) => edit({ note: e.target.value })} aria-label="What the client gets" />
+                        </td>
+                        <td className="num price">{row ? fmtMoney(row.price) : '—'}</td>
+                        <td>
+                          {row?.current ? (
+                            <span className="tier-current">in use</span>
+                          ) : (
+                            <button className="tier-use" onClick={() => props.onUseOption?.(o)} title="Price this quote with this option">
+                              Use
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            )}
           </div>
         )}
 

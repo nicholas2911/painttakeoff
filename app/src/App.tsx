@@ -125,6 +125,7 @@ import JumpToSheet from './components/JumpToSheet';
 import SavedIndicator from './components/SavedIndicator';
 import TemplateModal from './components/TemplateModal';
 import { applyTemplate, saveTemplateFrom } from './quote/templates';
+import { loadQuoteExtras, priceOptions, saveQuoteExtras, type FinishOption, type QuoteExtras } from './quote/options';
 import {
   PROJECT_EXT,
   applyProjectImport,
@@ -2236,6 +2237,7 @@ export default function App() {
       setAddOnsState(loadAddOns(currentProject.id));
       setPaintCodesState(loadPaintCodes(currentProject.id));
       setProposalState(loadProposal(currentProject.id));
+      setQuoteExtrasState(loadQuoteExtras(currentProject.id));
     } else {
       setProposalState(null);
       setQuoteOverridesState({});
@@ -2320,8 +2322,8 @@ export default function App() {
 
   const addOnsPriced = useMemo(() => priceAddOns(addOns, effectivePriceBook), [addOns, effectivePriceBook]);
 
-  const quote = useMemo(() => {
-    const totals = quotePages.reduce(
+  const jobTotals = useMemo(() => {
+    return quotePages.reduce(
       (acc, pg) => {
         const t = pageTotals(pg.items, pg.defaultHeightM, pg.deduct);
         return {
@@ -2348,8 +2350,22 @@ export default function App() {
         windowCount: 0,
       },
     );
-    return computeQuote(totals, effectivePriceBook);
-  }, [quotePages, effectivePriceBook]);
+  }, [quotePages]);
+  const quote = useMemo(() => computeQuote(jobTotals, effectivePriceBook), [jobTotals, effectivePriceBook]);
+
+  // Good / Better / Best: the same job priced per finish option.
+  const [quoteExtras, setQuoteExtrasState] = useState<QuoteExtras>(() => loadQuoteExtras(''));
+  const setQuoteExtras = useCallback(
+    (x: QuoteExtras) => {
+      setQuoteExtrasState(x);
+      if (currentProject) saveQuoteExtras(currentProject.id, x);
+    },
+    [currentProject],
+  );
+  const optionRows = useMemo(
+    () => (quoteExtras.optionsOn ? priceOptions(jobTotals, effectivePriceBook, addOns, quoteExtras.options) : []),
+    [quoteExtras, jobTotals, effectivePriceBook, addOns],
+  );
 
   // Running totals along the bottom: this page and the whole job.
   const pageBarTotals = useMemo((): TotalsBarNumbers => {
@@ -2671,6 +2687,18 @@ export default function App() {
         qty: '',
         amount: round2(quote.heavyPrepCost * (1 + effectivePriceBook.margin)),
       });
+    if (quote.sundriesCost > 0)
+      lines.push({
+        description: 'Sundries (tape, plastic, caulk, filler)',
+        qty: '',
+        amount: round2(quote.sundriesCost * (1 + effectivePriceBook.margin)),
+      });
+    if (quote.overheadCost > 0)
+      lines.push({
+        description: 'Overhead',
+        qty: '',
+        amount: round2(quote.overheadCost * (1 + effectivePriceBook.margin)),
+      });
     for (const a of addOnsPriced.items) {
       const unit = ADD_ON_SOURCES.find(([s]) => s === a.source)?.[2] ?? '';
       lines.push({
@@ -2767,9 +2795,10 @@ export default function App() {
       groups: quoteGroups,
       addOns: addOnsPriced.items,
       paintOrder: paintOrderLines,
+      options: optionRows.map((r) => ({ ...r.option, price: r.price, current: r.current })),
     });
     showToast('Quote spreadsheet downloaded.');
-  }, [plan, quotePages, quote, effectivePriceBook, quoteGroups, addOnsPriced, paintOrderLines, showToast]);
+  }, [plan, quotePages, quote, effectivePriceBook, quoteGroups, addOnsPriced, paintOrderLines, optionRows, showToast]);
 
   const areaOverlays = useMemo<AreaOverlay[]>(() => {    const list: AreaOverlay[] = [];
     const pushRooms = (items: Measurement[], opacity: number) => {
@@ -3662,6 +3691,7 @@ export default function App() {
           scope={scopeLines(quote, effectivePriceBook, codeGroups, addOnsPriced.items)}
           unitPrices={unitPrices(effectivePriceBook)}
           totalPrice={quote.totalPrice + addOnsPriced.price}
+          options={optionRows.map((r) => ({ name: r.option.name, note: r.option.note, price: r.price, current: r.current }))}
           taxPhrase={taxPhrase(taxRowsFor(business.province))}
           draft={proposal}
           onChange={setProposal}
@@ -3741,6 +3771,10 @@ export default function App() {
           onAddAddOn={addAddOn}
           onUpdateAddOn={updateAddOn}
           onRemoveAddOn={removeAddOn}
+          extras={quoteExtras}
+          optionRows={optionRows}
+          onExtrasChange={setQuoteExtras}
+          onUseOption={(o: FinishOption) => setQuoteOverride({ paintGrade: o.paintGrade, coats: o.coats })}
         />
       )}
       {cardAction && (

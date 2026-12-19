@@ -263,6 +263,16 @@ export default function PriceBookModal(props: {
               <span>High ceiling / lift adder</span>
             </label>
             <Pct label="High ceiling labour add (%)" value={b.highCeilingAdder} onChange={(v) => set({ highCeilingAdder: v })} />
+            <Pct
+              label="Sundries (% of paint cost) — tape, plastic, caulk, sleeves"
+              value={b.sundriesPct}
+              onChange={(v) => set({ sundriesPct: v })}
+            />
+            <Pct
+              label="Overhead (% of job cost) — truck, insurance, office"
+              value={b.overheadPct}
+              onChange={(v) => set({ overheadPct: v })}
+            />
           </div>
         </div>
 

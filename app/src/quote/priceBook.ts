@@ -55,6 +55,12 @@ export interface PriceBook {
   /** All-in $/SF of net wall area (labour + materials + everything), used
    *  when wallPricingMode === 'simple'. */
   simpleWallRate: number;
+  /** Sundries — tape, plastic, caulk, filler, sandpaper, roller sleeves —
+   *  as a share of the paint cost. 0 = not added. */
+  sundriesPct: number;
+  /** Overhead — truck, insurance, office — as a share of the job's cost,
+   *  added before the markup. 0 = not added. */
+  overheadPct: number;
 }
 
 export const ONTARIO_DEFAULTS: PriceBook = {
@@ -82,6 +88,8 @@ export const ONTARIO_DEFAULTS: PriceBook = {
   margin: 0.3,
   wallPricingMode: 'detailed',
   simpleWallRate: 4,
+  sundriesPct: 0,
+  overheadPct: 0,
 };
 
 const KEY = 'pt:v1:pricebook';

@@ -138,6 +138,12 @@ function quoteRows(quote: Quote, pb: PriceBook, addOns: AddOnPriced[]): Cell[][]
     ...(quote.heavyPrepCost > 0
       ? [['Heavy prep adder', '', '', '', '', money(quote.heavyPrepCost), money(quote.heavyPrepCost * (1 + pb.margin))]]
       : []),
+    ...(quote.sundriesCost > 0
+      ? [[`Sundries (${(pb.sundriesPct * 100).toFixed(0)}% of paint)`, '', '', '', '', money(quote.sundriesCost), money(quote.sundriesCost * (1 + pb.margin))]]
+      : []),
+    ...(quote.overheadCost > 0
+      ? [[`Overhead (${(pb.overheadPct * 100).toFixed(0)}% of cost)`, '', '', '', '', money(quote.overheadCost), money(quote.overheadCost * (1 + pb.margin))]]
+      : []),
     [],
     ['MEASURED TOTAL', '', '', `${quote.totalHours.toFixed(2)} hr`, `${quote.totalGallons.toFixed(2)} gal`, money(quote.totalCost), money(quote.totalPrice)],
     ...(addOns.length
@@ -236,6 +242,11 @@ function breakdownRows(groups: QuoteGroup[], quote: Quote, pb: PriceBook, addOns
         money(g.heavyPrepCost),
         money(g.heavyPrepCost * (1 + pb.margin)),
       ]);
+    for (const [label, c] of [
+      ['Sundries', g.sundriesCost],
+      ['Overhead', g.overheadCost],
+    ] as const)
+      if (c !== 0) rows.push([g.title, g.detail ?? '', label, '', '', '', '', money(c), money(c * (1 + pb.margin))]);
     rows.push([`${g.title} — subtotal`, '', '', '', '', '', '', money(g.totalCost), money(g.totalPrice)]);
     rows.push([]);
   }
@@ -263,13 +274,24 @@ export function exportQuoteXlsx(opts: {
   groups: QuoteGroup[];
   addOns?: AddOnPriced[];
   paintOrder?: PaintOrderLine[];
+  /** Good / Better / Best, when the quote offers them. */
+  options?: { name: string; paintGrade: string; coats: number; note: string; price: number; current: boolean }[];
 }): void {
   const addOns = opts.addOns ?? [];
   const wb = XLSX.utils.book_new();
   const ws1 = XLSX.utils.aoa_to_sheet(measurementRows(opts.pages));
   ws1['!cols'] = [{ wch: 6 }, { wch: 22 }, { wch: 16 }, ...Array(7).fill({ wch: 12 })];
   XLSX.utils.book_append_sheet(wb, ws1, 'Measurements');
-  const ws2 = XLSX.utils.aoa_to_sheet(quoteRows(opts.quote, opts.priceBook, addOns));
+  const ws2 = XLSX.utils.aoa_to_sheet([
+    ...quoteRows(opts.quote, opts.priceBook, addOns),
+    ...(opts.options?.length
+      ? [
+          [],
+          ['Options (same job)', 'Paint', 'Coats', '', '', '', 'Price'],
+          ...opts.options.map((o) => [`${o.name}${o.current ? ' (in use)' : ''}`, o.paintGrade, o.coats, o.note, '', '', money(o.price)]),
+        ]
+      : []),
+  ]);
   ws2['!cols'] = [{ wch: 24 }, { wch: 12 }, { wch: 8 }, { wch: 14 }, { wch: 12 }, { wch: 12 }, { wch: 12 }];
   XLSX.utils.book_append_sheet(wb, ws2, 'Quote');
   const ws3 = XLSX.utils.aoa_to_sheet(breakdownRows(opts.groups, opts.quote, opts.priceBook, addOns));
