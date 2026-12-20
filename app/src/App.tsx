@@ -103,8 +103,8 @@ import TotalsBar from './components/TotalsBar';
 import MeasureMenu from './components/MeasureMenu';
 import JumpToSheet from './components/JumpToSheet';
 import SavedIndicator from './components/SavedIndicator';
-import TemplateModal from './tools/paint/views/TemplateModal';
-import { applyTemplate, saveTemplateFrom } from './tools/paint/templates';
+import TemplateModal from './components/TemplateModal';
+import { applyTemplate, saveTemplateFrom } from './templates';
 import { choiceName, measureChoices, shapeOf, type MeasureChoice } from './measure/choices';
 import { activeTool } from './tools/registry';
 import {

@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { ModalShell } from '../../../components/Modals';
-import { deleteTemplate, describeTemplate, loadTemplates, type JobTemplate } from '../templates';
+import { ModalShell } from './Modals';
+import { deleteTemplate, describeTemplate, loadTemplates, templateBlurb, type JobTemplate } from '../templates';
 
 /** Save this job's quote settings as a template (and tidy old ones). */
 export default function TemplateModal(props: { defaultName: string; onSave(name: string): void; onClose(): void }) {
@@ -10,8 +10,7 @@ export default function TemplateModal(props: { defaultName: string; onSave(name:
   return (
     <ModalShell title="Save as a job template" onCancel={props.onClose}>
       <p className="modal-text">
-        Start new jobs with this one’s paint codes, quote choices, add-on lines, overhead and options, proposal wording
-        and crew notes. Measurements aren’t included.
+        {templateBlurb()} Measurements aren’t included.
       </p>
       <form
         onSubmit={(e) => {

@@ -67,6 +67,10 @@ export interface TradeTool {
   projectKeyPrefixes: readonly string[];
   /** This tool's own keys, listed under "Windows" in the ? list. */
   shortcuts: readonly ShortcutRow[];
+  /** Its parts of a saved job template, in words (keys are the prefixes). */
+  describeTemplate?(data: Record<string, string>): string[];
+  /** One sentence on what a template keeps for this tool. */
+  templateBlurb?: string;
   /** Brings a measurement saved by an older version up to date (moving
    *  this tool's old top-level fields into `m.tools`). Run on load. */
   migrateMeasurement?(m: Measurement): Measurement;
