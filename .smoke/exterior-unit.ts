@@ -1,8 +1,8 @@
 /* Outside work: siding, fascia, soffit, decks (measure/exterior.ts, quote).
  *   node exterior-unit.mjs */
-import { computeGroups, computeQuote, pageTotals } from '../app/src/quote/quote';
-import { ONTARIO_DEFAULTS } from '../app/src/quote/priceBook';
-import { workOrder } from '../app/src/quote/workOrder';
+import { computeGroups, computeQuote, pageTotals } from '../app/src/tools/paint/quote';
+import { ONTARIO_DEFAULTS } from '../app/src/tools/paint/priceBook';
+import { workOrder } from '../app/src/tools/paint/workOrder';
 
 let fails = 0;
 const check = (name: string, ok: boolean, d = '') => {

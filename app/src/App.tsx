@@ -52,14 +52,14 @@ import { judgeScale, readDimensions, type DimMeasure } from './pdf/dimensionChec
 import { LOW_DPI, readScanInfo, type ScanInfo } from './pdf/scanCheck';
 import { areaLabelsFromLines, printedAreaInRoom, type AreaLabel } from './pdf/areaLabels';
 import { roomNameInRoom } from './pdf/roomNames';
-import { loadPaintCodes, savePaintCodes, type PaintCode } from './quote/paintCodes';
-import PaintCodesModal from './components/PaintCodesModal';
-import { paintOrder } from './quote/materials';
-import { loadProposal, saveProposal, scopeLines, taxPhrase, unitPrices, type ProposalDraft } from './quote/proposal';
-import ProposalView from './components/ProposalView';
-import WorkOrderView from './components/WorkOrderView';
+import { loadPaintCodes, savePaintCodes, type PaintCode } from './tools/paint/paintCodes';
+import PaintCodesModal from './tools/paint/views/PaintCodesModal';
+import { paintOrder } from './tools/paint/materials';
+import { loadProposal, saveProposal, scopeLines, taxPhrase, unitPrices, type ProposalDraft } from './tools/paint/proposal';
+import ProposalView from './tools/paint/views/ProposalView';
+import WorkOrderView from './tools/paint/views/WorkOrderView';
 import { copyMeasurements } from './measure/copyPages';
-import { loadWorkOrderNotes, saveWorkOrderNotes, workOrder } from './quote/workOrder';
+import { loadWorkOrderNotes, saveWorkOrderNotes, workOrder } from './tools/paint/workOrder';
 import {
   floodFillFromBarrier,
   maskPixelCount,
@@ -98,8 +98,8 @@ import QuickAreaCard, { conventionAreas, matchConvention, type AreaConvention, t
 import CountCard from './components/CountCard';
 import { findSymbols, countRasterScale } from './measure/symbolMatch';
 import OpeningPopover from './components/OpeningPopover';
-import PriceBookModal from './components/PriceBookModal';
-import QuoteView from './components/QuoteView';
+import PriceBookModal from './tools/paint/views/PriceBookModal';
+import QuoteView from './tools/paint/views/QuoteView';
 import HistoryPanel from './components/HistoryPanel';
 import CardActionSheet from './components/CardActionSheet';
 import InvoiceView from './components/InvoiceView';
@@ -111,8 +111,8 @@ import {
   type InvoiceDraft,
   type InvoiceLine,
 } from './invoice/invoiceModel';
-import { loadPriceBook, savePriceBook, type PriceBook } from './quote/priceBook';
-import { loadBusiness, saveBusiness, taxRowsFor, type BusinessProfile } from './quote/business';
+import { loadPriceBook, savePriceBook, type PriceBook } from './tools/paint/priceBook';
+import { loadBusiness, saveBusiness, taxRowsFor, type BusinessProfile } from './invoice/business';
 import {
   addTotals,
   exteriorLines,
@@ -128,16 +128,16 @@ import {
   saveAddOns,
   type QuoteGrouping,
   type ManualAddOn,
-} from './quote/quote';
-import { exportQuoteXlsx } from './quote/excel';
+} from './tools/paint/quote';
+import { exportQuoteXlsx } from './tools/paint/excel';
 import TotalsBar, { type TotalsBarNumbers } from './components/TotalsBar';
 import MeasureMenu from './components/MeasureMenu';
 import JumpToSheet from './components/JumpToSheet';
 import SavedIndicator from './components/SavedIndicator';
-import TemplateModal from './components/TemplateModal';
-import { applyTemplate, saveTemplateFrom } from './quote/templates';
-import { CHOICE_NAME, EXTERIOR_CHOICES, INTERIOR_CHOICES, exteriorParts, hasExterior, shapeOf, type MeasureChoice } from './measure/exterior';
-import { loadQuoteExtras, priceOptions, saveQuoteExtras, type FinishOption, type QuoteExtras } from './quote/options';
+import TemplateModal from './tools/paint/views/TemplateModal';
+import { applyTemplate, saveTemplateFrom } from './tools/paint/templates';
+import { CHOICE_NAME, EXTERIOR_CHOICES, INTERIOR_CHOICES, exteriorParts, hasExterior, shapeOf, type MeasureChoice } from './tools/paint/exterior';
+import { loadQuoteExtras, priceOptions, saveQuoteExtras, type FinishOption, type QuoteExtras } from './tools/paint/options';
 import {
   PROJECT_EXT,
   applyProjectImport,

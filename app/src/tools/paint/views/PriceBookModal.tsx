@@ -1,8 +1,8 @@
 import { useState } from 'react';
-import NumberBox from './NumberBox';
-import { useEscape } from '../useEscape';
-import { ONTARIO_DEFAULTS, marginFromMarkup, markupFromMargin, type PriceBook } from '../quote/priceBook';
-import { PROVINCES, type BusinessProfile, type Province } from '../quote/business';
+import NumberBox from '../../../components/NumberBox';
+import { useEscape } from '../../../useEscape';
+import { ONTARIO_DEFAULTS, marginFromMarkup, markupFromMargin, type PriceBook } from '../priceBook';
+import { PROVINCES, type BusinessProfile, type Province } from '../../../invoice/business';
 
 function Text(props: { label: string; value: string; placeholder?: string; onChange(v: string): void }) {
   return (

@@ -12,15 +12,15 @@ const store = new Map<string, string>();
   },
 };
 
-import { taxRowsFor, loadBusiness, saveBusiness, PROVINCES } from '../app/src/quote/business';
-import { marginFromMarkup, markupFromMargin } from '../app/src/quote/priceBook';
+import { taxRowsFor, loadBusiness, saveBusiness, PROVINCES } from '../app/src/invoice/business';
+import { marginFromMarkup, markupFromMargin } from '../app/src/tools/paint/priceBook';
 import { areaLabelsFromLines, printedAreaInRoom } from '../app/src/pdf/areaLabels';
-import { computeGroups, computeQuote, pageTotals } from '../app/src/quote/quote';
-import { ONTARIO_DEFAULTS } from '../app/src/quote/priceBook';
-import { nextPaintCode, loadPaintCodes, savePaintCodes, type PaintCode } from '../app/src/quote/paintCodes';
+import { computeGroups, computeQuote, pageTotals } from '../app/src/tools/paint/quote';
+import { ONTARIO_DEFAULTS } from '../app/src/tools/paint/priceBook';
+import { nextPaintCode, loadPaintCodes, savePaintCodes, type PaintCode } from '../app/src/tools/paint/paintCodes';
 import type { Measurement } from '../app/src/measure/measureStore';
-import { gallonsFor, packSizes, paintOrder, paintOrderText } from '../app/src/quote/materials';
-import { loadProposal, saveProposal, scopeLines, taxPhrase, unitPrices, DEFAULT_EXCLUSIONS } from '../app/src/quote/proposal';
+import { gallonsFor, packSizes, paintOrder, paintOrderText } from '../app/src/tools/paint/materials';
+import { loadProposal, saveProposal, scopeLines, taxPhrase, unitPrices, DEFAULT_EXCLUSIONS } from '../app/src/tools/paint/proposal';
 
 const errors: string[] = [];
 export const check = (name: string, ok: boolean, detail = '') => {

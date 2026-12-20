@@ -1,8 +1,8 @@
-import { useEscape } from '../useEscape';
-import type { BusinessProfile } from '../quote/business';
-import type { PaintCode } from '../quote/paintCodes';
-import { packText, type PaintOrderLine } from '../quote/materials';
-import type { WorkOrder } from '../quote/workOrder';
+import { useEscape } from '../../../useEscape';
+import type { BusinessProfile } from '../../../invoice/business';
+import type { PaintCode } from '../paintCodes';
+import { packText, type PaintOrderLine } from '../materials';
+import type { WorkOrder } from '../workOrder';
 
 const SF = (x: number) => (Math.abs(x) < 0.5 ? '' : Math.round(x).toLocaleString('en-CA'));
 const N = (x: number) => (x ? String(x) : '');

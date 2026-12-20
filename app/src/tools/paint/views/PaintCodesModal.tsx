@@ -1,5 +1,5 @@
-import { useEscape } from '../useEscape';
-import { SHEENS, newPaintCode, type PaintCode, type Sheen } from '../quote/paintCodes';
+import { useEscape } from '../../../useEscape';
+import { SHEENS, newPaintCode, type PaintCode, type Sheen } from '../paintCodes';
 
 /**
  * The project's finish schedule: PT-1, PT-2… with product, colour and sheen.

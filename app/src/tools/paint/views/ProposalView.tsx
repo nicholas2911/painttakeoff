@@ -1,9 +1,9 @@
-import NumberBox from './NumberBox';
-import { useEscape } from '../useEscape';
-import { EditableText } from './InvoiceView';
-import { fmtMoney } from '../quote/quote';
-import type { BusinessProfile } from '../quote/business';
-import type { ProposalDraft, UnitPrice } from '../quote/proposal';
+import NumberBox from '../../../components/NumberBox';
+import { useEscape } from '../../../useEscape';
+import { EditableText } from '../../../components/InvoiceView';
+import { fmtMoney } from '../quote';
+import type { BusinessProfile } from '../../../invoice/business';
+import type { ProposalDraft, UnitPrice } from '../proposal';
 
 /** Multi-line text that reads as plain text (and prints as such). */
 function EditableBlock(props: { value: string; className?: string; label: string; onChange(v: string): void }) {

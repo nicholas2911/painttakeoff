@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { ModalShell } from './Modals';
-import { deleteTemplate, describeTemplate, loadTemplates, type JobTemplate } from '../quote/templates';
+import { ModalShell } from '../../../components/Modals';
+import { deleteTemplate, describeTemplate, loadTemplates, type JobTemplate } from '../templates';
 
 /** Save this job's quote settings as a template (and tidy old ones). */
 export default function TemplateModal(props: { defaultName: string; onSave(name: string): void; onClose(): void }) {

@@ -1,6 +1,6 @@
 import * as XLSX from 'xlsx';
 import type { PaintOrderLine } from './materials';
-import { wallSides, type Measurement, type OpeningMeasurement } from '../measure/measureStore';
+import { wallSides, type Measurement, type OpeningMeasurement } from '../../measure/measureStore';
 import { marginFromMarkup, type PriceBook } from './priceBook';
 import type { AddOnPriced, Quote, QuoteGroup } from './quote';
 import { ADD_ON_SOURCES, exteriorLines, pageTotals } from './quote';

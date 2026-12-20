@@ -1,11 +1,11 @@
-import { parseNumber } from './NumberBox';
-import { useEscape } from '../useEscape';
+import { parseNumber } from '../../../components/NumberBox';
+import { useEscape } from '../../../useEscape';
 import { useEffect, useState } from 'react';
-import { packText, paintOrderText, type PaintOrderLine } from '../quote/materials';
-import type { AddOnPriced, AddOnSource, ManualAddOn, Quote, QuoteGroup, QuoteGrouping } from '../quote/quote';
-import { ADD_ON_SOURCES, explainAddOns, explainQuote, exteriorLines, fmtMoney } from '../quote/quote';
-import type { PriceBook } from '../quote/priceBook';
-import type { FinishOption, QuoteExtras } from '../quote/options';
+import { packText, paintOrderText, type PaintOrderLine } from '../materials';
+import type { AddOnPriced, AddOnSource, ManualAddOn, Quote, QuoteGroup, QuoteGrouping } from '../quote';
+import { ADD_ON_SOURCES, explainAddOns, explainQuote, exteriorLines, fmtMoney } from '../quote';
+import type { PriceBook } from '../priceBook';
+import type { FinishOption, QuoteExtras } from '../options';
 
 function Row(props: { label: string; value: string; strong?: boolean }) {
   return (

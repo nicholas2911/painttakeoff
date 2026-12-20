@@ -1,8 +1,8 @@
 /* Sundries, overhead and Good / Better / Best (quote/quote.ts, quote/options.ts).
  *   node quote-extras-unit.mjs */
-import { computeGroups, computeQuote, pageTotals } from '../app/src/quote/quote';
-import { ONTARIO_DEFAULTS } from '../app/src/quote/priceBook';
-import { DEFAULT_OPTIONS, priceOptions } from '../app/src/quote/options';
+import { computeGroups, computeQuote, pageTotals } from '../app/src/tools/paint/quote';
+import { ONTARIO_DEFAULTS } from '../app/src/tools/paint/priceBook';
+import { DEFAULT_OPTIONS, priceOptions } from '../app/src/tools/paint/options';
 
 let fails = 0;
 const check = (name: string, ok: boolean, d = '') => {

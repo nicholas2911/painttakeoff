@@ -4,7 +4,7 @@
  * project data). Capped — past the cap the save affordance goes away.
  */
 
-import type { MeasureChoice } from './exterior';
+import type { MeasureChoice } from '../tools/paint/exterior';
 
 export interface ToolPreset {
   id: string;

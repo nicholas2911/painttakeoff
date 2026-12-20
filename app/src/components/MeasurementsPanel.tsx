@@ -1,7 +1,7 @@
 import { parseNumber } from './NumberBox';
 import { useState } from 'react';
-import { addExterior, exteriorKindOf, exteriorParts, exteriorQtyOf, NO_EXTERIOR } from '../measure/exterior';
-import type { PaintCode } from '../quote/paintCodes';
+import { addExterior, exteriorKindOf, exteriorParts, exteriorQtyOf, NO_EXTERIOR } from '../tools/paint/exterior';
+import type { PaintCode } from '../tools/paint/paintCodes';
 import type {
   CountAs,
   CountMeasurement,

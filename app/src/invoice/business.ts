@@ -3,7 +3,7 @@
  * computer like the Price Book. The project's own "company" field is the
  * client (who it's billed TO).
  */
-import type { TaxRow } from '../invoice/invoiceModel';
+import type { TaxRow } from './invoiceModel';
 
 export type Province = 'ON' | 'QC' | 'NS' | 'NB' | 'NL' | 'PE' | 'MB' | 'SK' | 'AB' | 'BC' | 'YT' | 'NT' | 'NU';
 

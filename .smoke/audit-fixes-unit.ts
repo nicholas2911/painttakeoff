@@ -21,8 +21,8 @@ process.on('unhandledRejection', () => {}); // deletePdfBytes → no IndexedDB i
 
 import { parseMixedNumber, parseLengthToMeters } from '../app/src/measure/units';
 import { invoiceMath, commitInvoiceNumber, peekInvoiceNumber, type InvoiceDraft } from '../app/src/invoice/invoiceModel';
-import { computeQuote, explainQuote, pageTotals } from '../app/src/quote/quote';
-import { ONTARIO_DEFAULTS, type PriceBook } from '../app/src/quote/priceBook';
+import { computeQuote, explainQuote, pageTotals } from '../app/src/tools/paint/quote';
+import { ONTARIO_DEFAULTS, type PriceBook } from '../app/src/tools/paint/priceBook';
 import { deleteProject, saveProjects, loadProjects, type ProjectMeta } from '../app/src/pdf/projectStore';
 
 const errors: string[] = [];

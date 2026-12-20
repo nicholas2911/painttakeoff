@@ -17,8 +17,8 @@ const store = new Map<string, string>();
   },
 };
 
-import { computeQuote, computeGroups, pageTotals, priceAddOn, ADD_ON_SOURCES, type QuotePageInput } from '../app/src/quote/quote';
-import { ONTARIO_DEFAULTS, type PriceBook } from '../app/src/quote/priceBook';
+import { computeQuote, computeGroups, pageTotals, priceAddOn, ADD_ON_SOURCES, type QuotePageInput } from '../app/src/tools/paint/quote';
+import { ONTARIO_DEFAULTS, type PriceBook } from '../app/src/tools/paint/priceBook';
 import { invoiceMath, type InvoiceDraft } from '../app/src/invoice/invoiceModel';
 import { formatImperial, formatLength, parseLengthToMeters } from '../app/src/measure/units';
 import type { Measurement } from '../app/src/measure/measureStore';

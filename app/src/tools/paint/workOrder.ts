@@ -1,5 +1,5 @@
 import { computeGroups, type QuotePageInput } from './quote';
-import { CHOICE_NAME, exteriorKindOf } from '../measure/exterior';
+import { CHOICE_NAME, exteriorKindOf } from './exterior';
 import type { PriceBook } from './priceBook';
 import type { PaintCode } from './paintCodes';
 

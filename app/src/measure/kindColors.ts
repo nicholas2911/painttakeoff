@@ -1,5 +1,5 @@
 import type { Measurement, OpeningType } from './measureStore';
-import { exteriorKindOf } from './exterior';
+import { exteriorKindOf } from '../tools/paint/exterior';
 
 /**
  * The fixed color language for measurement kinds. The kind is something the

@@ -1,8 +1,8 @@
 /* Room names read off the plan for Quick Area (pdf/roomNames.ts).
  *   node room-names-unit.mjs */
 import { looksLikeRoomName, niceRoomName, roomNameInRoom } from '../app/src/pdf/roomNames';
-import { pageTotals, computeGroups } from '../app/src/quote/quote';
-import { ONTARIO_DEFAULTS } from '../app/src/quote/priceBook';
+import { pageTotals, computeGroups } from '../app/src/tools/paint/quote';
+import { ONTARIO_DEFAULTS } from '../app/src/tools/paint/priceBook';
 
 let fails = 0;
 const check = (name: string, ok: boolean, d = '') => {

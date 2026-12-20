@@ -1,8 +1,8 @@
 import type { PriceBook } from './priceBook';
 import type { AddOnPriced, Quote, QuoteGroup } from './quote';
 import { computeQuote, NO_TOTALS } from './quote';
-import { exteriorParts, hasExterior } from '../measure/exterior';
-import type { TaxRow } from '../invoice/invoiceModel';
+import { exteriorParts, hasExterior } from './exterior';
+import type { TaxRow } from '../../invoice/invoiceModel';
 
 /**
  * The client proposal: a scope letter built from the quote — what's

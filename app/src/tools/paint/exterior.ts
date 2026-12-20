@@ -3,7 +3,7 @@
  * LF), and decks / porch floors (drawn area, per SF). Kept apart from the
  * interior walls, ceilings and trim so neither changes the other's numbers.
  */
-import type { Measurement, OpeningMeasurement } from './measureStore';
+import type { Measurement, OpeningMeasurement } from '../../measure/measureStore';
 
 /** Everything the Measure tool can draw. */
 export type MeasureChoice = 'wall' | 'trim' | 'ceiling' | 'siding' | 'fascia' | 'soffit' | 'deck';

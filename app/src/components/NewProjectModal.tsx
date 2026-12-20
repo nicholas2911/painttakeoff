@@ -1,7 +1,7 @@
 import { useEscape } from '../useEscape';
 import { useState } from 'react';
 import { FolderIcon } from './icons';
-import { describeTemplate, loadTemplates } from '../quote/templates';
+import { describeTemplate, loadTemplates } from '../tools/paint/templates';
 
 /** New project: name / company / notes / the plan PDF. One calm modal.
  *  In edit mode (existing project), the PDF section is hidden. */

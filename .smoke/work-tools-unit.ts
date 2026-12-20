@@ -16,9 +16,9 @@ const store = new Map<string, string>();
 
 import { copyMeasurements } from '../app/src/measure/copyPages';
 import type { Measurement } from '../app/src/measure/measureStore';
-import { workOrder } from '../app/src/quote/workOrder';
-import { computeGroups } from '../app/src/quote/quote';
-import { ONTARIO_DEFAULTS } from '../app/src/quote/priceBook';
+import { workOrder } from '../app/src/tools/paint/workOrder';
+import { computeGroups } from '../app/src/tools/paint/quote';
+import { ONTARIO_DEFAULTS } from '../app/src/tools/paint/priceBook';
 
 const errors: string[] = [];
 const check = (name: string, ok: boolean, detail = '') => {

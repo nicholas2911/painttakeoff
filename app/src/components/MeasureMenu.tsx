@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { CountAs, Measurement } from '../measure/measureStore';
-import type { PaintCode } from '../quote/paintCodes';
-import { CHOICE_NAME, choiceOf, type MeasureChoice } from '../measure/exterior';
+import type { PaintCode } from '../tools/paint/paintCodes';
+import { CHOICE_NAME, choiceOf, type MeasureChoice } from '../tools/paint/exterior';
 
 interface Props {
   m: Measurement;
