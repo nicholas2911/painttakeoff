@@ -6,9 +6,15 @@
  * Phase 1 grows this one piece at a time, as Paint moves behind it; see
  * TOOLBOX-PLAN.md for the full shape it is heading to.
  */
+import type { ReactNode } from 'react';
 import type { PaintChoice } from './paint/choices';
 import type { Measurement } from '../measure/measureStore';
 import type { UnitSystem } from '../measure/units';
+import type { LoadedPlan } from '../pdf/pdfDocument';
+import type { ProjectMeta } from '../pdf/projectStore';
+import type { BusinessProfile } from '../invoice/business';
+import type { InvoiceLine } from '../invoice/invoiceModel';
+import type { TotalsBarNumbers } from '../components/TotalsBar';
 
 export type ToolId = 'paint';
 
@@ -55,6 +61,64 @@ export interface ToolData {
 export interface ShortcutRow {
   keys: string;
   what: string;
+}
+
+/** A measured page of the open project, as tools see it. */
+export interface ToolPage {
+  pageNum: number;
+  items: Measurement[];
+  defaultHeightM: number;
+  /** Whether doors and windows come off the walls on this page. */
+  deduct: boolean;
+}
+
+/** What the core gives a tool while a project is open. */
+export interface ToolHost {
+  plan: LoadedPlan | null;
+  currentProject: ProjectMeta | null;
+  /** The project's measured pages (removed pages left out). */
+  quotePages: ToolPage[];
+  /** The page on screen, for the totals bar. */
+  pageMeasurements: Measurement[];
+  defaultHeightM: number;
+  deduct: boolean;
+  pageLabelOf(n: number): string;
+  business: BusinessProfile;
+  onBusinessChange(b: BusinessProfile): void;
+  showToast(msg: string): void;
+  /** Print the window on top to a PDF named after the project. */
+  saveDocPdf(suffix: string, what: string): Promise<void>;
+  /** Open the project's invoice (core); the tool closes its own window first. */
+  onCreateInvoice(): void;
+  /** Change one measurement on the page on screen. */
+  editMeasurement(id: string, edit: (m: Measurement) => Measurement): void;
+}
+
+/** What a tool gives back to the core, every render. Its hook is listed
+ *  in tools/sessions.ts, not on TradeTool, so the light definition loads
+ *  without the tool's windows (unit tests, core helpers). */
+export interface ToolSession {
+  /** Its main window (Paint: the quote) and its settings (Paint: Price Book). */
+  openMain(): void;
+  closeMain(): void;
+  openSettings(): void;
+  /** Its own keys (lower-case letter → action), listed in `shortcuts`. */
+  keys: Readonly<Record<string, () => void>>;
+  /** Whether counted doors and windows are priced (the Count card says so). */
+  countsPriced: boolean;
+  pageBarTotals: TotalsBarNumbers;
+  jobBarTotals: TotalsBarNumbers;
+  /** The job's price, add-ons included. */
+  jobPrice: number;
+  /** Invoice lines for the job as it stands. */
+  buildInvoiceLines(): InvoiceLine[];
+  /** Its bits in the measurement list and right-click menu. */
+  rowExtra(m: Measurement): ReactNode;
+  panelExtra: ReactNode;
+  sectionNote(sectionId: string, rows: Measurement[], all: Measurement[]): string;
+  menuExtra(m: Measurement, act: (f: () => void) => () => void): ReactNode;
+  /** Its windows, drawn over the workspace. */
+  windows: ReactNode;
 }
 
 /** One counted page of a project, for its dashboard card. */

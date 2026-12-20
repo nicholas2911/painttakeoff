@@ -5,11 +5,9 @@
  * Everything here was in App.tsx before Tool Box phase 1.
  */
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
-import type { LoadedPlan } from '../../pdf/pdfDocument';
-import type { ProjectMeta } from '../../pdf/projectStore';
+import type { ToolHost, ToolSession } from '../types';
 import type { Measurement } from '../../measure/measureStore';
 import { newId } from '../../measure/measureStore';
-import type { BusinessProfile } from '../../invoice/business';
 import { taxRowsFor } from '../../invoice/business';
 import type { InvoiceLine } from '../../invoice/invoiceModel';
 import type { TotalsBarNumbers } from '../../components/TotalsBar';
@@ -38,7 +36,6 @@ import {
   saveQuoteOverrides,
   type ManualAddOn,
   type QuoteGrouping,
-  type QuotePageInput,
 } from './quote';
 import PaintCodesModal from './views/PaintCodesModal';
 import PriceBookModal from './views/PriceBookModal';
@@ -46,28 +43,8 @@ import ProposalView from './views/ProposalView';
 import QuoteView from './views/QuoteView';
 import WorkOrderView from './views/WorkOrderView';
 
-export interface PaintHost {
-  plan: LoadedPlan | null;
-  currentProject: ProjectMeta | null;
-  /** The project's measured pages (removed pages left out). */
-  quotePages: QuotePageInput[];
-  /** The page on screen, for the totals bar. */
-  pageMeasurements: Measurement[];
-  defaultHeightM: number;
-  deduct: boolean;
-  pageLabelOf(n: number): string;
-  business: BusinessProfile;
-  onBusinessChange(b: BusinessProfile): void;
-  showToast(msg: string): void;
-  /** Print the window on top to a PDF named after the project. */
-  saveDocPdf(suffix: string, what: string): Promise<void>;
-  /** Open the project's invoice (core); Paint closes its quote first. */
-  onCreateInvoice(): void;
-  /** Change one measurement on the page on screen. */
-  editMeasurement(id: string, edit: (m: Measurement) => Measurement): void;
-}
 
-export function usePaintTool(host: PaintHost) {
+export function usePaintTool(host: ToolHost): ToolSession {
   const {
     plan,
     currentProject,
@@ -480,15 +457,15 @@ export function usePaintTool(host: PaintHost) {
     </>
   );
 
+  const keys = useMemo(() => ({ q: openQuote }), [openQuote]);
+
   return {
-    /** This project's price book (the saved one plus this quote's choices). */
-    priceBook: effectivePriceBook,
-    paintCodes,
-    setPaintCodes,
-    openQuote,
-    closeQuote,
-    openPriceBook,
-    openPaintCodes,
+    openMain: openQuote,
+    closeMain: closeQuote,
+    openSettings: openPriceBook,
+    keys,
+    // Counted doors/windows are priced when the Price Book prices doors & frames.
+    countsPriced: effectivePriceBook.doorsFrames,
     pageBarTotals,
     jobBarTotals,
     /** The quote price, add-ons included. */

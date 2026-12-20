@@ -1,0 +1,12 @@
+/**
+ * Each tool's session hook: its state, pricing and windows for the open
+ * project. Kept apart from the registry so loading a tool's definition
+ * (choices, keys, wording) never pulls in its windows. Only App imports
+ * this.
+ */
+import type { ToolHost, ToolId, ToolSession } from './types';
+import { usePaintTool } from './paint/usePaintTool';
+
+export const TOOL_SESSIONS: Record<ToolId, (host: ToolHost) => ToolSession> = {
+  paint: usePaintTool,
+};

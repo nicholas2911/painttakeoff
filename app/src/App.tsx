@@ -52,7 +52,6 @@ import { judgeScale, readDimensions, type DimMeasure } from './pdf/dimensionChec
 import { LOW_DPI, readScanInfo, type ScanInfo } from './pdf/scanCheck';
 import { areaLabelsFromLines, printedAreaInRoom, type AreaLabel } from './pdf/areaLabels';
 import { roomNameInRoom } from './pdf/roomNames';
-import { usePaintTool } from './tools/paint/usePaintTool';
 import { copyMeasurements } from './measure/copyPages';
 import {
   floodFillFromBarrier,
@@ -107,6 +106,11 @@ import { applyTemplate, saveTemplateFrom } from './templates';
 import { choiceName, measureChoices, shapeOf, type MeasureChoice } from './measure/choices';
 import { activeTool } from './tools/registry';
 import type { CardPage } from './tools/types';
+import { TOOL_SESSIONS } from './tools/sessions';
+
+// The open project's trade tool (one for now). Fixed for the app's life,
+// so calling its hook every render keeps React's hook order.
+const useTradeTool = TOOL_SESSIONS[activeTool().id];
 import {
   PROJECT_EXT,
   applyProjectImport,
@@ -1997,7 +2001,7 @@ export default function App() {
       window.print();
     }
   }, [currentProject, showToast]);
-  // The invoice is core; Paint supplies its lines. (A ref: startInvoice is
+  // The invoice is core; the tool supplies its lines. (A ref: startInvoice is
   // defined further down and itself needs Paint's lines.)
   const startInvoiceRef = useRef<() => void>(() => {});
   const createInvoice = useCallback(() => startInvoiceRef.current(), []);
@@ -2005,7 +2009,7 @@ export default function App() {
     setBusiness(b);
     saveBusiness(b);
   }, []);
-  const paint = usePaintTool({
+  const trade = useTradeTool({
     plan,
     currentProject,
     quotePages,
@@ -2112,6 +2116,15 @@ export default function App() {
       // Letters ignore Caps Lock; Shift picks the second meaning (Shift+F,
       // Shift+C).
       const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+      // The trade tool's own keys (Paint: Q opens the quote).
+      const toolKey = trade.keys[key];
+      if (toolKey) {
+        if (plan) {
+          setMeasureMenu(null);
+          toolKey();
+        }
+        return;
+      }
       switch (key) {
         case 'ArrowLeft':
         case 'PageUp':
@@ -2147,12 +2160,6 @@ export default function App() {
           }
           setMeasureKind(key === 'w' ? 'wall' : 'trim');
           if (mode !== 'measure') changeMode('measure');
-          break;
-        case 'q':
-          if (plan) {
-            setMeasureMenu(null);
-            paint.openQuote();
-          }
           break;
         case 'p':
           if (plan)
@@ -2263,7 +2270,7 @@ export default function App() {
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('blur', onBlur);
     };
-  }, [pageNum, plan, scale, flow.step, mode, selectedId, liveMeasure, gotoPage, pageOffset, changeMode, resetInteraction, deleteActiveMeasurement, undoStep, redoStep, qa, qaValues, qaBusy, acceptQa, cancelQa, showToast, paint.openQuote]);
+  }, [pageNum, plan, scale, flow.step, mode, selectedId, liveMeasure, gotoPage, pageOffset, changeMode, resetInteraction, deleteActiveMeasurement, undoStep, redoStep, qa, qaValues, qaBusy, acceptQa, cancelQa, showToast, trade.keys]);
 
   // ---------- overlay images for Quick Area ----------
   const getImage = useCallback((url: string): HTMLImageElement => {
@@ -2515,7 +2522,7 @@ export default function App() {
   const openProjectWithQuote = useCallback(
     async (id: string) => {
       await openProject(id);
-      paint.openQuote();
+      trade.openMain();
     },
     [openProject],
   );
@@ -2536,23 +2543,23 @@ export default function App() {
   /** Does a saved invoice still match the quote it was made from? */
   const invoiceIsStale = useCallback(
     (d: InvoiceDraft) => {
-      const fresh = paint.buildInvoiceLines();
+      const fresh = trade.buildInvoiceLines();
       const sum = (ls: InvoiceLine[]) => Math.round(ls.reduce((s, l) => s + l.amount, 0) * 100);
       return sum(fresh) !== sum(d.lines);
     },
-    [paint],
+    [trade],
   );
 
   /** Build an invoice draft from the current quote + project. */
   const startInvoice = useCallback(() => {
     if (!currentProject) return;
     const existing = loadInvoiceDraft(currentProject.id);
-    paint.closeQuote();
+    trade.closeMain();
     if (existing) {
       setInvoiceDraft(existing);
       return;
     }
-    const lines = paint.buildInvoiceLines();
+    const lines = trade.buildInvoiceLines();
     // Reserve the number now (not when the PDF is saved) — otherwise a
     // second project's invoice, opened before this one is saved, gets the
     // same number.
@@ -2576,7 +2583,7 @@ export default function App() {
     };
     setInvoiceDraft(draft);
     saveInvoiceDraft(currentProject.id, draft);
-  }, [currentProject, paint, business]);
+  }, [currentProject, trade, business]);
   startInvoiceRef.current = startInvoice;
 
   const saveInvoicePdf = useCallback(async () => {
@@ -3004,8 +3011,8 @@ export default function App() {
             return !open;
           })
         }
-        onOpenPriceBook={paint.openPriceBook}
-        onOpenQuote={paint.openQuote}
+        onOpenPriceBook={trade.openSettings}
+        onOpenQuote={trade.openMain}
         onOpenPages={() => setShowPagePicker('edit')}
         onGoHome={() => void goHome()}
         pageCustomLabel={pagePropsMap[pageNum]?.label ?? ''}
@@ -3185,9 +3192,9 @@ export default function App() {
             showNamesOnPlan={showNamesOnPlan}
             onToggleShowNames={() => setShowNamesOnPlan((v) => !v)}
             onSetHeight={setMeasurementHeight}
-            rowExtra={paint.rowExtra}
-            sectionNote={paint.sectionNote}
-            panelExtra={paint.panelExtra}
+            rowExtra={trade.rowExtra}
+            sectionNote={trade.sectionNote}
+            panelExtra={trade.panelExtra}
             onSetOpeningSf={setOpeningSf}
             onSetOpeningAssignment={setOpeningAssignment}
             onSetCountAs={setCountAs}
@@ -3232,7 +3239,7 @@ export default function App() {
               atStrictest={!run || run.step <= 0}
               atLoosest={!run || run.step >= COUNT_STEPS.length - 1}
               openingDoors={activeMeasurements.filter((m) => m.kind === 'opening' && m.openType === 'door').length}
-              pricingOn={paint.priceBook.doorsFrames}
+              pricingOn={trade.countsPriced}
               onRename={(label) => sel && updateActiveCount(sel.id, { label })}
               onCountAs={(countAs) => sel && updateActiveCount(sel.id, { countAs })}
               onStricter={() => run && void runCount(run.box, run.step - 1, run.id)}
@@ -3318,7 +3325,7 @@ export default function App() {
               .filter((x) => (x.kind === 'length' && ['wall', 'siding'].includes(x.purpose ?? 'wall')) || x.kind === 'area')
               .map((x) => ({ id: x.id, label: x.label }))}
             onRename={(label) => renameMeasurement(m.id, label)}
-            extra={(act) => paint.menuExtra(m, act)}
+            extra={(act) => trade.menuExtra(m, act)}
             onSetPurpose={(p) => setMeasurementPurpose(m.id, p)}
             onSetSides={(n) => setMeasurementSides(m.id, n)}
             onSetAssign={(r) => setOpeningAssignment(m.id, r)}
@@ -3334,12 +3341,12 @@ export default function App() {
           <span className="hint">{loading ? 'Opening your plan…' : ''}</span>
         ) : (
           <TotalsBar
-            page={paint.pageBarTotals}
-            job={paint.jobBarTotals}
-            price={paint.jobPrice}
+            page={trade.pageBarTotals}
+            job={trade.jobBarTotals}
+            price={trade.jobPrice}
             units={units}
             pageLabel={pageLabelOf(pageNum)}
-            onOpenQuote={paint.openQuote}
+            onOpenQuote={trade.openMain}
           />
         )}
         {toast && <span className="toast">{toast}</span>}
@@ -3499,7 +3506,7 @@ export default function App() {
           </div>
         </div>
       )}
-      {paint.windows}
+      {trade.windows}
       {cardAction && (
         <CardActionSheet
           project={cardAction}
@@ -3540,7 +3547,7 @@ export default function App() {
           draft={invoiceDraft}
           stale={invoiceIsStale(invoiceDraft)}
           onRebuild={() => {
-            const d = { ...invoiceDraft, lines: paint.buildInvoiceLines(), subtotalOverride: null, totalOverride: null };
+            const d = { ...invoiceDraft, lines: trade.buildInvoiceLines(), subtotalOverride: null, totalOverride: null };
             setInvoiceDraft(d);
             saveInvoiceDraft(currentProject.id, d);
           }}
