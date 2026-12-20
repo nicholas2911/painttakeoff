@@ -98,7 +98,8 @@ await menu.getByRole('menuitem', { name: 'Zoom to it' }).click();
 await page.waitForTimeout(600);
 const view1 = await page.locator('.zoom-label, .zoom-pct').first().textContent().catch(() => '');
 check('Zoom to it changes the zoom', view0 !== view1, `${view0} → ${view1}`);
-await page.locator('.tb-group button[title*="Fit"], button:has-text("Fit")').first().click().catch(() => {});
+// back to the whole page (F); the view stays put when bars change height
+await page.keyboard.press('f');
 await page.waitForTimeout(600);
 
 // a wall run → trim from the menu, then delete from the list's menu

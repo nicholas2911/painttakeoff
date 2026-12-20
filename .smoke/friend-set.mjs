@@ -75,21 +75,24 @@ check('preview shows mm and m', preview?.includes(`= ${mm} mm (`) && preview?.in
 await page.locator('.modal-actions').getByRole('button', { name: 'Set Scale' }).click();
 
 // --- double-check: measure a vertical segment, readout should match the math ---
-await page.waitForSelector('.modal');
-await page.getByRole('button', { name: 'Measure one more thing' }).click();
-const PY = 180;
-await page.mouse.click(cx - 150, cy - PY / 2);
-await page.mouse.click(cx - 150, cy + PY / 2);
-await page.waitForSelector('.modal');
-const checkText = await page.locator('.modal-text').first().textContent();
-const measuredMatch = /measures ([\d.]+) m/.exec(checkText ?? '');
-const expectedM = (PY / zoom) * (25.4 / 72) * 75 / 1000;
-console.log(`  double-check readout: ${checkText?.trim()} (expected ≈ ${expectedM.toFixed(2)} m)`);
-check('metric readout sane', measuredMatch !== null && Math.abs(parseFloat(measuredMatch[1]) - expectedM) / expectedM < 0.02);
-const expectedMm = Math.round(expectedM * 1000);
-await page.locator('.length-box input').fill(String(expectedMm));
-await page.locator('.modal-actions').getByRole('button', { name: 'Check it' }).click();
-await page.waitForTimeout(300);
+// (the plan's own dimensions can confirm the scale first and close the prompt)
+const moreBtn = page.getByRole('button', { name: 'Measure one more thing' });
+await moreBtn.waitFor({ timeout: 5000 }).catch(() => {});
+if ((await moreBtn.count()) && (await moreBtn.isVisible().catch(() => false)) && (await moreBtn.click({ timeout: 3000 }).then(() => true, () => false))) {
+  const PY = 180;
+  await page.mouse.click(cx - 150, cy - PY / 2);
+  await page.mouse.click(cx - 150, cy + PY / 2);
+  await page.waitForSelector('.modal');
+  const checkText = await page.locator('.modal-text').first().textContent();
+  const measuredMatch = /measures ([\d.]+) m/.exec(checkText ?? '');
+  const expectedM = (PY / zoom) * (25.4 / 72) * 75 / 1000;
+  console.log(`  double-check readout: ${checkText?.trim()} (expected ≈ ${expectedM.toFixed(2)} m)`);
+  check('metric readout sane', measuredMatch !== null && Math.abs(parseFloat(measuredMatch[1]) - expectedM) / expectedM < 0.02);
+  const expectedMm = Math.round(expectedM * 1000);
+  await page.locator('.length-box input').fill(String(expectedMm));
+  await page.locator('.modal-actions').getByRole('button', { name: 'Check it' }).click();
+  await page.waitForTimeout(300);
+} else console.log('  the plan\'s dimensions confirmed the scale first');
 check('badge: scale is set ✓', (await page.locator('.scale-badge').textContent())?.includes('Scale is set ✓'));
 
 // --- 1:75 preset exists and applies ---

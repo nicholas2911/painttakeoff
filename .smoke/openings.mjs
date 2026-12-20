@@ -44,7 +44,7 @@ console.log(`  zoom ${zoom}`);
 
 // ---------- kinds: wall (default), trim, ceiling ----------
 await page.getByRole('button', { name: 'Measure', exact: true }).click();
-check('kind picker shown', (await page.locator('.kind-picker').textContent())?.includes('Trim'));
+check('kind picker shown', (await page.locator('.kind-picker').first().textContent())?.includes('Trim'));
 // wall chain, 200px
 await page.mouse.click(cx - 300, cy - 150);
 await page.mouse.click(cx - 100, cy - 150);
@@ -119,13 +119,17 @@ check('paused note shown', (await page.locator('.mp-deduct-toggle').textContent(
 await page.locator('.mp-deduct-toggle input').click(); // back on
 await page.waitForTimeout(200);
 
-// Ctrl+Z removes the last pin (W1)
+// Ctrl+Z steps back through changes: the D1 reassignment, then the W1 pin
+// (focus is still on the Deduct checkbox — shortcuts must work there)
 await page.keyboard.press('Control+z');
 await page.waitForTimeout(300);
-check('Ctrl+Z removes last pin', (await page.locator('.toast').textContent())?.includes('Removed W1'));
+check('Ctrl+Z undoes the last change (D1 back to the page)', /D1/.test((await page.locator('.toast').textContent()) ?? ''), await page.locator('.toast').textContent());
+await page.keyboard.press('Control+z');
+await page.waitForTimeout(300);
+check('Ctrl+Z removes last pin', /(Removed|took off) W1/.test((await page.locator('.toast').textContent()) ?? ''));
 check('W1 gone from panel', (await page.locator('.measure-panel').textContent())?.includes('D1') &&
   !((await page.locator('.measure-panel').textContent())?.includes('W1')));
-await page.screenshot({ path: 'openings-panel.png' });
+if (process.argv.includes('--shots')) await page.screenshot({ path: 'openings-panel.png' });
 
 // ---------- persistence ----------
 await page.reload({ waitUntil: 'networkidle' });

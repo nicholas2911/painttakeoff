@@ -76,7 +76,7 @@ check('chain finished', (await page.locator('.toast').textContent())?.includes('
 // --- 3. Ctrl+Z not drawing removes the latest measurement ---
 await page.keyboard.press('Control+z');
 await page.waitForTimeout(300);
-check('Ctrl+Z removes measurement with toast', (await page.locator('.toast').textContent())?.includes('Removed Wall 1'));
+check('Ctrl+Z removes measurement with toast', /(Removed|took off) Wall 1/.test((await page.locator('.toast').textContent()) ?? ''));
 check('panel count back to 0', (await page.getByRole('button', { name: /Measurements/ }).textContent())?.includes('(0)'));
 
 // --- 4. snapping: start a new chain 8px off an existing endpoint ---

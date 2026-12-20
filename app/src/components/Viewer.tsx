@@ -49,6 +49,9 @@ interface ViewerProps {
   pageNum: number;
   view: ViewTransform;
   onViewChange(v: ViewTransform): void;
+  /** Move the plan by (dx, dy) screen px from whatever the view is now
+   *  (an updater, so it can't undo a view change still on its way). */
+  onPanBy?(dx: number, dy: number): void;
   mode: ToolMode;
   spaceDown: boolean;
   dark: boolean;
@@ -121,6 +124,11 @@ const Viewer = forwardRef<ViewerHandle, ViewerProps>(function Viewer(props, ref)
 
   const viewRef = useRef(view);
   viewRef.current = view;
+  const onPanByRef = useRef(props.onPanBy);
+  onPanByRef.current = props.onPanBy;
+  // Where the viewer's top edge was: a bar above it growing or shrinking
+  // (step bar, offers) moves it, and the plan must not move with it.
+  const topRef = useRef<number | null>(null);
   const dimsRef = useRef(pageDims);
   dimsRef.current = pageDims;
   const baseDimsRef = useRef(baseDims);
@@ -248,10 +256,16 @@ const Viewer = forwardRef<ViewerHandle, ViewerProps>(function Viewer(props, ref)
     if (!el) return;
     const ro = new ResizeObserver(() => {
       const r = el.getBoundingClientRect();
+      const dTop = topRef.current === null ? 0 : r.top - topRef.current;
+      topRef.current = r.top;
       setSize({ w: r.width, h: r.height });
+      // Keep the plan still on screen: shift the pan by however far the top
+      // edge moved (no clamping — a page that fits would re-centre and jump).
+      if (dTop !== 0 && !needsFitRef.current && dimsRef.current.w > 0) onPanByRef.current?.(0, -dTop);
     });
     ro.observe(el);
     const r = el.getBoundingClientRect();
+    topRef.current = r.top;
     setSize({ w: r.width, h: r.height });
     return () => ro.disconnect();
   }, []);
@@ -517,7 +531,15 @@ const Viewer = forwardRef<ViewerHandle, ViewerProps>(function Viewer(props, ref)
   );
 
   return (
-    <div ref={containerRef} className="viewer">
+    <div
+      ref={containerRef}
+      className="viewer"
+      // Working on the plan ends the open-time fit: a bar changing height
+      // mid-measurement must not re-zoom the page under the cursor.
+      onPointerDownCapture={() => {
+        needsFitRef.current = false;
+      }}
+    >
       {plan && (
         <div ref={layerRef} className="page-layer">
           <canvas ref={canvasRef} className="pdf-canvas" />

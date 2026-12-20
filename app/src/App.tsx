@@ -2357,6 +2357,11 @@ export default function App() {
   );
 
   // Running totals along the bottom: this page and the whole job.
+  /** Shift the plan on screen (keeps it still when a bar above the viewer
+   *  changes height). An updater, so it applies to the latest view. */
+  const panViewBy = useCallback((dx: number, dy: number) => {
+    setView((v) => ({ ...v, panX: v.panX + dx, panY: v.panY + dy }));
+  }, []);
   const pageBarTotals = useMemo((): TotalsBarNumbers => {
     const t = pageTotals(pageMeasurements, defaultHeightM, deduct);
     return {
@@ -3264,6 +3269,7 @@ export default function App() {
           pageNum={pageNum}
           view={view}
           onViewChange={setView}
+          onPanBy={panViewBy}
           mode={mode}
           spaceDown={spaceDown}
           viewLocked={viewLocked}

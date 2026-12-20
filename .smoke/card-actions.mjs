@@ -33,7 +33,7 @@ await page.locator('.dash-card').first().click();
 await page.waitForSelector('.action-sheet');
 const actions = await page.locator('.action-big').allTextContents();
 console.log('  actions:', actions.join(' | '));
-check('4 actions', actions.length === 4);
+check('5 actions (with Back up)', actions.length === 5 && actions.some((a) => /Back up/.test(a)));
 check('action labels', ['Open project', 'Go to quote', 'Edit details', 'Delete project'].every((a) => actions.some((t) => t.includes(a))));
 await page.screenshot({ path: 'card-actions.png' });
 

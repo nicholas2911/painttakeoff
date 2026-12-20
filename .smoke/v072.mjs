@@ -317,8 +317,14 @@ check('rotation persisted in pageprops', await page.evaluate((f) => {
 // ---------- G. Alt+drag rectangle ceiling (stretch) ----------
 await page.getByRole('button', { name: 'Measure', exact: true }).click();
 await page.locator('.kind-picker button', { hasText: 'Ceiling' }).click();
-const r1 = await screenPos(page, { x: 1500, y: 1150 }, 0, 'fit');
-const r2 = await screenPos(page, { x: 1600, y: 1230 }, 0, 'fit');
+// fit the page (F) now the bar is settled: the camera no longer re-fits by itself
+await page.keyboard.press('f');
+await page.waitForTimeout(400);
+// positions from where the page actually is on screen
+const pageBox = await page.locator('.pdf-canvas').first().boundingBox();
+const onPage = (q) => ({ x: pageBox.x + (q.x / rotDims(0).w) * pageBox.width, y: pageBox.y + (q.y / rotDims(0).h) * pageBox.height });
+const r1 = onPage({ x: 1500, y: 1150 });
+const r2 = onPage({ x: 1600, y: 1230 });
 await page.keyboard.down('Alt');
 await page.mouse.move(r1.x, r1.y);
 await page.mouse.down();

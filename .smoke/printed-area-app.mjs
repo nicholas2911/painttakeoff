@@ -84,7 +84,7 @@ const layer = await page.locator('.pdf-canvas').first().boundingBox();
 const toScreen = (x, yUp) => [layer.x + (x / W) * layer.width, layer.y + ((H - yUp) / H) * layer.height];
 const [cx, cy] = toScreen(office.x + office.w * 0.75, office.y + office.h * 0.25); // clear of the label
 await page.mouse.click(cx, cy);
-await page.waitForSelector('.qa-card, .toast', { timeout: 40000 }).catch(() => {});
+await page.waitForSelector('.qa-card', { timeout: 40000 }).catch(() => {});
 if (!(await page.locator('.qa-card').count())) { await page.screenshot({ path: '__printed-area-fail.png' }); console.log('toast:', await page.locator('.toast').textContent().catch(() => '-'), 'click', cx, cy, JSON.stringify(layer)); process.exit(1); }
 await page.locator('.qa-printed').waitFor({ timeout: 10000 }).catch(() => {});
 const printed = (await page.locator('.qa-printed').textContent().catch(() => '')) ?? '';

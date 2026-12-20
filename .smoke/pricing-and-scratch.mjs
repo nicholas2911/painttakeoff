@@ -154,10 +154,10 @@ await page.getByRole('button', { name: 'Close' }).click();
 // toolbar's "Edit ▾" menu, not as standalone buttons)
 await page.getByRole('button', { name: 'Move Around' }).click();
 await page.getByRole('button', { name: 'Edit ▾', exact: true }).click();
-await page.getByRole('button', { name: 'Undo (scratch)', exact: true }).click();
+await page.getByRole('button', { name: /^Undo \(scratch\)/ }).click();
 await page.waitForTimeout(300);
 const undoToast = await page.locator('.toast').textContent();
-check('undo toast names the scratch measurement', undoToast.includes('Removed'));
+check('undo toast names the scratch measurement', /Removed|took off/.test(undoToast ?? ''), undoToast);
 
 // draw again, then use Clear (two-click confirm)
 await page.getByRole('button', { name: 'Measure', exact: true }).click();
@@ -188,7 +188,7 @@ await page.getByRole('button', { name: 'Move Around' }).click();
 check('panel now shows 2 real measurements', (await page.locator('.mp-row').count()) === 2);
 
 await page.getByRole('button', { name: 'Edit ▾', exact: true }).click();
-await page.getByRole('button', { name: 'History', exact: true }).click();
+await page.getByRole('button', { name: /^History/ }).click();
 await page.waitForSelector('.history-modal');
 const historyRows = await page.locator('.history-row').count();
 console.log('  history entries:', historyRows);
