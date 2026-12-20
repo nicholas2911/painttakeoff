@@ -1,0 +1,249 @@
+# Tool Box plan
+
+Working name "Tool Box"; the real name comes later. Status: planning, no code
+changed yet. Written 2026-12-20 from the v0.9.0 code.
+
+## What Nicholas decided
+
+- **A main app, not a paint app.** Welcome screen and sign-in (sign-in can come
+  later) lead to a portal with only the tools the company pays for. Painting is
+  one tool, not the engine.
+- **Each trade is a tool.** Paint, Drywall, Flooring, Electrical, Plumbing… A
+  painter pays for Paint and sees only Paint; an electrician sees only
+  Electrical. A company can own several.
+- **Companies work alone.** No sharing between companies. Two companies can have
+  the same floor plans; each one's tools price only its own work.
+- **Pricing:** every single tool costs the same; extra tools and add-ons cost
+  extra. Amounts need research first.
+- **Desktop app first**, built and proven before anything else. Sign-up,
+  payments and account management live on a **website**; the app only signs in
+  and unlocks what was paid for.
+- **Trades before accounts.** Build and test the trade tools first. No sign-in,
+  accounts or payments until Nicholas is happy with the tools and decides to
+  start beta testing with other trades (phase 5).
+- On hold: name, final prices, code signing (they land in phase 5).
+
+## Principle: measure once, each tool prices it
+
+The Tool Box owns the plans and everything measured on them. A tool never owns
+a measurement; it reads the measurements it understands and prices them its own
+way. One company with Paint and Drywall measures a wall once: Paint prices it
+as 2 coats of PT-1, Drywall prices it as board, studs and finishing.
+
+```
+Tool Box (core)                       Tools (paid, each separate)
+─────────────────────────────         ─────────────────────────────────────
+Welcome · sign-in · home · projects   Paint     kinds, price book, quote,
+Plans, sheets, scale + checks                   G/B/B, proposal, work order
+Measure: run, area, count, Quick Area Drywall   wall types → board/studs/mud
+Openings, rooms, wall heights         Flooring  room floor + finish codes,
+Symbol finding, page names                      waste, seams, base
+Undo, history, saved, backup          Electrical symbol counts, assemblies,
+Business profile, taxes, invoices               runs + drops, labour units
+Shortcuts, totals bar, export plumbing …        (and so on)
+Entitlements: which tools are on
+```
+
+## How the code stands today (v0.9.0)
+
+From a full read of `app/src` (details: see the survey notes in the session).
+
+- About **half the app is already core**: PDF loading, scales and checks,
+  floodfill/Quick Area, symbol matching (`measure/symbolMatch.ts` — useful for
+  Electrical later), projects, backup (`projectFile.ts` is already
+  tool-agnostic), invoices, business profile, Viewer, title bar, updater.
+- **Paint-only:** all of `quote/` except `business.ts`, plus QuoteView,
+  PriceBookModal, ProposalView, WorkOrderView, PaintCodesModal, TemplateModal,
+  `measure/exterior.ts`.
+- **Mixed (the real work):** `App.tsx` (3,847 lines, one component — roughly
+  40% paint state and handlers), `MeasurementsPanel.tsx` (written around walls,
+  trim, ceilings), `MeasureMenu.tsx`, `Overlay.tsx` (colours and the
+  ceiling-only Alt box), `kindColors.ts`, `toolPresets.ts`, `TotalsBar.tsx`,
+  `Toolbar.tsx`, shortcuts, `styles.css`.
+- **Data model:** a measurement's `kind` is geometry (run, polygon, room,
+  opening, count). The paint meaning rides on extra fields: `purpose`, `sides`,
+  `paintCode`, `countAs`. Good news: geometry and meaning are already separate;
+  they just need a namespace per tool.
+- **Bug found while mapping:** `deleteProjectData` only clears three of the
+  seven per-project paint keys, so deleting a project leaves its paint codes,
+  proposal wording, Good/Better/Best and work-order notes behind. Fix in phase 0
+  by deleting every key that names the project, the way backup already finds
+  them.
+- **No licensing code exists yet.** The Electron side has no file dialogs, no
+  sign-in; auto-update is electron-updater from GitHub releases.
+
+## The tool interface (sketch)
+
+Each tool is a folder (`src/tools/paint/`, `src/tools/drywall/`, …) that
+exports one definition. The core only talks to tools through it.
+
+```ts
+interface TradeTool {
+  id: ToolId;                    // 'paint' | 'drywall' | …
+  name: string; color: string; icon: IconName;
+
+  // What you can measure with this tool on: each choice maps to a core shape.
+  measureChoices: { id: string; label: string; shape: 'run' | 'area' | 'count';
+                    meaning: CoreMeaning /* wall, ceiling, floor, edge, device… */ }[];
+
+  // Extra fields this tool keeps on a measurement, under m.tools[id].
+  attributes?: { menu: Component; panelColumn?: Component };
+
+  // Pricing: quantities from the shared measurements, then linear priced lines.
+  quantities(project: ProjectView): ToolQuantities;
+  price(q: ToolQuantities, book: ToolPriceBook): PricedLine[];   // sums exactly
+
+  priceBook: { defaults: ToolPriceBook; editor: Component };
+  views: { id: string; label: string; component: Component }[];  // quote, proposal…
+  totals(q): TotalsChip[];          // for the bottom bar
+  shortcuts: ShortcutDef[];         // merged into the ? list automatically
+  projectKeys: string[];            // per-project storage prefixes (backup, delete, templates)
+  invoiceLines(q, book): InvoiceLine[];
+}
+```
+
+The core keeps a **registry** of tools and an **entitlements** check
+(`hasTool(id)`). The workspace shows a tab per owned tool used in the project.
+
+**Measurements in one place, meaning per tool.** Core meanings (a run is a wall
+with a height, an area is a ceiling or a floor, a count is a symbol) live on the
+measurement. Tool-specific choices (paint code, drywall wall type, electrical
+assembly) live under `m.tools.paint`, `m.tools.drywall`… so tools never collide
+and a tool you stop paying for leaves its data intact.
+
+## Phases
+
+Each phase ends with the full smoke suite green and a release that friends can
+use. Painters never lose work at any point.
+
+### Phase 0 — small fixes (days)
+- Fix the project-delete key leak.
+- Add a test that opens projects saved by older versions (0.5 → 0.9) so every
+  later phase proves old jobs still open and price the same.
+
+### Phase 1 — pull Paint out behind a tool boundary (largest, riskiest)
+No visible change. Order:
+1. Create `src/tools/` with the `TradeTool` type and a registry holding only Paint.
+2. Move the kinds registry (`exterior.ts` choices, `kindColors`, presets) behind
+   `paint.measureChoices`; Viewer/Overlay ask the registry for colours.
+3. Move measurement fields into `m.tools.paint` with a read-old-fields
+   migration (old files keep opening; nothing is rewritten until saved).
+4. Split `MeasurementsPanel` into a core list (runs, areas, rooms, openings,
+   counts) plus tool-supplied columns and totals.
+5. Move `quote/` (minus `business.ts`) and the paint views into
+   `tools/paint/`; App reads quote, proposal, work order through
+   `paint.views`.
+6. Split App.tsx: paint state and handlers into a `usePaintTool` hook; the
+   shell keeps plans, measuring and modes.
+7. Shortcuts, totals bar, toolbar buttons and per-project keys come from the
+   registry.
+
+Each step is its own commit and can ship on its own. Gate: identical quote
+totals on the sample plans before and after (the bench already records them).
+
+### Phase 2 — the Tool Box shell
+- Welcome screen (no sign-in yet); home with "Your tools", recent projects,
+  "More tools".
+- Project workspace with a tab per tool (Measure · Paint · …).
+- Tools page. Which tools are on comes from a local setting for now
+  (everyone has Paint; a hidden developer switch turns others on). No accounts.
+- Designs: the "Tool Box app screens" canvas.
+
+### Phase 3 — the second tool (proves the boundary)
+**Walls & Ceilings** (drywall, framing, insulation, acoustic ceilings) is the best first test: it reads the same walls and rooms Paint
+uses and adds wall types, board/stud/mud quantities and its own price book. If
+it fits without touching Paint, the design holds. Flooring is the
+alternative (room floor areas from Quick Area).
+
+### Phase 4 — the rest of the trades
+In the build order under "Trades" below (Flooring & Tile, General Contractor,
+Exterior, Electrical, Plumbing, Concrete & Masonry, HVAC), each on the same
+interface. Still no accounts: tools are switched on locally, and Nicholas and
+his friends test them on real jobs.
+
+### Phase 5 — accounts and payments (only when Nicholas says go)
+Starts when the trade tools are good enough to beta test with other trades.
+- Website: sign-up, company, users/seats, add/cancel tools, trials, invoices.
+  A merchant-of-record payment service so sales tax/GST/HST are handled for us.
+- Licence service: the app signs in and receives a **signed entitlement**
+  (company, tools, seats, expiry). The app verifies the signature offline and
+  works without internet until the entitlement expires (30 days proposed), so
+  people can quote on site.
+- Sign-in screen in the app (designed already: "Tool Box app screens").
+- Code signing so Windows stops warning on install.
+- Current users become Paint owners automatically.
+- Beta testers could get free trial entitlements before real billing starts.
+
+## Renaming — read before changing the name
+
+Changing the app's id or product name moves where Windows keeps the app's data
+(`userData`), which holds every project. Renaming must copy the old data folder
+first, keep auto-update pointing at the same release feed, and keep reading
+`.ptproj` backups. Places that carry the name: `package.json` (appId
+`com.painttakeoff.app`, productName), `TitleBar`, the `window.painttakeoff`
+bridge, the `painttakeoff` IndexedDB, the `.ptproj` format tag, the updater log.
+
+## What the website must provide (for phase 5)
+
+| Website | App |
+|---|---|
+| Sign-up, sign-in, password reset | Sign-in screen; "create an account" opens the site |
+| Company, users, seats | Shows who is signed in; seat check on sign-in |
+| Tool subscriptions, add-ons, trials | Reads the signed entitlement; unlocks tools |
+| Payments, invoices, cancel | Links to the site; the app never sees a card |
+| Entitlement endpoint + signing key | Verifies offline; re-checks when online |
+| Downloads | Auto-update keeps using GitHub releases (or moves later) |
+
+## Trades
+
+Full findings: `reports/Tool Box other trades research.md`. The short version:
+every trade estimates the same way (count and measure → each item expands into
+materials and labour → adjust for hard conditions → markup and tax → bid
+summary, material list, proposal). So each tool is mostly **content**
+(recipes, starter labour hours, symbol presets, wording, sample price books)
+plus one or two special measuring helpers.
+
+**Core upgrades the trades need** (fold into phases 1–4, in this order):
+
+1. Tags on every measurement: floor, area, system, phase, base bid or alternate.
+2. Attributes on any measurement: height, thickness, pitch, pipe size, wall type.
+3. Recipe (assembly) engine: one measurement → many priced items by formula.
+   Paint's own maths becomes Paint's recipes.
+4. Labour as hours per unit × difficulty factors (paint production rates are a
+   special case).
+5. Item library with supplier, price and price date; CSV price import.
+6. Waste and rounding to what you can buy (sheets, cartons, rolls, sticks, yards).
+7. Symbol legend + click-to-count, then "find all like this" (the app already
+   has a symbol matcher).
+8. Run tool with vertical drops/risers and a sloped (pitch) mode.
+9. Room finish record (room no., finish codes per surface) and typed schedules.
+10. Canada-ready outputs: GST/HST separate, PST embedded or exempt, metric and
+    imperial, French proposal.
+
+Rules: measurements belong to the project, pricing to the tool; a lapsed tool's
+data shows read-only, never deleted. Don't license paid labour manuals or
+national price databases; ship editable starter values.
+
+**Build order** (by how much of the engine each reuses; no demand data yet):
+
+| # | Tool | Why then |
+|---|---|---|
+| 1 | Paint + Wallcovering | Already built; wallcovering is too thin to sell alone |
+| 2 | Walls & Ceilings (drywall, framing, insulation, acoustic ceilings) | Reuses walls, openings, heights, rooms — the phase-3 proof |
+| 3 | Flooring & Tile | Room finish codes pay off; many small shops |
+| 4 | General Contractor | Rolls up the three interior tools; buys the bundle |
+| 5 | Exterior (siding, gutters, steep-slope roofing) | Siding ≈ outside paint already; roofing adds pitch |
+| 6 | Electrical | Counts + runs; incumbents cost ~US$300/user/mo |
+| 7 | Plumbing | Reuses Electrical's counter and run tool |
+| 8 | Concrete & Masonry | Section schedules → volume, forms, rebar, units |
+| 9 | HVAC (counts + simple duct + pipe) | Hardest, most entrenched; no shop-grade sheet metal |
+
+Electrical vs Plumbing is close to a coin flip; Concrete & Masonry can move up
+if early customers ask.
+
+## Still open
+
+- Final prices, trial length, offline period (30 days proposed).
+- Whether a tool that lapses keeps its projects viewable (proposed: yes,
+  view-only, nothing deleted).
+- Name.
