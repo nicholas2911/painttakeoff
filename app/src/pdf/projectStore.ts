@@ -95,31 +95,28 @@ export async function deletePdfBytes(id: string): Promise<void> {
   });
 }
 
-/** Remove a project's per-page data too (scales, measurements, settings,
- *  the scratch overlay) plus its per-project rows (quote overrides,
- *  manual add-ons, invoice draft) — everything keyed by fingerprint or id. */
+/** Saved rows that name any of these ids (a PDF fingerprint or a project
+ *  id) as one of their `:`-separated parts — every per-page and per-project
+ *  row, whichever tool wrote it. The project list itself is never included. */
+export function keysNaming(ids: string[]): string[] {
+  const out: string[] = [];
+  if (ids.length === 0) return out;
+  for (let i = 0; i < localStorage.length; i++) {
+    const k = localStorage.key(i);
+    if (!k || !k.startsWith('pt:v1:') || k === 'pt:v1:projects') continue;
+    const parts = k.split(':');
+    if (ids.some((id) => parts.includes(id))) out.push(k);
+  }
+  return out;
+}
+
+/** Remove a project's saved rows: everything keyed by its id (quote
+ *  settings, add-ons, paint codes, proposal, options, notes, invoices…) and,
+ *  when `fingerprint` is given, the per-page rows of its PDF (scales,
+ *  measurements, settings, scratch, page names). */
 export function deleteProjectData(fingerprint: string | null, projectId: string): void {
-  const prefixes =
-    fingerprint === null
-      ? []
-      : [
-          `pt:v1:scale:${fingerprint}:`,
-          `pt:v1:measure:${fingerprint}:`,
-          `pt:v1:pagesettings:${fingerprint}:`,
-          `pt:v1:scratch:${fingerprint}:`,
-        ];
-  const singleKeys = [
-    `pt:v1:quoteoverrides:${projectId}`,
-    `pt:v1:addons:${projectId}`,
-    `pt:v1:invoices:${projectId}`,
-    ...(fingerprint === null ? [] : [`pt:v1:pageprops:${fingerprint}`]),
-  ];
-  const doomed: string[] = [...singleKeys];
   try {
-    for (let i = 0; i < localStorage.length; i++) {
-      const key = localStorage.key(i);
-      if (key && prefixes.some((p) => key.startsWith(p))) doomed.push(key);
-    }
+    const doomed = keysNaming(fingerprint === null ? [projectId] : [fingerprint, projectId]);
     doomed.forEach((k) => localStorage.removeItem(k));
   } catch {
     /* non-fatal */

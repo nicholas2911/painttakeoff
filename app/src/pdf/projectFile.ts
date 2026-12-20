@@ -4,7 +4,7 @@
  * add-ons, invoices, paint codes, notes. For backing up, or moving a job to
  * another computer.
  */
-import { loadPdfBytes, loadProjects, savePdfBytes, saveProjects, type ProjectMeta } from './projectStore';
+import { keysNaming, loadPdfBytes, loadProjects, savePdfBytes, saveProjects, type ProjectMeta } from './projectStore';
 
 export const PROJECT_EXT = '.ptproj';
 const FORMAT = 'painttakeoff-project';
@@ -23,14 +23,7 @@ export interface ProjectFile {
 /** Keys that belong to a project: per-page rows keyed by the PDF's
  *  fingerprint, and per-project rows keyed by its id. */
 function projectKeys(p: ProjectMeta): string[] {
-  const out: string[] = [];
-  for (let i = 0; i < localStorage.length; i++) {
-    const k = localStorage.key(i);
-    if (!k || !k.startsWith('pt:v1:') || k === 'pt:v1:projects') continue;
-    const parts = k.split(':');
-    if (parts.includes(p.fingerprint) || parts.includes(p.id)) out.push(k);
-  }
-  return out;
+  return keysNaming([p.fingerprint, p.id]);
 }
 
 function toBase64(buf: ArrayBuffer): string {

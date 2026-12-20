@@ -1,0 +1,22 @@
+{
+  "v0.5 (no project list yet)": {
+    "bar": "Page 1: walls 1,146 sq ft · ceilings 646 sq ft · trim 33 ft · 1 door · 1 window|Job: walls 1,146 sq ft · ceilings 646 sq ft · trim 33 ft · 1 door · 1 window≈ $2,330",
+    "quoteTotal": "$2,329.60",
+    "ledger": "Quote price16.7 hours · 10.5 gallons$2,329.60Labour $1,094.83Materials $630.80Total cost $1,725.63Profit $603.97 · 25.9% margin"
+  },
+  "v0.7 (projects)": {
+    "bar": "Page 1: walls 1,146 sq ft · ceilings 646 sq ft · trim 33 ft · 1 door · 1 window|Job: walls 1,146 sq ft · ceilings 646 sq ft · trim 33 ft · 1 door · 1 window≈ $2,330",
+    "quoteTotal": "$2,329.60",
+    "ledger": "Quote price16.7 hours · 10.5 gallons$2,329.60Labour $1,094.83Materials $630.80Total cost $1,725.63Profit $603.97 · 25.9% margin"
+  },
+  "v0.8.8 (codes, counts, quote settings, add-ons, proposal)": {
+    "bar": "Main floor: walls 1,146 sq ft · ceilings 646 sq ft · trim 33 ft · 4 doors · 1 window|Job: walls 1,146 sq ft · ceilings 646 sq ft · trim 33 ft · 4 doors · 1 window≈ $4,050",
+    "quoteTotal": "$4,049.84",
+    "ledger": "Quote price23.6 hours · 15.8 gallons$4,049.84Labour $1,508.50Materials $946.20Add-ons $610.00Total cost $3,064.69Profit $985.14 · 24.3% margin"
+  },
+  "v0.9 (both sides, outside work, sundries, options)": {
+    "bar": "Page 1: walls 1,304 sq ft · ceilings 646 sq ft · trim 33 ft · 1 door · 2 windows · outside: siding 631 SF, fascia 39 LF, deck 129 SF|Job: walls 1,304 sq ft · ceilings 646 sq ft · trim 33 ft · 1 door · 2 windows · outside: siding 631 SF, fascia 39 LF, deck 129 SF≈ $4,956",
+    "quoteTotal": "$4,956.37",
+    "ledger": "Quote price18.5 hours · 11.4 gallons$4,956.37Labour $1,199.24Materials $686.23Total cost $3,671.38Profit $1,284.98 · 25.9% margin"
+  }
+}
