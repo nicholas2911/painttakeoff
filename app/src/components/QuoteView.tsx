@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { packText, paintOrderText, type PaintOrderLine } from '../quote/materials';
 import type { AddOnPriced, AddOnSource, ManualAddOn, Quote, QuoteGroup, QuoteGrouping } from '../quote/quote';
-import { ADD_ON_SOURCES, explainAddOns, explainQuote, fmtMoney } from '../quote/quote';
+import { ADD_ON_SOURCES, explainAddOns, explainQuote, exteriorLines, fmtMoney } from '../quote/quote';
 import type { PriceBook } from '../quote/priceBook';
 import type { FinishOption, QuoteExtras } from '../quote/options';
 
@@ -118,7 +118,8 @@ export default function QuoteView(props: {
       </tr>
     ) : null;
 
-  const nothingMeasured = q.walls.qty === 0 && q.ceilings.qty === 0 && q.trim.qty === 0 && q.items.cost === 0;
+  const nothingMeasured =
+    q.walls.qty === 0 && q.ceilings.qty === 0 && q.trim.qty === 0 && q.items.cost === 0 && q.exterior.cost === 0;
 
   /** One group block in per-room / per-page mode. */
   const groupBlock = (g: QuoteGroup) => (
@@ -144,6 +145,9 @@ export default function QuoteView(props: {
       )}
       {g.items.cost !== 0 && <Row label="Doors & frames" value={[g.items.doors ? `${g.items.doors} door${g.items.doors === 1 ? '' : 's'}` : '', g.items.windows ? `${g.items.windows} window${g.items.windows === 1 ? '' : 's'}` : ''].filter(Boolean).join(', ')} />}
       {g.heavyPrepCost !== 0 && <Row label="Heavy prep" value={fmtMoney(g.heavyPrepCost)} />}
+      {exteriorLines(g.exterior, pb).map((l) => (
+        <Row key={l.label} label={l.label} value={`${Math.round(l.qty).toLocaleString('en-CA')} ${l.unit}`} />
+      ))}
       {g.sundriesCost !== 0 && <Row label="Sundries" value={fmtMoney(g.sundriesCost)} />}
       {g.overheadCost !== 0 && <Row label="Overhead" value={fmtMoney(g.overheadCost)} />}
       <Row label="Cost" value={fmtMoney(g.totalCost)} />
@@ -277,6 +281,17 @@ export default function QuoteView(props: {
                   <td />
                 </tr>
               )}
+              {exteriorLines(q.exterior, pb).map((l) => (
+                <tr className="quote-cat quote-outside" key={l.label}>
+                  <td>{l.label}</td>
+                  <td className="num">{`${Math.round(l.qty).toLocaleString('en-CA')} ${l.unit}`}</td>
+                  <td className="num">—</td>
+                  <td className="num">—</td>
+                  <td className="num dim">{fmtMoney(l.cost)}</td>
+                  <td className="num price">{fmtMoney(l.price)}</td>
+                  <td />
+                </tr>
+              ))}
               {q.sundriesCost > 0 && (
                 <tr className="quote-cat">
                   <td>Sundries</td>

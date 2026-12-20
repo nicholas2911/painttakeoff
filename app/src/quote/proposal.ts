@@ -1,6 +1,7 @@
 import type { PriceBook } from './priceBook';
 import type { AddOnPriced, Quote, QuoteGroup } from './quote';
-import { computeQuote } from './quote';
+import { computeQuote, NO_TOTALS } from './quote';
+import { exteriorParts, hasExterior } from '../measure/exterior';
 import type { TaxRow } from '../invoice/invoiceModel';
 
 /**
@@ -105,6 +106,10 @@ export function scopeLines(q: Quote, pb: PriceBook, codeGroups: QuoteGroup[], ad
     if (q.ceilings.qty > 0) lines.push(`Ceilings: ${n0(q.ceilings.qty)} SF`);
     if (q.trim.qty > 0) lines.push(`Trim and baseboard: ${n0(q.trim.qty)} LF`);
   }
+  if (hasExterior(q.exterior)) {
+    const parts = exteriorParts(q.exterior);
+    lines.push(`Outside: ${parts.join(', ')}`);
+  }
   if (q.items.cost > 0) {
     const parts = [
       q.items.doors ? `${q.items.doors} door${q.items.doors === 1 ? '' : 's'} (both sides) and frame${q.items.doors === 1 ? '' : 's'}` : '',
@@ -128,20 +133,11 @@ export interface UnitPrice {
   unit: string;
 }
 
-const ZERO_TOTALS = {
-  wallsGrossM2: 0,
-  openingsM2: 0,
-  netWallM2: 0,
-  trimM: 0,
-  ceilingM2: 0,
-  floorM2: 0,
-  roomWallsGrossM2: 0,
-  doorCount: 0,
-  windowCount: 0,
-};
+const ZERO_TOTALS = NO_TOTALS;
 
-/** Prices for changes and extras, at this quote's rates (markup included). */
-export function unitPrices(pb: PriceBook): UnitPrice[] {
+/** Prices for changes and extras, at this quote's rates (markup included).
+ *  Outside rates are listed when the job has outside work. */
+export function unitPrices(pb: PriceBook, outside = false): UnitPrice[] {
   const per100 = (key: 'netWallM2' | 'ceilingM2') => {
     const q = computeQuote({ ...ZERO_TOTALS, [key]: 100 / 10.7639 }, { ...pb, heavyPrep: false });
     return (key === 'netWallM2' ? q.walls.price : q.ceilings.price) / 100;
@@ -153,6 +149,14 @@ export function unitPrices(pb: PriceBook): UnitPrice[] {
     { label: 'Additional trim / baseboard', price: pb.trimRate * m, unit: 'per LF' },
     { label: 'Door (both sides) and frame', price: (pb.doorRate + pb.frameRate) * m, unit: 'each' },
     { label: 'Window casing', price: pb.windowRate * m, unit: 'each' },
+    ...(outside
+      ? [
+          { label: 'Additional siding', price: (pb.sidingRate ?? 0) * m, unit: 'per SF' },
+          { label: 'Additional fascia', price: (pb.fasciaRate ?? 0) * m, unit: 'per LF' },
+          { label: 'Additional soffit', price: (pb.soffitRate ?? 0) * m, unit: 'per LF' },
+          { label: 'Additional deck', price: (pb.deckRate ?? 0) * m, unit: 'per SF' },
+        ]
+      : []),
     { label: 'Extra work by the hour', price: pb.labourRate * m, unit: 'per hour' },
   ];
   return out.filter((u) => u.price > 0);

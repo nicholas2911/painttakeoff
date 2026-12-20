@@ -106,6 +106,9 @@ import {
 import { loadPriceBook, savePriceBook, type PriceBook } from './quote/priceBook';
 import { loadBusiness, saveBusiness, taxRowsFor, type BusinessProfile } from './quote/business';
 import {
+  addTotals,
+  exteriorLines,
+  NO_TOTALS,
   computeQuote,
   computeGroups,
   pageTotals,
@@ -125,6 +128,7 @@ import JumpToSheet from './components/JumpToSheet';
 import SavedIndicator from './components/SavedIndicator';
 import TemplateModal from './components/TemplateModal';
 import { applyTemplate, saveTemplateFrom } from './quote/templates';
+import { CHOICE_NAME, EXTERIOR_CHOICES, INTERIOR_CHOICES, exteriorParts, hasExterior, shapeOf, type MeasureChoice } from './measure/exterior';
 import { loadQuoteExtras, priceOptions, saveQuoteExtras, type FinishOption, type QuoteExtras } from './quote/options';
 import {
   PROJECT_EXT,
@@ -279,7 +283,7 @@ export default function App() {
   const [finishSignal, setFinishSignal] = useState(0);
   const [chainUndoSignal, setChainUndoSignal] = useState(0);
   const [defaultHeightM, setDefaultHeightM] = useState<number>(() => loadDefaultWallHeight());
-  const [measureKind, setMeasureKind] = useState<'wall' | 'trim' | 'ceiling'>('wall');
+  const [measureKind, setMeasureKind] = useState<MeasureChoice>('wall');
   // New wall runs painted on both sides (interior partitions).
   const [bothSides, setBothSides] = useState(() => localStorage.getItem(BOTH_SIDES_KEY) === '1');
   const toggleBothSides = useCallback(() => {
@@ -954,7 +958,7 @@ export default function App() {
   const applyPreset = useCallback(
     (p: ToolPreset) => {
       setMeasureKind(p.kind);
-      if (p.kind === 'wall' && p.heightM) {
+      if (shapeOf(p.kind) === 'wall' && p.heightM) {
         setDefaultHeightM(p.heightM);
         saveDefaultWallHeight(p.heightM);
       }
@@ -965,18 +969,16 @@ export default function App() {
   const saveCurrentAsPreset = useCallback(() => {
     if (presets.length >= MAX_PRESETS) return;
     const name =
-      measureKind === 'wall'
-        ? `Wall · ${formatLength(defaultHeightM, units)}`
-        : measureKind === 'trim'
-          ? 'Trim'
-          : 'Ceiling';
+      shapeOf(measureKind) === 'wall'
+        ? `${CHOICE_NAME[measureKind]} · ${formatLength(defaultHeightM, units)}`
+        : CHOICE_NAME[measureKind];
     const next = [
       ...presets,
       {
         id: newId(),
         name,
         kind: measureKind,
-        ...(measureKind === 'wall' ? { heightM: defaultHeightM } : {}),
+        ...(shapeOf(measureKind) === 'wall' ? { heightM: defaultHeightM } : {}),
       },
     ];
     setPresets(next);
@@ -1025,7 +1027,7 @@ export default function App() {
       const items = activeMeasurements;
       const scratchNote = scratchActive ? ' (scratch — not counted)' : '';
 
-      if (measureKind === 'ceiling') {
+      if (shapeOf(measureKind) === 'ceiling') {
         if (points.length < 3) return;
         let twice = 0;
         for (let i = 0; i < points.length; i++) {
@@ -1040,21 +1042,24 @@ export default function App() {
           perimeterM += pointDistance(points[i], points[(i + 1) % points.length]);
         }
         perimeterM /= ppu;
-        const n = items.filter((m) => m.kind === 'ceiling').length + 1;
+        const deck = measureKind === 'deck';
+        const n = items.filter((m) => m.kind === 'ceiling' && (m.purpose === 'deck') === deck).length + 1;
+        const label = `${deck ? 'Deck' : 'Ceiling'} ${n}`;
         const next = [
           ...items,
           {
             id: newId(),
             kind: 'ceiling' as const,
-            label: `Ceiling ${n}`,
+            label,
             points,
             areaM2,
             perimeterM,
+            ...(deck ? { purpose: 'deck' as const } : {}),
             createdAt: Date.now(),
           },
         ];
         persistActive(pageNum, next);
-        showToast(`Saved Ceiling ${n}: ${formatArea(areaM2, units)}.${scratchNote}`);
+        showToast(`Saved ${label}: ${formatArea(areaM2, units)}.${scratchNote}`);
         if (!scratchActive) maybeShowRenameTip();
         return;
       }
@@ -1063,24 +1068,25 @@ export default function App() {
       for (let i = 1; i < points.length; i++) pts += pointDistance(points[i - 1], points[i]);
       const totalMeters = pts / ppu;
       if (totalMeters < 0.01) return;
-      const isWall = measureKind === 'wall';
+      const purpose = measureKind as 'wall' | 'trim' | 'siding' | 'fascia' | 'soffit';
+      const isWall = purpose === 'wall';
       const n = items.filter(
-        (m) => m.kind === 'length' && (m.purpose ?? 'wall') === measureKind,
+        (m) => m.kind === 'length' && (m.purpose ?? 'wall') === purpose,
       ).length + 1;
-      const label = isWall ? `Wall ${n}` : `Trim ${n}`;
+      const label = `${CHOICE_NAME[purpose]} ${n}`;
       const sidesNote = isWall && bothSides ? ' (both sides)' : '';
       const next = [
         ...items,
         {
           id: newId(),
           kind: 'length' as const,
-          purpose: measureKind,
+          purpose,
           label,
           points,
           totalMeters,
           // Pin the height in force when it was drawn — otherwise changing
           // the default later (or a Wall preset) silently re-prices it.
-          ...(isWall ? { wallHeightM: defaultHeightM } : {}),
+          ...(shapeOf(purpose) === 'wall' ? { wallHeightM: defaultHeightM } : {}),
           ...(isWall && bothSides ? { sides: 2 as const } : {}),
           createdAt: Date.now(),
         },
@@ -1355,10 +1361,18 @@ export default function App() {
   );
 
   const setMeasurementPurpose = useCallback(
-    (id: string, purpose: 'wall' | 'trim') => {
-      const items = (measurements[pageNum] ?? []).map((m) =>
-        m.id === id && m.kind === 'length' ? { ...m, purpose } : m,
-      );
+    (id: string, purpose: MeasureChoice) => {
+      const items = (measurements[pageNum] ?? []).map((m): Measurement => {
+        if (m.id !== id) return m;
+        if (m.kind === 'ceiling') {
+          const { purpose: _old, ...rest } = m;
+          return purpose === 'deck' ? { ...rest, purpose: 'deck' } : rest;
+        }
+        if (m.kind !== 'length' || shapeOf(purpose) === 'ceiling') return m;
+        // "Both sides" is for inside walls only.
+        const { sides: _sides, ...rest } = m;
+        return { ...(purpose === 'wall' ? m : rest), purpose: purpose as 'wall' | 'trim' | 'siding' | 'fascia' | 'soffit' };
+      });
       persistMeasurements(pageNum, items);
     },
     [measurements, pageNum, persistMeasurements],
@@ -2322,35 +2336,10 @@ export default function App() {
 
   const addOnsPriced = useMemo(() => priceAddOns(addOns, effectivePriceBook), [addOns, effectivePriceBook]);
 
-  const jobTotals = useMemo(() => {
-    return quotePages.reduce(
-      (acc, pg) => {
-        const t = pageTotals(pg.items, pg.defaultHeightM, pg.deduct);
-        return {
-          wallsGrossM2: acc.wallsGrossM2 + t.wallsGrossM2,
-          openingsM2: acc.openingsM2 + t.openingsM2,
-          netWallM2: acc.netWallM2 + t.netWallM2,
-          trimM: acc.trimM + t.trimM,
-          ceilingM2: acc.ceilingM2 + t.ceilingM2,
-          floorM2: acc.floorM2 + t.floorM2,
-          roomWallsGrossM2: acc.roomWallsGrossM2 + t.roomWallsGrossM2,
-          doorCount: acc.doorCount + t.doorCount,
-          windowCount: acc.windowCount + t.windowCount,
-        };
-      },
-      {
-        wallsGrossM2: 0,
-        openingsM2: 0,
-        netWallM2: 0,
-        trimM: 0,
-        ceilingM2: 0,
-        floorM2: 0,
-        roomWallsGrossM2: 0,
-        doorCount: 0,
-        windowCount: 0,
-      },
-    );
-  }, [quotePages]);
+  const jobTotals = useMemo(
+    () => quotePages.reduce((acc, pg) => addTotals(acc, pageTotals(pg.items, pg.defaultHeightM, pg.deduct)), NO_TOTALS),
+    [quotePages],
+  );
   const quote = useMemo(() => computeQuote(jobTotals, effectivePriceBook), [jobTotals, effectivePriceBook]);
 
   // Good / Better / Best: the same job priced per finish option.
@@ -2376,6 +2365,7 @@ export default function App() {
       trimLF: t.trimM * 3.28084,
       doors: t.doorCount,
       windows: t.windowCount,
+      outside: exteriorParts(t.exterior),
     };
   }, [pageMeasurements, defaultHeightM, deduct]);
   const jobBarTotals: TotalsBarNumbers = {
@@ -2384,6 +2374,7 @@ export default function App() {
     trimLF: quote.trim.qty,
     doors: quote.items.doors,
     windows: quote.items.windows,
+    outside: exteriorParts(quote.exterior),
   };
 
   // Optional: draw measurement names on the plan instead of just lengths.
@@ -2687,6 +2678,12 @@ export default function App() {
         qty: '',
         amount: round2(quote.heavyPrepCost * (1 + effectivePriceBook.margin)),
       });
+    for (const l of exteriorLines(quote.exterior, effectivePriceBook))
+      lines.push({
+        description: `${l.label} (outside)`,
+        qty: `${Math.round(l.qty).toLocaleString()} ${l.unit}`,
+        amount: round2(l.price),
+      });
     if (quote.sundriesCost > 0)
       lines.push({
         description: 'Sundries (tape, plastic, caulk, filler)',
@@ -2869,13 +2866,17 @@ export default function App() {
       ) : (
         <StepBar kind="info" title="Measuring">
           <span className="kind-picker">
-            {(['wall', 'trim', 'ceiling'] as const).map((k) => (
-              <button
-                key={k}
-                className={measureKind === k ? 'active' : ''}
-                onClick={() => setMeasureKind(k)}
-              >
-                {k === 'wall' ? 'Wall' : k === 'trim' ? 'Trim' : 'Ceiling'}
+            {INTERIOR_CHOICES.map((k) => (
+              <button key={k} className={measureKind === k ? 'active' : ''} onClick={() => setMeasureKind(k)}>
+                {CHOICE_NAME[k]}
+              </button>
+            ))}
+          </span>
+          <span className="kind-picker kind-picker-outside" title="Outside work, priced at its own Price Book rates">
+            <span className="kind-picker-label">Outside</span>
+            {EXTERIOR_CHOICES.map((k) => (
+              <button key={k} className={measureKind === k ? 'active' : ''} onClick={() => setMeasureKind(k)}>
+                {CHOICE_NAME[k]}
               </button>
             ))}
           </span>
@@ -2944,9 +2945,15 @@ export default function App() {
           {' '}
           {measureKind === 'ceiling'
             ? 'Click the corners of the ceiling, double-click to close it — or Alt+drag a quick box. Drag moves the plan.'
-            : measureKind === 'trim'
-              ? 'Click along the baseboard or casing, double-click to finish. Drag moves the plan.'
-              : 'Click to start a line, keep clicking to add segments, double-click to finish. Drag always moves the plan. Ctrl+Z undoes.'}
+            : measureKind === 'deck'
+              ? 'Click the corners of the deck or porch floor, double-click to close it — or Alt+drag a quick box.'
+              : measureKind === 'trim'
+                ? 'Click along the baseboard or casing, double-click to finish. Drag moves the plan.'
+                : measureKind === 'fascia' || measureKind === 'soffit'
+                  ? `Click along the ${measureKind} (on the roof plan or an elevation), double-click to finish. Priced per foot.`
+                  : measureKind === 'siding'
+                    ? `Click along the wall on the plan or elevation; it is priced as length × the height above (${formatLength(defaultHeightM, units)}). Doors and windows you assign to it come off.`
+                    : 'Click to start a line, keep clicking to add segments, double-click to finish. Drag always moves the plan. Ctrl+Z undoes.'}
         </StepBar>
       );
     } else if (mode === 'count') {
@@ -3269,7 +3276,7 @@ export default function App() {
           backgroundOpacity={scratchOpacity}
           selectedId={selectedId}
           showNamesOnPlan={showNamesOnPlan}
-          measureKind={measureKind}
+          measureKind={shapeOf(measureKind)}
           rotation={currentPageRotation}
           dimHighlight={dimGuess && !dimEdited ? dimGuess.box : null}
           areaOverlays={areaOverlays}
@@ -3499,7 +3506,7 @@ export default function App() {
             y={measureMenu.y}
             paintCodes={paintCodes}
             rooms={pageMeasurements
-              .filter((x) => (x.kind === 'length' && (x.purpose ?? 'wall') === 'wall') || x.kind === 'area')
+              .filter((x) => (x.kind === 'length' && ['wall', 'siding'].includes(x.purpose ?? 'wall')) || x.kind === 'area')
               .map((x) => ({ id: x.id, label: x.label }))}
             onRename={(label) => renameMeasurement(m.id, label)}
             onSetPaintCode={(c) => setMeasurementPaintCode(m.id, c)}
@@ -3689,7 +3696,7 @@ export default function App() {
           client={currentProject.company ?? ''}
           projectName={currentProject.name}
           scope={scopeLines(quote, effectivePriceBook, codeGroups, addOnsPriced.items)}
-          unitPrices={unitPrices(effectivePriceBook)}
+          unitPrices={unitPrices(effectivePriceBook, hasExterior(quote.exterior))}
           totalPrice={quote.totalPrice + addOnsPriced.price}
           options={optionRows.map((r) => ({ name: r.option.name, note: r.option.note, price: r.price, current: r.current }))}
           taxPhrase={taxPhrase(taxRowsFor(business.province))}

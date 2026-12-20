@@ -117,7 +117,7 @@ const wall = items.find((m) => m.kind === 'length');
 check('a wall run was drawn', !!wall, String(items.length));
 await page.mouse.click(box2.x + 220, box2.y + box2.height - 60, { button: 'right' });
 await menu.waitFor({ timeout: 3000 }).catch(() => {});
-await menu.getByRole('menuitem', { name: /as trim/ }).click().catch(() => {});
+await menu.locator('[data-testid=mm-priced-as] button', { hasText: /^Trim$/ }).click().catch(() => {});
 await page.waitForTimeout(300);
 items = (await ls(`pt:v1:measure:${fp}:5`)) ?? [];
 check('…switched to trim from the menu', items.find((m) => m.id === wall?.id)?.purpose === 'trim');
@@ -165,6 +165,44 @@ check('right-click → Paint both sides marks the wall', items.find((m) => m.id 
 check('…and the page total counts it twice', /walls [\d,]+ sq ft/.test((await bar.textContent()) ?? ''));
 await page.keyboard.press('Control+z');
 await page.waitForTimeout(300);
+
+// ---------- outside work ----------
+await page.mouse.click(box2.x + 220, box2.y + box2.height - 60, { button: 'right' });
+await menu.waitFor({ timeout: 3000 }).catch(() => {});
+await menu.locator('[data-testid=mm-priced-as] button', { hasText: /^Siding$/ }).click().catch(() => {});
+await page.waitForTimeout(300);
+items = (await ls(`pt:v1:measure:${fp}:5`)) ?? [];
+check('right-click → Priced as Siding', items.find((m) => m.id === wall?.id)?.purpose === 'siding');
+check('…shows as outside work in the totals', /outside: siding [\d,]+ SF/.test((await bar.textContent()) ?? ''), await bar.textContent());
+check('…and in the Measurements list', (await page.locator('.mp-section-title', { hasText: 'Outside' }).count()) === 1);
+await page.keyboard.press('Control+z');
+await page.waitForTimeout(300);
+await page.keyboard.press('m');
+await page.waitForTimeout(300);
+check('the Measure bar offers outside work', (await page.locator('.kind-picker-outside button').allTextContents()).join() === 'Siding,Fascia,Soffit,Deck');
+await page.locator('.kind-picker-outside button', { hasText: 'Deck' }).click();
+const n0 = ((await ls(`pt:v1:measure:${fp}:5`)) ?? []).length;
+await page.mouse.click(box2.x + 120, box2.y + 140);
+await page.mouse.click(box2.x + 260, box2.y + 140);
+await page.mouse.click(box2.x + 260, box2.y + 240);
+await page.mouse.dblclick(box2.x + 120, box2.y + 240);
+await page.waitForTimeout(500);
+items = (await ls(`pt:v1:measure:${fp}:5`)) ?? [];
+const deck = items.find((m) => m.kind === 'ceiling' && m.purpose === 'deck');
+check('a deck is drawn as an outside area', items.length === n0 + 1 && !!deck && /^Deck \d+$/.test(deck.label), deck?.label);
+await page.keyboard.press('Escape');
+await page.keyboard.press('q');
+await page.waitForTimeout(400);
+check('…and priced on the quote', (await page.locator('.quote-ledger td', { hasText: /^Deck$/ }).count()) === 1);
+await page.getByRole('button', { name: 'Close', exact: true }).click();
+await page.locator('.kind-picker button', { hasText: /^Wall$/ }).click().catch(() => {});
+await page.keyboard.press('Escape');
+await page.keyboard.press('v');
+await page.waitForTimeout(200);
+await page.locator('.viewer').click({ position: { x: 5, y: 5 } });
+await page.keyboard.press('Control+z');
+await page.waitForTimeout(300);
+check('Ctrl+Z takes the deck back off', ((await ls(`pt:v1:measure:${fp}:5`)) ?? []).length === n0);
 check('the Edit menu has Redo', await (async () => {
   await page.getByRole('button', { name: /^Edit/ }).click();
   const ok = await page.locator('.fit-menu button', { hasText: 'Redo' }).isEnabled();
@@ -228,7 +266,7 @@ check('the status bar says Saved', /Saved/.test((await saved.textContent()) ?? '
 // fill this computer's storage, then make a change: the save fails and says so
 await page.evaluate(() => {
   let i = 0;
-  for (const size of [256 * 1024, 16 * 1024, 1024, 64]) {
+  for (const size of [256 * 1024, 16 * 1024, 1024, 64, 4, 1]) {
     const chunk = 'x'.repeat(size);
     for (let k = 0; k < 400; k++) {
       try { localStorage.setItem(`zz-fill-${i++}`, chunk); } catch { break; }
@@ -242,7 +280,7 @@ await page.waitForTimeout(300);
 const failText = (await saved.textContent()) ?? '';
 check('a failed save says so in the status bar', /Not saved/.test(failText), failText.slice(0, 60));
 await page.evaluate(() => {
-  for (let i = 0; i < 2000; i++) localStorage.removeItem(`zz-fill-${i}`);
+  for (let i = 0; i < 4000; i++) localStorage.removeItem(`zz-fill-${i}`);
 });
 await page.mouse.click(...at([620, 400]), { button: 'right' });
 await menu.locator('.mm-name').fill('Hobby room');

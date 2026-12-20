@@ -226,6 +226,14 @@ export default function PriceBookModal(props: {
           </div>
 
           <div className="pb-group">
+            <div className="pb-group-title">Outside (all-in cost, before markup)</div>
+            <Num label="Siding ($/SF)" value={b.sidingRate} onChange={(v) => set({ sidingRate: v })} />
+            <Num label="Fascia ($/LF)" value={b.fasciaRate} onChange={(v) => set({ fasciaRate: v })} />
+            <Num label="Soffit ($/LF)" value={b.soffitRate} onChange={(v) => set({ soffitRate: v })} />
+            <Num label="Deck / porch floor ($/SF)" value={b.deckRate} onChange={(v) => set({ deckRate: v })} />
+          </div>
+
+          <div className="pb-group">
             <div className="pb-group-title">Extras & profit</div>
             <Num label="Trim rate ($/LF)" value={b.trimRate} onChange={(v) => set({ trimRate: v })} />
             <Num label="Door, both sides ($ each)" value={b.doorRate} onChange={(v) => set({ doorRate: v })} />

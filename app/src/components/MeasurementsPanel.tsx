@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { addExterior, exteriorKindOf, exteriorParts, exteriorQtyOf, NO_EXTERIOR } from '../measure/exterior';
 import type { PaintCode } from '../quote/paintCodes';
 import type {
   CountAs,
@@ -107,7 +108,7 @@ interface PanelPage {
   items: Measurement[];
 }
 
-type KindFilter = 'all' | 'walls' | 'ceilings' | 'trim' | 'rooms' | 'openings' | 'counts';
+type KindFilter = 'all' | 'walls' | 'ceilings' | 'trim' | 'rooms' | 'outside' | 'openings' | 'counts';
 
 interface PanelProps {
   items: Measurement[];
@@ -178,7 +179,9 @@ export default function MeasurementsPanel(props: PanelProps) {
       : props.pages.filter((p) => p.pageNum === effPage);
 
   const kindOf = (m: Measurement): Exclude<KindFilter, 'all'> =>
-    m.kind === 'opening'
+    exteriorKindOf(m)
+      ? 'outside'
+      : m.kind === 'opening'
       ? 'openings'
       : m.kind === 'count'
         ? 'counts'
@@ -199,7 +202,11 @@ export default function MeasurementsPanel(props: PanelProps) {
     const ts = list.filter((m) => kindOf(m) === 'trim');
     const cs = list.filter((m) => kindOf(m) === 'ceilings');
     const rs = list.filter((m) => kindOf(m) === 'rooms');
-    const os = list.filter((m): m is OpeningMeasurement => m.kind === 'opening');
+    // Doors and windows on siding come off the siding, not the inside walls.
+    const sidingIds = new Set(list.filter((m) => exteriorKindOf(m) === 'siding').map((m) => m.id));
+    const os = list.filter(
+      (m): m is OpeningMeasurement => m.kind === 'opening' && !(m.assignedTo && sidingIds.has(m.assignedTo)),
+    );
     const gross = [...ws, ...rs].reduce((s, m) => s + rowWallArea(m, props.defaultHeightM), 0);
     const openM2 = os.reduce((s, m) => s + m.sfM2, 0);
     return {
@@ -221,7 +228,9 @@ export default function MeasurementsPanel(props: PanelProps) {
   const trims = items.filter(
     (m) => m.kind === 'length' && m.purpose === 'trim',
   ).filter(matches);
-  const ceilings = items.filter((m) => m.kind === 'ceiling').filter(matches);
+  const ceilings = items.filter((m) => m.kind === 'ceiling' && m.purpose !== 'deck').filter(matches);
+  const outside = items.filter((m) => exteriorKindOf(m)).filter(matches);
+  const sidingRuns = items.filter((m) => exteriorKindOf(m) === 'siding');
   const rooms = items.filter((m) => m.kind === 'area').filter(matches);
   const openings = items.filter(
     (m): m is OpeningMeasurement => m.kind === 'opening',
@@ -239,6 +248,12 @@ export default function MeasurementsPanel(props: PanelProps) {
             ? `Showing trim only — ${formatLength(filtered.trim, units)} of trim`
             : kindFilter === 'rooms'
               ? `Showing rooms only — ${formatArea(filtered.floor, units)} of floor`
+              : kindFilter === 'outside'
+                ? `Showing outside work only — ${exteriorParts(
+                    shownItems
+                      .filter(matches)
+                      .reduce((q, m) => addExterior(q, exteriorQtyOf(m, shownItems, props.defaultHeightM, deduct)), NO_EXTERIOR),
+                  ).join(', ') || 'nothing yet'}`
               : kindFilter === 'counts'
                 ? `Showing counts only — ${shownItems.filter(matches).reduce((s, m) => s + (m.kind === 'count' ? m.points.length : 0), 0)} symbols`
               : `Showing openings only — ${filtered.openCount} opening${filtered.openCount === 1 ? '' : 's'} (${formatArea(filtered.openM2, units)})`;
@@ -290,6 +305,7 @@ export default function MeasurementsPanel(props: PanelProps) {
   /** Color-dot class per kind — matches the canvas color language. */
   const dotClass = (m: Measurement): string => {
     if (m.kind === 'opening') return ''; // openings already have a typed dot
+    if (exteriorKindOf(m)) return 'outside';
     if (m.kind === 'count') return 'count';
     if (m.kind === 'ceiling') return 'ceiling';
     if (m.kind === 'area') return 'room';
@@ -299,7 +315,7 @@ export default function MeasurementsPanel(props: PanelProps) {
   /** One-line size for compact (cross-page) rows. */
   const sizeOf = (m: Measurement): string => {
     if (m.kind === 'length')
-      return (m.purpose ?? 'wall') === 'trim'
+      return (m.purpose ?? 'wall') === 'trim' || m.purpose === 'fascia' || m.purpose === 'soffit'
         ? formatLength(m.totalMeters, units)
         : formatArea(m.totalMeters * (m.wallHeightM ?? props.defaultHeightM) * wallSides(m), units);
     if (m.kind === 'ceiling') return formatArea(m.areaM2, units);
@@ -391,7 +407,7 @@ export default function MeasurementsPanel(props: PanelProps) {
           {m.kind === 'length'
             ? `${formatLength(m.totalMeters, units)} long${wallSides(m) === 2 ? ' · both sides' : ''}`
             : `${formatArea(m.floorAreaM2, units)} floor · ~${formatLength(m.perimeterM, units)} around`}
-          {' · wall area'}
+          {m.kind === 'length' && m.purpose === 'siding' ? ' · siding' : ' · wall area'}
         </span>
       </>
     ));
@@ -449,6 +465,7 @@ export default function MeasurementsPanel(props: PanelProps) {
               ['ceilings', 'Ceilings'],
               ['trim', 'Trim'],
               ['rooms', 'Rooms'],
+              ['outside', 'Outside'],
               ['openings', 'Openings'],
               ['counts', 'Counts'],
             ] as const
@@ -517,7 +534,7 @@ export default function MeasurementsPanel(props: PanelProps) {
             <strong>Quick Area</strong>, <strong>Openings</strong> or <strong>Count</strong>.
           </div>
         )}
-        {items.length > 0 && [...walls, ...rooms, ...ceilings, ...trims, ...openings, ...counts].length === 0 && (
+        {items.length > 0 && [...walls, ...rooms, ...ceilings, ...trims, ...outside, ...openings, ...counts].length === 0 && (
           <div className="mp-empty">Nothing matches this filter on this page.</div>
         )}
 
@@ -565,6 +582,36 @@ export default function MeasurementsPanel(props: PanelProps) {
                     </>
                   ))
                 : null,
+            )}
+          </Section>
+        )}
+
+        {outside.length > 0 && (
+          <Section title="Outside" count={outside.length}>
+            {outside.map((m) =>
+              m.kind === 'length' && m.purpose === 'siding'
+                ? wallLikeRow(m as Measurement & { kind: 'length' })
+                : m.kind === 'length'
+                  ? rowShell(m, (
+                      <>
+                        <div className="mp-row-top">
+                          {labelOf(m)}
+                          <span className="mp-value">{formatLength(m.totalMeters, units)}</span>
+                        </div>
+                        <span className="mp-sub">{m.purpose} · priced per length</span>
+                      </>
+                    ))
+                  : m.kind === 'ceiling'
+                    ? rowShell(m, (
+                        <>
+                          <div className="mp-row-top">
+                            {labelOf(m)}
+                            <span className="mp-value">{formatArea(m.areaM2, units)}</span>
+                          </div>
+                          <span className="mp-sub">deck · {formatLength(m.perimeterM, units)} around</span>
+                        </>
+                      ))
+                    : null,
             )}
           </Section>
         )}
@@ -647,7 +694,7 @@ export default function MeasurementsPanel(props: PanelProps) {
                     }
                   >
                     <option value="">Whole page</option>
-                    {[...walls, ...rooms].map((w) => (
+                    {[...walls, ...rooms, ...sidingRuns.filter((w) => !walls.includes(w))].map((w) => (
                       <option key={w.id} value={w.id}>
                         {w.label}
                       </option>

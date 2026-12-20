@@ -9,9 +9,10 @@ import type { PagePoint } from '../types';
 export interface LengthMeasurement {
   id: string;
   kind: 'length';
-  /** 'wall' (length × height = wall area) or 'trim' (length only, per LF).
+  /** 'wall' (length × height = wall area) or 'trim' (length only, per LF);
+   *  outside: 'siding' (length × height), 'fascia' / 'soffit' (per LF).
    *  Absent in pre-0.4 data → 'wall'. */
-  purpose?: 'wall' | 'trim';
+  purpose?: 'wall' | 'trim' | 'siding' | 'fascia' | 'soffit';
   label: string;
   /** Chain of clicked points in page space (2+ points). */
   points: PagePoint[];
@@ -40,6 +41,9 @@ export interface CeilingMeasurement {
   points: PagePoint[];
   areaM2: number;
   perimeterM: number;
+  /** 'deck' = an outside deck or porch floor (stain, per SF) instead of a
+   *  ceiling. Absent → ceiling. */
+  purpose?: 'ceiling' | 'deck';
   /** Paint code id (PT-1…) from the project's finish schedule. */
   paintCode?: string;
   createdAt: number;

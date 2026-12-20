@@ -1,4 +1,5 @@
 import { computeGroups, type QuotePageInput } from './quote';
+import { CHOICE_NAME, exteriorKindOf } from '../measure/exterior';
 import type { PriceBook } from './priceBook';
 import type { PaintCode } from './paintCodes';
 
@@ -32,7 +33,9 @@ export interface WorkOrder {
   total: Omit<WorkOrderRow, 'name' | 'kind' | 'code'>;
 }
 
-const NAMED = /^(Walls|Room|Ceiling|Trim|Other)$/;
+const NAMED = /^(Walls|Room|Ceiling|Trim|Siding|Fascia|Soffit|Deck|Other)$/;
+const SQFT_PER_M2 = 10.7639;
+const FT_PER_M = 3.28084;
 
 export function workOrder(
   pages: QuotePageInput[],
@@ -48,7 +51,10 @@ export function workOrder(
     const rows: WorkOrderRow[] = [];
     for (const g of computeGroups([pg], pb, 'room', labelOfPage, codes)) {
       const m = byId.get(g.id);
-      const kind = !m
+      const outside = m ? exteriorKindOf(m) : null;
+      const kind = outside
+        ? CHOICE_NAME[outside]
+        : !m
         ? 'Other'
         : m.kind === 'area'
           ? 'Room'
@@ -64,9 +70,10 @@ export function workOrder(
         name: m ? m.label : g.title,
         kind: NAMED.test(kind) ? kind : 'Other',
         code,
-        wallsSF: g.walls.qty,
+        // Outside: siding and decks in the SF column, fascia and soffit in LF.
+        wallsSF: g.walls.qty + (g.exterior.sidingM2 + g.exterior.deckM2) * SQFT_PER_M2,
         ceilingSF: g.ceilings.qty,
-        trimLF: g.trim.qty,
+        trimLF: g.trim.qty + (g.exterior.fasciaM + g.exterior.soffitM) * FT_PER_M,
         doors: g.items.doors,
         windows: g.items.windows,
         hours: g.walls.hours + g.ceilings.hours + g.trim.hours,

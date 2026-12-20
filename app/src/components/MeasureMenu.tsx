@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { CountAs, Measurement } from '../measure/measureStore';
 import type { PaintCode } from '../quote/paintCodes';
+import { CHOICE_NAME, choiceOf, type MeasureChoice } from '../measure/exterior';
 
 interface Props {
   m: Measurement;
@@ -12,7 +13,7 @@ interface Props {
   rooms: { id: string; label: string }[];
   onRename(label: string): void;
   onSetPaintCode(codeId: string | null): void;
-  onSetPurpose(purpose: 'wall' | 'trim'): void;
+  onSetPurpose(purpose: MeasureChoice): void;
   onSetSides(sides: 1 | 2): void;
   onSetAssign(roomId: string | null): void;
   onSetCountAs(c: CountAs): void;
@@ -78,7 +79,11 @@ export default function MeasureMenu(props: Props) {
     f();
     props.onClose();
   };
-  const kindName = m.kind === 'length' && m.purpose === 'trim' ? 'Trim' : KIND_NAME[m.kind];
+  const choice = choiceOf(m);
+  const kindName = choice ? CHOICE_NAME[choice] : KIND_NAME[m.kind];
+  // What a run or a drawn shape can be priced as.
+  const choices: MeasureChoice[] =
+    m.kind === 'length' ? ['wall', 'trim', 'siding', 'fascia', 'soffit'] : m.kind === 'ceiling' ? ['ceiling', 'deck'] : [];
   const coded = m.kind === 'length' || m.kind === 'area' || m.kind === 'ceiling';
   const code = coded ? (m as { paintCode?: string }).paintCode ?? null : null;
 
@@ -104,10 +109,17 @@ export default function MeasureMenu(props: Props) {
         }}
         onBlur={commitName}
       />
-      {m.kind === 'length' && (
-        <button role="menuitem" onClick={act(() => props.onSetPurpose(m.purpose === 'trim' ? 'wall' : 'trim'))}>
-          {m.purpose === 'trim' ? 'Count it as a wall (× height)' : 'Count it as trim (per foot)'}
-        </button>
+      {choices.length > 0 && (
+        <>
+          <div className="mm-label">Priced as</div>
+          <div className="mm-chips" data-testid="mm-priced-as">
+            {choices.map((c) => (
+              <button key={c} className={choice === c ? 'on' : ''} onClick={act(() => choice !== c && props.onSetPurpose(c))}>
+                {CHOICE_NAME[c]}
+              </button>
+            ))}
+          </div>
+        </>
       )}
       {m.kind === 'length' && (m.purpose ?? 'wall') === 'wall' && (
         <button role="menuitem" onClick={act(() => props.onSetSides(m.sides === 2 ? 1 : 2))}>

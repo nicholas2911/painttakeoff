@@ -1,0 +1,4 @@
+/* Outside work checks (see exterior-unit.ts). */
+import { runTs } from './ts-run.mjs';
+
+await runTs('exterior-unit.ts');

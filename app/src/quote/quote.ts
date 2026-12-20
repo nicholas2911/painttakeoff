@@ -1,4 +1,5 @@
 import { wallSides, type Measurement, type OpeningMeasurement } from '../measure/measureStore';
+import { addExterior, exteriorKindOf, exteriorQtyOf, NO_EXTERIOR, pageExterior, type ExteriorQty } from '../measure/exterior';
 import type { PriceBook } from './priceBook';
 import { describePaintCode, type PaintCode } from './paintCodes';
 
@@ -48,6 +49,37 @@ export interface PageTotals {
    *  Price Book's doorsFrames is on). Sliders are usually prefinished. */
   doorCount: number;
   windowCount: number;
+  /** Outside work: siding, fascia, soffit, decks. */
+  exterior: ExteriorQty;
+}
+
+export const NO_TOTALS: PageTotals = {
+  wallsGrossM2: 0,
+  openingsM2: 0,
+  netWallM2: 0,
+  trimM: 0,
+  ceilingM2: 0,
+  floorM2: 0,
+  roomWallsGrossM2: 0,
+  doorCount: 0,
+  windowCount: 0,
+  exterior: NO_EXTERIOR,
+};
+
+/** Two pages' totals together. */
+export function addTotals(a: PageTotals, b: PageTotals): PageTotals {
+  return {
+    wallsGrossM2: a.wallsGrossM2 + b.wallsGrossM2,
+    openingsM2: a.openingsM2 + b.openingsM2,
+    netWallM2: a.netWallM2 + b.netWallM2,
+    trimM: a.trimM + b.trimM,
+    ceilingM2: a.ceilingM2 + b.ceilingM2,
+    floorM2: a.floorM2 + b.floorM2,
+    roomWallsGrossM2: a.roomWallsGrossM2 + b.roomWallsGrossM2,
+    doorCount: a.doorCount + b.doorCount,
+    windowCount: a.windowCount + b.windowCount,
+    exterior: addExterior(a.exterior ?? NO_EXTERIOR, b.exterior ?? NO_EXTERIOR),
+  };
 }
 
 /** Aggregate one page's measurements into quote quantities. */
@@ -66,7 +98,7 @@ export function pageTotals(
       wallsGrossM2 += m.totalMeters * (m.wallHeightM ?? defaultHeightM) * wallSides(m);
     } else if (m.kind === 'length' && m.purpose === 'trim') {
       trimM += m.totalMeters;
-    } else if (m.kind === 'ceiling') {
+    } else if (m.kind === 'ceiling' && m.purpose !== 'deck') {
       ceilingM2 += m.areaM2;
     } else if (m.kind === 'area') {
       wallsGrossM2 += m.perimeterM * m.wallHeightM;
@@ -74,10 +106,13 @@ export function pageTotals(
       floorM2 += m.floorAreaM2;
     }
   }
-  const openingsM2 = items
-    .filter((m): m is OpeningMeasurement => m.kind === 'opening')
-    .reduce((s, m) => s + m.sfM2, 0);
+  // Doors and windows assigned to a siding run come off the siding.
+  const { sidingOpeningsM2, ...exterior } = pageExterior(items, defaultHeightM, deduct);
+  const openingsM2 =
+    items.filter((m): m is OpeningMeasurement => m.kind === 'opening').reduce((s, m) => s + m.sfM2, 0) -
+    sidingOpeningsM2;
   return {
+    exterior,
     wallsGrossM2,
     openingsM2,
     netWallM2: deduct ? Math.max(0, wallsGrossM2 - openingsM2) : wallsGrossM2,
@@ -136,6 +171,8 @@ export interface Quote {
   trim: QuoteCategory;
   /** Doors + frames and window casings, priced each. */
   items: EachItems;
+  /** Outside work at the Price Book's all-in rates. */
+  exterior: ExteriorPriced;
   totalGallons: number;
   totalHours: number;
   totalLabourCost: number;
@@ -160,6 +197,42 @@ export interface Quote {
     gallons: number;
   };
   warnings: string[];
+}
+
+/** Outside quantities priced at the Price Book's all-in rates. */
+export interface ExteriorPriced extends ExteriorQty {
+  sidingCost: number;
+  fasciaCost: number;
+  soffitCost: number;
+  deckCost: number;
+  cost: number;
+  price: number;
+}
+
+/** The measured outside lines, for the quote, invoice and spreadsheet. */
+export function exteriorLines(
+  e: ExteriorPriced | undefined,
+  pb: PriceBook,
+): { label: string; qty: number; unit: 'SF' | 'LF'; rate: number; cost: number; price: number }[] {
+  if (!e) return [];
+  const m = 1 + pb.margin;
+  return [
+    { label: 'Siding', qty: e.sidingM2 * SQFT_PER_M2, unit: 'SF' as const, rate: pb.sidingRate, cost: e.sidingCost },
+    { label: 'Fascia', qty: e.fasciaM * FT_PER_M, unit: 'LF' as const, rate: pb.fasciaRate, cost: e.fasciaCost },
+    { label: 'Soffit', qty: e.soffitM * FT_PER_M, unit: 'LF' as const, rate: pb.soffitRate, cost: e.soffitCost },
+    { label: 'Deck', qty: e.deckM2 * SQFT_PER_M2, unit: 'SF' as const, rate: pb.deckRate, cost: e.deckCost },
+  ]
+    .filter((l) => l.qty > 0)
+    .map((l) => ({ ...l, price: l.cost * m }));
+}
+
+export function priceExterior(q: ExteriorQty, pb: PriceBook): ExteriorPriced {
+  const sidingCost = q.sidingM2 * SQFT_PER_M2 * (pb.sidingRate ?? 0);
+  const fasciaCost = q.fasciaM * FT_PER_M * (pb.fasciaRate ?? 0);
+  const soffitCost = q.soffitM * FT_PER_M * (pb.soffitRate ?? 0);
+  const deckCost = q.deckM2 * SQFT_PER_M2 * (pb.deckRate ?? 0);
+  const cost = sidingCost + fasciaCost + soffitCost + deckCost;
+  return { ...q, sidingCost, fasciaCost, soffitCost, deckCost, cost, price: cost * (1 + pb.margin) };
 }
 
 /** Walls only: detailed labour+material buildup, or a flat all-in $/SF. */
@@ -255,16 +328,24 @@ export function computeQuote(
 
   const heavyPrepCost = pb.heavyPrep ? netWallSF * pb.heavyPrepAdder : 0;
   const items = eachItems(totals.doorCount ?? 0, totals.windowCount ?? 0, pb);
-  const base = walls.cost + ceilings.cost + trim.cost + items.cost + heavyPrepCost;
+  const exterior = priceExterior(totals.exterior ?? NO_EXTERIOR, pb);
+  const base = walls.cost + ceilings.cost + trim.cost + items.cost + heavyPrepCost + exterior.cost;
   const { sundriesCost, overheadCost } = extrasOn(walls.materialCost + ceilings.materialCost, base, pb);
   const totalCost = base + sundriesCost + overheadCost;
   const totalPrice =
-    walls.price + ceilings.price + trim.price + items.price + (heavyPrepCost + sundriesCost + overheadCost) * (1 + pb.margin);
+    walls.price +
+    ceilings.price +
+    trim.price +
+    items.price +
+    exterior.price +
+    (heavyPrepCost + sundriesCost + overheadCost) * (1 + pb.margin);
+  // The sanity checks below are about the inside of the building.
+  const interiorPrice = totalPrice - exterior.price * (1 + (pb.overheadPct ?? 0));
   // Each-items are bundled labour + material, counted as labour like trim.
   const totalLabourCost = walls.labourCost + ceilings.labourCost + trim.labourCost + items.cost;
   const totalMaterialCost = walls.materialCost + ceilings.materialCost;
 
-  const pricePerWallSF = netWallSF > 0 ? totalPrice / netWallSF : null;
+  const pricePerWallSF = netWallSF > 0 ? interiorPrice / netWallSF : null;
   const coats = Math.max(1, Math.round(pb.coats));
   // Wall-only price per coat — a standard painter sanity check, distinct
   // from pricePerWallSF above (which blends in ceilings/trim/heavy prep).
@@ -278,8 +359,8 @@ export function computeQuote(
   const roomsCoverWalls = totals.wallsGrossM2 > 0 && totals.roomWallsGrossM2 >= 0.9 * totals.wallsGrossM2;
   const useMeasuredFloor = floorSFMeasured > 0 && roomsCoverWalls;
   const floorSF = useMeasuredFloor ? floorSFMeasured : netWallSF / 3;
-  const pricePerFloorSF = floorSF > 0 ? totalPrice / floorSF : null;
-  const labourShare = totalPrice > 0 ? totalLabourCost / totalPrice : null;
+  const pricePerFloorSF = floorSF > 0 ? interiorPrice / floorSF : null;
+  const labourShare = interiorPrice > 0 ? totalLabourCost / interiorPrice : null;
 
   const warnings: string[] = [];
   if (pricePerFloorSF !== null && (pricePerFloorSF < 2 || pricePerFloorSF > 6)) {
@@ -300,6 +381,7 @@ export function computeQuote(
     ceilings,
     trim,
     items,
+    exterior,
     totalGallons: walls.gallons + ceilings.gallons,
     totalHours: walls.hours + ceilings.hours,
     totalLabourCost,
@@ -351,6 +433,7 @@ export interface QuoteGroup {
   ceilings: QuoteCategory;
   trim: QuoteCategory;
   items: EachItems;
+  exterior: ExteriorPriced;
   heavyPrepCost: number;
   sundriesCost: number;
   overheadCost: number;
@@ -367,6 +450,7 @@ function priceQuantities(
   pb: PriceBook,
   doors = 0,
   windows = 0,
+  ext: ExteriorQty = NO_EXTERIOR,
 ): Omit<QuoteGroup, 'id' | 'title' | 'detail'> {
   const netWallSF = netWallM2 * SQFT_PER_M2;
   const walls = wallMathLinear(netWallSF, pb);
@@ -383,19 +467,26 @@ function priceQuantities(
   };
   const heavyPrepCost = pb.heavyPrep ? netWallSF * pb.heavyPrepAdder : 0;
   const items = eachItems(doors, windows, pb);
-  const base = walls.cost + ceilings.cost + trim.cost + items.cost + heavyPrepCost;
+  const exterior = priceExterior(ext, pb);
+  const base = walls.cost + ceilings.cost + trim.cost + items.cost + heavyPrepCost + exterior.cost;
   const { sundriesCost, overheadCost } = extrasOn(walls.materialCost + ceilings.materialCost, base, pb);
   return {
     walls,
     ceilings,
     trim,
     items,
+    exterior,
     heavyPrepCost,
     sundriesCost,
     overheadCost,
     totalCost: base + sundriesCost + overheadCost,
     totalPrice:
-      walls.price + ceilings.price + trim.price + items.price + (heavyPrepCost + sundriesCost + overheadCost) * (1 + pb.margin),
+      walls.price +
+      ceilings.price +
+      trim.price +
+      items.price +
+      exterior.price +
+      (heavyPrepCost + sundriesCost + overheadCost) * (1 + pb.margin),
   };
 }
 
@@ -418,21 +509,13 @@ export function computeGroups(
   const pageName = (n: number) => labelOfPage?.(n) ?? `Page ${n}`;
   if (grouping === 'code') return groupByCode(computeGroups(pages, pb, 'room', labelOfPage), pages, pb, paintCodes);
   if (grouping === 'project') {
-    const t = pages.reduce(
-      (acc, pg) => {
-        const pt = pageTotals(pg.items, pg.defaultHeightM, pg.deduct);
-        return {
-          netWallM2: acc.netWallM2 + pt.netWallM2,
-          ceilingM2: acc.ceilingM2 + pt.ceilingM2,
-          trimM: acc.trimM + pt.trimM,
-          doors: acc.doors + pt.doorCount,
-          windows: acc.windows + pt.windowCount,
-        };
-      },
-      { netWallM2: 0, ceilingM2: 0, trimM: 0, doors: 0, windows: 0 },
-    );
+    const t = pages.reduce((acc, pg) => addTotals(acc, pageTotals(pg.items, pg.defaultHeightM, pg.deduct)), NO_TOTALS);
     return [
-      { id: 'all', title: 'Whole project', ...priceQuantities(t.netWallM2, t.ceilingM2, t.trimM, pb, t.doors, t.windows) },
+      {
+        id: 'all',
+        title: 'Whole project',
+        ...priceQuantities(t.netWallM2, t.ceilingM2, t.trimM, pb, t.doorCount, t.windowCount, t.exterior),
+      },
     ];
   }
 
@@ -443,7 +526,7 @@ export function computeGroups(
       groups.push({
         id: `page-${pg.pageNum}`,
         title: pageName(pg.pageNum),
-        ...priceQuantities(t.netWallM2, t.ceilingM2, t.trimM, pb, t.doorCount, t.windowCount),
+        ...priceQuantities(t.netWallM2, t.ceilingM2, t.trimM, pb, t.doorCount, t.windowCount, t.exterior),
       });
       continue;
     }
@@ -457,7 +540,10 @@ export function computeGroups(
       let netWallM2 = 0;
       let ceilingM2 = 0;
       let trimM = 0;
-      if (m.kind === 'length' && (m.purpose ?? 'wall') === 'wall') {
+      const ext = exteriorKindOf(m) ? exteriorQtyOf(m, pg.items, pg.defaultHeightM, pg.deduct) : NO_EXTERIOR;
+      if (exteriorKindOf(m)) {
+        /* outside work: ext above */
+      } else if (m.kind === 'length' && (m.purpose ?? 'wall') === 'wall') {
         const gross = m.totalMeters * (m.wallHeightM ?? pg.defaultHeightM) * wallSides(m);
         const openings = pg.deduct
           ? pg.items
@@ -492,7 +578,7 @@ export function computeGroups(
         id: m.id,
         title: m.label,
         detail: pageName(pg.pageNum),
-        ...priceQuantities(netWallM2, ceilingM2, trimM, pb, own.doorCount, own.windowCount),
+        ...priceQuantities(netWallM2, ceilingM2, trimM, pb, own.doorCount, own.windowCount, ext),
       });
     }
     // Whatever the named rows don't cover — page-level (unassigned) openings,
@@ -528,12 +614,13 @@ function groupByCode(rooms: QuoteGroup[], pages: QuotePageInput[], pb: PriceBook
   const known = new Map(codes.map((c) => [c.id, c]));
   const buckets = new Map<
     string,
-    { netWallM2: number; ceilingM2: number; trimM: number; doors: number; windows: number; rows: number }
+    { netWallM2: number; ceilingM2: number; trimM: number; doors: number; windows: number; rows: number; ext: ExteriorQty }
   >();
   for (const g of rooms) {
     const id = codeOf.get(g.id);
     const key = id && known.has(id) ? id : '';
-    const b = buckets.get(key) ?? { netWallM2: 0, ceilingM2: 0, trimM: 0, doors: 0, windows: 0, rows: 0 };
+    const b = buckets.get(key) ?? { netWallM2: 0, ceilingM2: 0, trimM: 0, doors: 0, windows: 0, rows: 0, ext: NO_EXTERIOR };
+    b.ext = addExterior(b.ext, g.exterior);
     b.doors += g.items.doors;
     b.windows += g.items.windows;
     b.netWallM2 += g.walls.qty / SQFT_PER_M2;
@@ -552,7 +639,7 @@ function groupByCode(rooms: QuoteGroup[], pages: QuotePageInput[], pb: PriceBook
         id: k ? `code-${k}` : 'code-none',
         title: c ? describePaintCode(c) : 'No paint code',
         detail: `${b.rows} measurement${b.rows === 1 ? '' : 's'}`,
-        ...priceQuantities(b.netWallM2, b.ceilingM2, b.trimM, pb, b.doors, b.windows),
+        ...priceQuantities(b.netWallM2, b.ceilingM2, b.trimM, pb, b.doors, b.windows, b.ext),
       };
     });
 }
@@ -733,6 +820,11 @@ export function explainQuote(q: Quote, pb: PriceBook): string[] {
       `Heavy prep: ${Math.round(q.netWallSF).toLocaleString('en-CA')} SF × $${pb.heavyPrepAdder}/SF adder = ${fmtMoney(q.heavyPrepCost)} × ${(1 + pb.margin).toFixed(2)} markup = ${fmtMoney(q.heavyPrepCost * (1 + pb.margin))}.`,
     );
   }
+
+  for (const l of exteriorLines(q.exterior, pb))
+    lines.push(
+      `${l.label}: ${Math.round(l.qty).toLocaleString('en-CA')} ${l.unit} × $${l.rate}/${l.unit} (all-in rate) = ${fmtMoney(l.cost)} × ${(1 + pb.margin).toFixed(2)} markup = ${fmtMoney(l.price)}.`,
+    );
 
   if (q.sundriesCost > 0) {
     lines.push(

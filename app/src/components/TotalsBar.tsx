@@ -7,6 +7,8 @@ export interface TotalsBarNumbers {
   trimLF: number;
   doors: number;
   windows: number;
+  /** Outside work, already worded ("siding 1,240 SF"). */
+  outside?: string[];
 }
 
 interface Props {
@@ -33,6 +35,7 @@ function parts(t: TotalsBarNumbers, units: UnitSystem): string[] {
   if (t.trimLF >= 0.5) out.push(`trim ${len(t.trimLF)}`);
   if (t.doors > 0) out.push(`${t.doors} door${t.doors === 1 ? '' : 's'}`);
   if (t.windows > 0) out.push(`${t.windows} window${t.windows === 1 ? '' : 's'}`);
+  if (t.outside?.length) out.push(`outside: ${t.outside.join(', ')}`);
   return out;
 }
 

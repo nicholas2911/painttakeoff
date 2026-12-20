@@ -4,11 +4,13 @@
  * project data). Capped — past the cap the save affordance goes away.
  */
 
+import type { MeasureChoice } from './exterior';
+
 export interface ToolPreset {
   id: string;
   name: string; // auto "Wall · 8 ft", user-renamable
-  kind: 'wall' | 'trim' | 'ceiling';
-  /** Walls only: the ceiling height to apply. */
+  kind: MeasureChoice;
+  /** Walls (and siding) only: the height to apply. */
   heightM?: number;
 }
 

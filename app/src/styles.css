@@ -2964,6 +2964,7 @@ body {
 .mp-dot.wall { background: #1a66cc; }
 .mp-dot.ceiling { background: #8e44ad; }
 .mp-dot.trim { background: #e18a00; }
+.mp-dot.outside { background: #8a5a2b; }
 .mp-dot.room { background: #0d8a4f; }
 .mp-dot.opening { background: #d64541; }
 .mp-dot.count { background: #0e8f8f; border-radius: 2px; }
@@ -2971,6 +2972,7 @@ body {
 [data-theme='dark'] .mp-dot.wall { background: #5b9bff; }
 [data-theme='dark'] .mp-dot.ceiling { background: #b284dc; }
 [data-theme='dark'] .mp-dot.trim { background: #f0b04a; }
+[data-theme='dark'] .mp-dot.outside { background: #d29a5c; }
 [data-theme='dark'] .mp-dot.room { background: #3ecf7a; }
 [data-theme='dark'] .mp-dot.opening { background: #ff7a70; }
 [data-theme='dark'] .mp-dot.count { background: #3cc9c9; }
@@ -4271,4 +4273,16 @@ input[type='range'] {
 .prop-option-note {
   font-size: 12px;
   color: #555;
+}
+
+.kind-picker-outside {
+  margin-left: 6px;
+}
+.kind-picker-label {
+  margin-right: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  opacity: 0.7;
 }

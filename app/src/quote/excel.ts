@@ -3,7 +3,7 @@ import type { PaintOrderLine } from './materials';
 import { wallSides, type Measurement, type OpeningMeasurement } from '../measure/measureStore';
 import { marginFromMarkup, type PriceBook } from './priceBook';
 import type { AddOnPriced, Quote, QuoteGroup } from './quote';
-import { ADD_ON_SOURCES, pageTotals } from './quote';
+import { ADD_ON_SOURCES, exteriorLines, pageTotals } from './quote';
 
 const SQFT_PER_M2 = 10.7639;
 
@@ -28,7 +28,29 @@ function measurementRows(pages: PageInput[]): Cell[][] {
   ];
   for (const page of pages) {
     for (const m of page.items) {
-      if (m.kind === 'length') {
+      if (m.kind === 'length' && m.purpose && m.purpose !== 'wall' && m.purpose !== 'trim') {
+        // Outside: siding is length × height; fascia and soffit per length.
+        const siding = m.purpose === 'siding';
+        const heightM = m.wallHeightM ?? page.defaultHeightM;
+        const gross = siding ? m.totalMeters * heightM * SQFT_PER_M2 : 0;
+        const deductM2 = siding && page.deduct
+          ? page.items
+              .filter((o): o is OpeningMeasurement => o.kind === 'opening' && o.assignedTo === m.id)
+              .reduce((s, o) => s + o.sfM2, 0)
+          : 0;
+        rows.push([
+          page.pageNum,
+          m.label,
+          `${m.purpose} (outside)`,
+          +(m.totalMeters * FT_PER_M).toFixed(1),
+          siding ? +(heightM * FT_PER_M).toFixed(1) : '',
+          siding ? +gross.toFixed(1) : '',
+          siding ? +(deductM2 * SQFT_PER_M2).toFixed(1) : '',
+          siding ? +Math.max(0, gross - deductM2 * SQFT_PER_M2).toFixed(1) : '',
+          '',
+          '',
+        ]);
+      } else if (m.kind === 'length') {
         const purpose = m.purpose ?? 'wall';
         const heightM = m.wallHeightM ?? page.defaultHeightM;
         const gross = m.totalMeters * heightM * SQFT_PER_M2 * wallSides(m);
@@ -49,7 +71,9 @@ function measurementRows(pages: PageInput[]): Cell[][] {
           purpose === 'trim' ? +(m.totalMeters * FT_PER_M).toFixed(1) : '',
         ]);
       } else if (m.kind === 'ceiling') {
-        rows.push([page.pageNum, m.label, 'ceiling', '', '', '', '', '', +(m.areaM2 * SQFT_PER_M2).toFixed(1), '']);
+        if (m.purpose === 'deck')
+          rows.push([page.pageNum, m.label, 'deck (outside)', '', '', +(m.areaM2 * SQFT_PER_M2).toFixed(1), '', +(m.areaM2 * SQFT_PER_M2).toFixed(1), '', '']);
+        else rows.push([page.pageNum, m.label, 'ceiling', '', '', '', '', '', +(m.areaM2 * SQFT_PER_M2).toFixed(1), '']);
       } else if (m.kind === 'area') {
         const gross = m.perimeterM * m.wallHeightM * SQFT_PER_M2;
         const openings = page.items
@@ -138,6 +162,7 @@ function quoteRows(quote: Quote, pb: PriceBook, addOns: AddOnPriced[]): Cell[][]
     ...(quote.heavyPrepCost > 0
       ? [['Heavy prep adder', '', '', '', '', money(quote.heavyPrepCost), money(quote.heavyPrepCost * (1 + pb.margin))]]
       : []),
+    ...exteriorLines(quote.exterior, pb).map((l) => [`${l.label} (outside)`, +l.qty.toFixed(1), l.unit, '', '', money(l.cost), money(l.price)]),
     ...(quote.sundriesCost > 0
       ? [[`Sundries (${(pb.sundriesPct * 100).toFixed(0)}% of paint)`, '', '', '', '', money(quote.sundriesCost), money(quote.sundriesCost * (1 + pb.margin))]]
       : []),
@@ -242,6 +267,8 @@ function breakdownRows(groups: QuoteGroup[], quote: Quote, pb: PriceBook, addOns
         money(g.heavyPrepCost),
         money(g.heavyPrepCost * (1 + pb.margin)),
       ]);
+    for (const l of exteriorLines(g.exterior, pb))
+      rows.push([g.title, g.detail ?? '', l.label, +l.qty.toFixed(1), l.unit, '', '', money(l.cost), money(l.price)]);
     for (const [label, c] of [
       ['Sundries', g.sundriesCost],
       ['Overhead', g.overheadCost],

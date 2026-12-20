@@ -61,6 +61,12 @@ export interface PriceBook {
   /** Overhead — truck, insurance, office — as a share of the job's cost,
    *  added before the markup. 0 = not added. */
   overheadPct: number;
+  /** Outside work, all-in cost before markup (like trim): siding and decks
+   *  per SF, fascia and soffit per LF. */
+  sidingRate: number;
+  fasciaRate: number;
+  soffitRate: number;
+  deckRate: number;
 }
 
 export const ONTARIO_DEFAULTS: PriceBook = {
@@ -90,6 +96,10 @@ export const ONTARIO_DEFAULTS: PriceBook = {
   simpleWallRate: 4,
   sundriesPct: 0,
   overheadPct: 0,
+  sidingRate: 1.6,
+  fasciaRate: 2.25,
+  soffitRate: 3,
+  deckRate: 1.5,
 };
 
 const KEY = 'pt:v1:pricebook';
