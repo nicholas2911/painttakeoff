@@ -141,7 +141,7 @@ No visible change. Order:
 Each step is its own commit and can ship on its own. Gate: identical quote
 totals on the sample plans before and after (the bench already records them).
 
-**Progress (branch `phase-1-paint-tool`, not pushed):**
+**Done (branch `phase-1-paint-tool`, not pushed; 2026-12-20):**
 - 1.1 done (4dceb41): Paint's files moved into `src/tools/paint/`; `business.ts`
   went to `src/invoice/`.
 - 1.2 done (a3a7cdb): `TradeTool` contract + registry; measure choices, their
@@ -155,9 +155,24 @@ totals on the sample plans before and after (the bench already records them).
   ~3,550 lines.
 - 1.5 done (c6726a2): the measurement list and right-click menu take slots
   (`rowExtra`, `panelExtra`, `extra`) that Paint fills; `fmtMoney` is core.
-- Still to do: the "Outside" filter and totals in the list (exterior),
-  templates in New Project, the dashboard's wall-area figure, and step 7
-  (shortcuts, totals bar, toolbar buttons from the registry).
+- 1.6 done (120c262): the list's Outside section and chip come from the
+  tool's labelled choice groups; Paint writes the filter's totals line.
+- 1.7 done (7f725e6): job templates are core (`src/templates.ts`); each tool
+  lists its per-project keys and describes its parts.
+- 1.8 done (723d724): the dashboard card's line ("1,024 sq ft net walls")
+  comes from `TradeTool.projectCardLine`.
+- 1.9 done (3704952): App talks to the active tool through `ToolHost` /
+  `ToolSession` (main + settings windows, its keys, totals-bar numbers, job
+  price, invoice lines, list/menu slots, windows). Session hooks are listed
+  in `tools/sessions.ts`, apart from the light `TradeTool` definitions, so
+  unit tests and core helpers never load a tool's windows.
+- Result: no core file imports `tools/paint`. Full suite 41/41 and golden
+  totals unchanged after every step.
+- Left for Phase 2 on purpose: the toolbar's "Price book" / "Quote" button
+  labels and the totals bar's shape (walls / ceilings / trim / doors /
+  windows / outside) are still Paint-shaped; they become the per-tool tab
+  in the Phase 2 workspace. `MeasureChoice` is still Paint's choice ids,
+  and the Count card's "Doors & frames" wording is Paint's.
 
 ### Phase 2 — the Tool Box shell
 - Welcome screen (no sign-in yet); home with "Your tools", recent projects,
