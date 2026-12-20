@@ -52,14 +52,9 @@ import { judgeScale, readDimensions, type DimMeasure } from './pdf/dimensionChec
 import { LOW_DPI, readScanInfo, type ScanInfo } from './pdf/scanCheck';
 import { areaLabelsFromLines, printedAreaInRoom, type AreaLabel } from './pdf/areaLabels';
 import { roomNameInRoom } from './pdf/roomNames';
-import { loadPaintCodes, paintCodeOf, savePaintCodes, withPaintCode, type PaintCode } from './tools/paint/paintCodes';
-import PaintCodesModal from './tools/paint/views/PaintCodesModal';
-import { paintOrder } from './tools/paint/materials';
-import { loadProposal, saveProposal, scopeLines, taxPhrase, unitPrices, type ProposalDraft } from './tools/paint/proposal';
-import ProposalView from './tools/paint/views/ProposalView';
-import WorkOrderView from './tools/paint/views/WorkOrderView';
+import { withPaintCode } from './tools/paint/paintCodes';
+import { usePaintTool } from './tools/paint/usePaintTool';
 import { copyMeasurements } from './measure/copyPages';
-import { loadWorkOrderNotes, saveWorkOrderNotes, workOrder } from './tools/paint/workOrder';
 import {
   floodFillFromBarrier,
   maskPixelCount,
@@ -72,13 +67,7 @@ import type { PagePoint, ToolMode, UpdateState, ViewTransform } from './types';
 import pkg from '../package.json';
 import Toolbar from './components/Toolbar';
 import { useEscape } from './useEscape';
-
-/** YYYY-MM-DD in the user's own time zone (toISOString is UTC, so after
- *  about 7 pm in Ontario it gave tomorrow's date). */
-function localDay(d: Date): string {
-  const p = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
-}
+import { localDay } from './dates';
 import TitleBar from './components/TitleBar';
 import Viewer, { type ViewerHandle, type PageRaster } from './components/Viewer';
 import StepBar from './components/StepBar';
@@ -98,8 +87,6 @@ import QuickAreaCard, { conventionAreas, matchConvention, type AreaConvention, t
 import CountCard from './components/CountCard';
 import { findSymbols, countRasterScale } from './measure/symbolMatch';
 import OpeningPopover from './components/OpeningPopover';
-import PriceBookModal from './tools/paint/views/PriceBookModal';
-import QuoteView from './tools/paint/views/QuoteView';
 import HistoryPanel from './components/HistoryPanel';
 import CardActionSheet from './components/CardActionSheet';
 import InvoiceView from './components/InvoiceView';
@@ -111,35 +98,16 @@ import {
   type InvoiceDraft,
   type InvoiceLine,
 } from './invoice/invoiceModel';
-import { loadPriceBook, savePriceBook, type PriceBook } from './tools/paint/priceBook';
 import { loadBusiness, saveBusiness, taxRowsFor, type BusinessProfile } from './invoice/business';
-import {
-  addTotals,
-  exteriorLines,
-  NO_TOTALS,
-  computeQuote,
-  computeGroups,
-  pageTotals,
-  priceAddOns,
-  ADD_ON_SOURCES,
-  loadQuoteOverrides,
-  saveQuoteOverrides,
-  loadAddOns,
-  saveAddOns,
-  type QuoteGrouping,
-  type ManualAddOn,
-} from './tools/paint/quote';
-import { exportQuoteXlsx } from './tools/paint/excel';
-import TotalsBar, { type TotalsBarNumbers } from './components/TotalsBar';
+import { pageTotals } from './tools/paint/quote';
+import TotalsBar from './components/TotalsBar';
 import MeasureMenu from './components/MeasureMenu';
 import JumpToSheet from './components/JumpToSheet';
 import SavedIndicator from './components/SavedIndicator';
 import TemplateModal from './tools/paint/views/TemplateModal';
 import { applyTemplate, saveTemplateFrom } from './tools/paint/templates';
-import { exteriorParts, hasExterior } from './tools/paint/exterior';
 import { choiceName, measureChoices, shapeOf, type MeasureChoice } from './measure/choices';
 import { activeTool } from './tools/registry';
-import { loadQuoteExtras, priceOptions, saveQuoteExtras, type FinishOption, type QuoteExtras } from './tools/paint/options';
 import {
   PROJECT_EXT,
   applyProjectImport,
@@ -332,14 +300,7 @@ export default function App() {
   const [pendingOpeningShown, setPendingOpeningShown] = useState<PagePoint | null>(null);
   const [openingSizes, setOpeningSizes] = useState<OpeningSizes>(() => loadOpeningSizes());
   const [deduct, setDeduct] = useState(true);
-  const [priceBook, setPriceBook] = useState<PriceBook>(() => loadPriceBook());
-  const [priceBookOpen, setPriceBookOpen] = useState(false);
-  const [paintCodes, setPaintCodesState] = useState<PaintCode[]>([]);
-  const [paintCodesOpen, setPaintCodesOpen] = useState(false);
-  const [proposalOpen, setProposalOpen] = useState(false);
-  const [proposal, setProposalState] = useState<ProposalDraft | null>(null);
   const [business, setBusiness] = useState<BusinessProfile>(() => loadBusiness());
-  const [quoteOpen, setQuoteOpen] = useState(false);
   // ---------- projects / dashboard ----------
   const [projects, setProjects] = useState<ProjectMeta[]>(() => loadProjects());
   const [currentProject, setCurrentProject] = useState<ProjectMeta | null>(null);
@@ -2002,6 +1963,64 @@ export default function App() {
     }
   }, [mode, scale, cancelQa]);
 
+  // ---------- the Paint tool ----------
+  // ---------- quote ----------
+  const quotePages = useMemo(() => {
+    if (!plan) return [];
+    return Object.entries(measurements)
+      .map(([p, items]) => ({
+        pageNum: parseInt(p, 10),
+        items,
+        defaultHeightM,
+        deduct: loadDeductOpenings(plan.fingerprint, parseInt(p, 10)),
+      }))
+      // Pages removed via Edit pages keep their data (in case they're added
+      // back) but must not count — same rule as the panel and dashboard.
+      .filter(
+        (pg) => pg.items.length > 0 && (selectedPages.length === 0 || selectedPages.includes(pg.pageNum - 1)),
+      );
+  }, [plan, measurements, defaultHeightM, selectedPages]);
+
+  const pageLabelOf = useCallback((n: number) => pageLabel(pagePropsMap, n), [pagePropsMap]);
+  const saveDocPdf = useCallback(async (suffix: string, what: string) => {
+    if (!currentProject) return;
+    const base = currentProject.name.replace(/[^a-z0-9-_ ]/gi, '').trim() || 'project';
+    const bridge = window.painttakeoff;
+    if (bridge?.printPdf) {
+      try {
+        const out = await bridge.printPdf(`${base}-${suffix}.pdf`);
+        showToast(`${what} saved to ${out}`);
+      } catch (err) {
+        console.error(err);
+        showToast('Couldn’t save the PDF — try again.');
+      }
+    } else {
+      window.print();
+    }
+  }, [currentProject, showToast]);
+  // The invoice is core; Paint supplies its lines. (A ref: startInvoice is
+  // defined further down and itself needs Paint's lines.)
+  const startInvoiceRef = useRef<() => void>(() => {});
+  const createInvoice = useCallback(() => startInvoiceRef.current(), []);
+  const onBusinessChange = useCallback((b: BusinessProfile) => {
+    setBusiness(b);
+    saveBusiness(b);
+  }, []);
+  const paint = usePaintTool({
+    plan,
+    currentProject,
+    quotePages,
+    pageMeasurements,
+    defaultHeightM,
+    deduct,
+    pageLabelOf,
+    business,
+    onBusinessChange,
+    showToast,
+    saveDocPdf,
+    onCreateInvoice: createInvoice,
+  });
+
   // ---------- keyboard ----------
   useEffect(() => {
     // Typing in a box: text inputs, text areas, dropdowns, sliders and the
@@ -2132,7 +2151,7 @@ export default function App() {
         case 'q':
           if (plan) {
             setMeasureMenu(null);
-            setQuoteOpen(true);
+            paint.openQuote();
           }
           break;
         case 'p':
@@ -2244,7 +2263,7 @@ export default function App() {
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('blur', onBlur);
     };
-  }, [pageNum, plan, scale, flow.step, mode, selectedId, liveMeasure, gotoPage, pageOffset, changeMode, resetInteraction, deleteActiveMeasurement, undoStep, redoStep, qa, qaValues, qaBusy, acceptQa, cancelQa, showToast]);
+  }, [pageNum, plan, scale, flow.step, mode, selectedId, liveMeasure, gotoPage, pageOffset, changeMode, resetInteraction, deleteActiveMeasurement, undoStep, redoStep, qa, qaValues, qaBusy, acceptQa, cancelQa, showToast, paint.openQuote]);
 
   // ---------- overlay images for Quick Area ----------
   const getImage = useCallback((url: string): HTMLImageElement => {
@@ -2292,174 +2311,16 @@ export default function App() {
     } catch { /* non-fatal */ }
   }, []);
 
-  // ---------- quote ----------
-  const quotePages = useMemo(() => {
-    if (!plan) return [];
-    return Object.entries(measurements)
-      .map(([p, items]) => ({
-        pageNum: parseInt(p, 10),
-        items,
-        defaultHeightM,
-        deduct: loadDeductOpenings(plan.fingerprint, parseInt(p, 10)),
-      }))
-      // Pages removed via Edit pages keep their data (in case they're added
-      // back) but must not count — same rule as the panel and dashboard.
-      .filter(
-        (pg) => pg.items.length > 0 && (selectedPages.length === 0 || selectedPages.includes(pg.pageNum - 1)),
-      );
-  }, [plan, measurements, defaultHeightM, selectedPages]);
-
-  // ---------- per-quote overrides + manual add-ons ----------
-  // Project-scoped, NOT the global Price Book: flipping paint grade / heavy
-  // prep / high ceiling from the Quote view affects only this project. The
-  // saved Price Book defaults for future projects are untouched.
-  const [quoteOverrides, setQuoteOverridesState] = useState<Partial<PriceBook>>({});
-  const [addOns, setAddOnsState] = useState<ManualAddOn[]>([]);
-  useEffect(() => {
-    if (currentProject) {
-      setQuoteOverridesState(loadQuoteOverrides(currentProject.id));
-      setAddOnsState(loadAddOns(currentProject.id));
-      setPaintCodesState(loadPaintCodes(currentProject.id));
-      setProposalState(loadProposal(currentProject.id));
-      setQuoteExtrasState(loadQuoteExtras(currentProject.id));
-    } else {
-      setProposalState(null);
-      setQuoteOverridesState({});
-      setAddOnsState([]);
-      setPaintCodesState([]);
-    }
-  }, [currentProject]);
-
-  const setPaintCodes = useCallback(
-    (codes: PaintCode[]) => {
-      setPaintCodesState(codes);
-      if (currentProject) savePaintCodes(currentProject.id, codes);
-    },
-    [currentProject],
-  );
-  /** How many measurements (in the project's pages) use each paint code. */
-  const paintCodeUsage = useMemo(() => {
-    const out: Record<string, number> = {};
-    for (const pg of quotePages)
-      for (const m of pg.items) {
-        const code = paintCodeOf(m);
-        if (code) out[code] = (out[code] ?? 0) + 1;
-      }
-    return out;
-  }, [quotePages]);
-
-  const effectivePriceBook = useMemo<PriceBook>(
-    () => ({ ...priceBook, ...quoteOverrides }),
-    [priceBook, quoteOverrides],
-  );
-
-  const setQuoteOverride = useCallback(
-    (patch: Partial<PriceBook>) => {
-      if (!currentProject) return;
-      setQuoteOverridesState((prev) => {
-        const next = { ...prev, ...patch };
-        saveQuoteOverrides(currentProject.id, next);
-        return next;
-      });
-    },
-    [currentProject],
-  );
-
-  const resetQuoteOverrides = useCallback(() => {
-    if (!currentProject) return;
-    setQuoteOverridesState({});
-    saveQuoteOverrides(currentProject.id, {});
-  }, [currentProject]);
-
-  const addAddOn = useCallback(
-    (a: Omit<ManualAddOn, 'id'>) => {
-      if (!currentProject) return;
-      setAddOnsState((prev) => {
-        const next = [...prev, { ...a, id: newId() }];
-        saveAddOns(currentProject.id, next);
-        return next;
-      });
-    },
-    [currentProject],
-  );
-
-  const updateAddOn = useCallback(
-    (id: string, patch: Partial<ManualAddOn>) => {
-      if (!currentProject) return;
-      setAddOnsState((prev) => {
-        const next = prev.map((a) => (a.id === id ? { ...a, ...patch } : a));
-        saveAddOns(currentProject.id, next);
-        return next;
-      });
-    },
-    [currentProject],
-  );
-
-  const removeAddOn = useCallback(
-    (id: string) => {
-      if (!currentProject) return;
-      setAddOnsState((prev) => {
-        const next = prev.filter((a) => a.id !== id);
-        saveAddOns(currentProject.id, next);
-        return next;
-      });
-    },
-    [currentProject],
-  );
-
-  const addOnsPriced = useMemo(() => priceAddOns(addOns, effectivePriceBook), [addOns, effectivePriceBook]);
-
-  const jobTotals = useMemo(
-    () => quotePages.reduce((acc, pg) => addTotals(acc, pageTotals(pg.items, pg.defaultHeightM, pg.deduct)), NO_TOTALS),
-    [quotePages],
-  );
-  const quote = useMemo(() => computeQuote(jobTotals, effectivePriceBook), [jobTotals, effectivePriceBook]);
-
-  // Good / Better / Best: the same job priced per finish option.
-  const [quoteExtras, setQuoteExtrasState] = useState<QuoteExtras>(() => loadQuoteExtras(''));
-  const setQuoteExtras = useCallback(
-    (x: QuoteExtras) => {
-      setQuoteExtrasState(x);
-      if (currentProject) saveQuoteExtras(currentProject.id, x);
-    },
-    [currentProject],
-  );
-  const optionRows = useMemo(
-    () => (quoteExtras.optionsOn ? priceOptions(jobTotals, effectivePriceBook, addOns, quoteExtras.options) : []),
-    [quoteExtras, jobTotals, effectivePriceBook, addOns],
-  );
-
   // Running totals along the bottom: this page and the whole job.
   /** Shift the plan on screen (keeps it still when a bar above the viewer
    *  changes height). An updater, so it applies to the latest view. */
   const panViewBy = useCallback((dx: number, dy: number) => {
     setView((v) => ({ ...v, panX: v.panX + dx, panY: v.panY + dy }));
   }, []);
-  const pageBarTotals = useMemo((): TotalsBarNumbers => {
-    const t = pageTotals(pageMeasurements, defaultHeightM, deduct);
-    return {
-      wallSF: t.netWallM2 * 10.7639,
-      ceilingSF: t.ceilingM2 * 10.7639,
-      trimLF: t.trimM * 3.28084,
-      doors: t.doorCount,
-      windows: t.windowCount,
-      outside: exteriorParts(t.exterior),
-    };
-  }, [pageMeasurements, defaultHeightM, deduct]);
-  const jobBarTotals: TotalsBarNumbers = {
-    wallSF: quote.netWallSF,
-    ceilingSF: quote.ceilings.qty,
-    trimLF: quote.trim.qty,
-    doors: quote.items.doors,
-    windows: quote.items.windows,
-    outside: exteriorParts(quote.exterior),
-  };
-
   // Optional: draw measurement names on the plan instead of just lengths.
   const [showNamesOnPlan, setShowNamesOnPlan] = useState(false);
 
   // ---------- page properties (custom labels + rotation) ----------
-  const pageLabelOf = useCallback((n: number) => pageLabel(pagePropsMap, n), [pagePropsMap]);
   const currentPageRotation = pageRotation(pagePropsMap, pageNum);
   const [pageRenameOpen, setPageRenameOpen] = useState(false);
   useEscape(() => setPageRenameOpen(false), pageRenameOpen);
@@ -2649,62 +2510,11 @@ export default function App() {
     setSelectedId(null);
   }, []);
 
-  // Quote breakdown grouping: whole project (default) / per room / per page.
-  const [quoteGrouping, setQuoteGrouping] = useState<QuoteGrouping>('project');
-  const quoteGroups = useMemo(
-    () => computeGroups(quotePages, effectivePriceBook, quoteGrouping, pageLabelOf, paintCodes),
-    [quotePages, effectivePriceBook, quoteGrouping, pageLabelOf, paintCodes],
-  );
-  // The paint order always comes from the per-code breakdown, whatever
-  // breakdown the quote is showing.
-  const codeGroups = useMemo(
-    () => computeGroups(quotePages, effectivePriceBook, 'code', pageLabelOf, paintCodes),
-    [quotePages, effectivePriceBook, pageLabelOf, paintCodes],
-  );
-  const paintOrderLines = useMemo(
-    () => paintOrder(codeGroups, paintCodes, effectivePriceBook),
-    [codeGroups, paintCodes, effectivePriceBook],
-  );
-
-  // ---------- client proposal ----------
-  const setProposal = useCallback(
-    (d: ProposalDraft) => {
-      setProposalState(d);
-      if (currentProject) saveProposal(currentProject.id, d);
-    },
-    [currentProject],
-  );
-  const saveDocPdf = useCallback(async (suffix: string, what: string) => {
-    if (!currentProject) return;
-    const base = currentProject.name.replace(/[^a-z0-9-_ ]/gi, '').trim() || 'project';
-    const bridge = window.painttakeoff;
-    if (bridge?.printPdf) {
-      try {
-        const out = await bridge.printPdf(`${base}-${suffix}.pdf`);
-        showToast(`${what} saved to ${out}`);
-      } catch (err) {
-        console.error(err);
-        showToast('Couldn’t save the PDF — try again.');
-      }
-    } else {
-      window.print();
-    }
-  }, [currentProject, showToast]);
-  const saveProposalPdf = useCallback(() => saveDocPdf('proposal', 'Proposal'), [saveDocPdf]);
-
-  // ---------- crew work order ----------
-  const [workOrderOpen, setWorkOrderOpen] = useState(false);
-  const [workOrderNotes, setWorkOrderNotes] = useState('');
-  const crewOrder = useMemo(
-    () => (workOrderOpen ? workOrder(quotePages, effectivePriceBook, pageLabelOf, paintCodes) : null),
-    [workOrderOpen, quotePages, effectivePriceBook, pageLabelOf, paintCodes],
-  );
-
   // ---------- card actions + invoice ----------
   const openProjectWithQuote = useCallback(
     async (id: string) => {
       await openProject(id);
-      setQuoteOpen(true);
+      paint.openQuote();
     },
     [openProject],
   );
@@ -2722,90 +2532,26 @@ export default function App() {
     [editingProject, showToast],
   );
 
-  /** Invoice lines from the current quote — everything in QUOTE PRICE,
-   *  manual add-ons included. */
-  const buildInvoiceLines = useCallback((): InvoiceLine[] => {
-    const round2 = (x: number) => Math.round(x * 100) / 100;
-    const lines: InvoiceLine[] = [];
-    if (quote.walls.qty > 0)
-      lines.push({
-        description: `Walls — prep & paint, ${effectivePriceBook.coats} coats`,
-        qty: `${Math.round(quote.walls.qty).toLocaleString()} SF`,
-        amount: round2(quote.walls.price),
-      });
-    if (quote.ceilings.qty > 0)
-      lines.push({
-        description: 'Ceilings — paint',
-        qty: `${Math.round(quote.ceilings.qty).toLocaleString()} SF`,
-        amount: round2(quote.ceilings.price),
-      });
-    if (quote.trim.qty > 0)
-      lines.push({
-        description: 'Trim / baseboard',
-        qty: `${Math.round(quote.trim.qty).toLocaleString()} LF`,
-        amount: round2(quote.trim.price),
-      });
-    if (quote.items.price > 0)
-      lines.push({
-        description: 'Doors & frames / window casings',
-        qty: [quote.items.doors ? `${quote.items.doors} door${quote.items.doors === 1 ? '' : 's'}` : '', quote.items.windows ? `${quote.items.windows} window${quote.items.windows === 1 ? '' : 's'}` : ''].filter(Boolean).join(', '),
-        amount: round2(quote.items.price),
-      });
-    if (quote.heavyPrepCost > 0)
-      lines.push({
-        description: 'Heavy prep',
-        qty: '',
-        amount: round2(quote.heavyPrepCost * (1 + effectivePriceBook.margin)),
-      });
-    for (const l of exteriorLines(quote.exterior, effectivePriceBook))
-      lines.push({
-        description: `${l.label} (outside)`,
-        qty: `${Math.round(l.qty).toLocaleString()} ${l.unit}`,
-        amount: round2(l.price),
-      });
-    if (quote.sundriesCost > 0)
-      lines.push({
-        description: 'Sundries (tape, plastic, caulk, filler)',
-        qty: '',
-        amount: round2(quote.sundriesCost * (1 + effectivePriceBook.margin)),
-      });
-    if (quote.overheadCost > 0)
-      lines.push({
-        description: 'Overhead',
-        qty: '',
-        amount: round2(quote.overheadCost * (1 + effectivePriceBook.margin)),
-      });
-    for (const a of addOnsPriced.items) {
-      const unit = ADD_ON_SOURCES.find(([s]) => s === a.source)?.[2] ?? '';
-      lines.push({
-        description: a.label,
-        qty: a.source === 'flat' ? '' : `${a.qty.toLocaleString()} ${unit}`,
-        amount: round2(a.price),
-      });
-    }
-    return lines;
-  }, [quote, effectivePriceBook, addOnsPriced]);
-
   /** Does a saved invoice still match the quote it was made from? */
   const invoiceIsStale = useCallback(
     (d: InvoiceDraft) => {
-      const fresh = buildInvoiceLines();
+      const fresh = paint.buildInvoiceLines();
       const sum = (ls: InvoiceLine[]) => Math.round(ls.reduce((s, l) => s + l.amount, 0) * 100);
       return sum(fresh) !== sum(d.lines);
     },
-    [buildInvoiceLines],
+    [paint],
   );
 
   /** Build an invoice draft from the current quote + project. */
   const startInvoice = useCallback(() => {
     if (!currentProject) return;
     const existing = loadInvoiceDraft(currentProject.id);
-    setQuoteOpen(false);
+    paint.closeQuote();
     if (existing) {
       setInvoiceDraft(existing);
       return;
     }
-    const lines = buildInvoiceLines();
+    const lines = paint.buildInvoiceLines();
     // Reserve the number now (not when the PDF is saved) — otherwise a
     // second project's invoice, opened before this one is saved, gets the
     // same number.
@@ -2829,7 +2575,8 @@ export default function App() {
     };
     setInvoiceDraft(draft);
     saveInvoiceDraft(currentProject.id, draft);
-  }, [currentProject, buildInvoiceLines, business]);
+  }, [currentProject, paint, business]);
+  startInvoiceRef.current = startInvoice;
 
   const saveInvoicePdf = useCallback(async () => {
     if (!invoiceDraft || !currentProject) return;
@@ -2858,23 +2605,6 @@ export default function App() {
     commitInvoiceNumber(committed);
   }, [invoiceDraft, currentProject, showToast]);
 
-
-  const handleExportQuote = useCallback(() => {
-    if (!plan) return;
-    const base = plan.name.replace(/\.pdf$/i, '').replace(/[^a-z0-9-_ ]/gi, '').trim() || 'quote';
-    const date = localDay(new Date());
-    exportQuoteXlsx({
-      fileName: `${base}-quote-${date}.xlsx`,
-      pages: quotePages,
-      quote,
-      priceBook: effectivePriceBook,
-      groups: quoteGroups,
-      addOns: addOnsPriced.items,
-      paintOrder: paintOrderLines,
-      options: optionRows.map((r) => ({ ...r.option, price: r.price, current: r.current })),
-    });
-    showToast('Quote spreadsheet downloaded.');
-  }, [plan, quotePages, quote, effectivePriceBook, quoteGroups, addOnsPriced, paintOrderLines, optionRows, showToast]);
 
   const areaOverlays = useMemo<AreaOverlay[]>(() => {    const list: AreaOverlay[] = [];
     const pushRooms = (items: Measurement[], opacity: number) => {
@@ -3273,8 +3003,8 @@ export default function App() {
             return !open;
           })
         }
-        onOpenPriceBook={() => setPriceBookOpen(true)}
-        onOpenQuote={() => setQuoteOpen(true)}
+        onOpenPriceBook={paint.openPriceBook}
+        onOpenQuote={paint.openQuote}
         onOpenPages={() => setShowPagePicker('edit')}
         onGoHome={() => void goHome()}
         pageCustomLabel={pagePropsMap[pageNum]?.label ?? ''}
@@ -3454,9 +3184,9 @@ export default function App() {
             showNamesOnPlan={showNamesOnPlan}
             onToggleShowNames={() => setShowNamesOnPlan((v) => !v)}
             onSetHeight={setMeasurementHeight}
-            paintCodes={paintCodes}
+            paintCodes={paint.paintCodes}
             onSetPaintCode={setMeasurementPaintCode}
-            onOpenPaintCodes={() => setPaintCodesOpen(true)}
+            onOpenPaintCodes={paint.openPaintCodes}
             onSetOpeningSf={setOpeningSf}
             onSetOpeningAssignment={setOpeningAssignment}
             onSetCountAs={setCountAs}
@@ -3501,7 +3231,7 @@ export default function App() {
               atStrictest={!run || run.step <= 0}
               atLoosest={!run || run.step >= COUNT_STEPS.length - 1}
               openingDoors={activeMeasurements.filter((m) => m.kind === 'opening' && m.openType === 'door').length}
-              pricingOn={effectivePriceBook.doorsFrames}
+              pricingOn={paint.priceBook.doorsFrames}
               onRename={(label) => sel && updateActiveCount(sel.id, { label })}
               onCountAs={(countAs) => sel && updateActiveCount(sel.id, { countAs })}
               onStricter={() => run && void runCount(run.box, run.step - 1, run.id)}
@@ -3583,7 +3313,7 @@ export default function App() {
             m={m}
             x={measureMenu.x}
             y={measureMenu.y}
-            paintCodes={paintCodes}
+            paintCodes={paint.paintCodes}
             rooms={pageMeasurements
               .filter((x) => (x.kind === 'length' && ['wall', 'siding'].includes(x.purpose ?? 'wall')) || x.kind === 'area')
               .map((x) => ({ id: x.id, label: x.label }))}
@@ -3604,12 +3334,12 @@ export default function App() {
           <span className="hint">{loading ? 'Opening your plan…' : ''}</span>
         ) : (
           <TotalsBar
-            page={pageBarTotals}
-            job={jobBarTotals}
-            price={quote.totalPrice + addOnsPriced.price}
+            page={paint.pageBarTotals}
+            job={paint.jobBarTotals}
+            price={paint.jobPrice}
             units={units}
             pageLabel={pageLabelOf(pageNum)}
-            onOpenQuote={() => setQuoteOpen(true)}
+            onOpenQuote={paint.openQuote}
           />
         )}
         {toast && <span className="toast">{toast}</span>}
@@ -3769,100 +3499,7 @@ export default function App() {
           </div>
         </div>
       )}
-      {proposalOpen && proposal && currentProject && (
-        <ProposalView
-          business={business}
-          client={currentProject.company ?? ''}
-          projectName={currentProject.name}
-          scope={scopeLines(quote, effectivePriceBook, codeGroups, addOnsPriced.items)}
-          unitPrices={unitPrices(effectivePriceBook, hasExterior(quote.exterior))}
-          totalPrice={quote.totalPrice + addOnsPriced.price}
-          options={optionRows.map((r) => ({ name: r.option.name, note: r.option.note, price: r.price, current: r.current }))}
-          taxPhrase={taxPhrase(taxRowsFor(business.province))}
-          draft={proposal}
-          onChange={setProposal}
-          onSavePdf={saveProposalPdf}
-          onClose={() => setProposalOpen(false)}
-        />
-      )}
-      {workOrderOpen && crewOrder && currentProject && (
-        <WorkOrderView
-          business={business}
-          client={currentProject.company ?? ''}
-          projectName={currentProject.name}
-          order={crewOrder}
-          paint={paintOrderLines}
-          codes={paintCodes}
-          notes={workOrderNotes}
-          onNotesChange={(v) => {
-            setWorkOrderNotes(v);
-            saveWorkOrderNotes(currentProject.id, v);
-          }}
-          onSavePdf={() => void saveDocPdf('work-order', 'Work order')}
-          onClose={() => setWorkOrderOpen(false)}
-        />
-      )}
-      {paintCodesOpen && (
-        <PaintCodesModal
-          codes={paintCodes}
-          usage={paintCodeUsage}
-          onChange={setPaintCodes}
-          onClose={() => setPaintCodesOpen(false)}
-        />
-      )}
-      {priceBookOpen && (
-        <PriceBookModal
-          book={priceBook}
-          onChange={(b) => {
-            setPriceBook(b);
-            savePriceBook(b);
-          }}
-          business={business}
-          onBusinessChange={(b) => {
-            setBusiness(b);
-            saveBusiness(b);
-          }}
-          onClose={() => setPriceBookOpen(false)}
-        />
-      )}
-      {quoteOpen && (
-        <QuoteView
-          onCreateProposal={() => {
-            setQuoteOpen(false);
-            setProposalOpen(true);
-          }}
-          onCreateWorkOrder={
-            currentProject
-              ? () => {
-                  setWorkOrderNotes(loadWorkOrderNotes(currentProject.id));
-                  setQuoteOpen(false);
-                  setWorkOrderOpen(true);
-                }
-              : undefined
-          }
-          paintOrder={paintOrderLines}
-          projectName={currentProject?.name ?? plan?.name ?? 'project'}
-          quote={quote}
-          grouping={quoteGrouping}
-          groups={quoteGroups}
-          onGroupingChange={setQuoteGrouping}
-          onExport={handleExportQuote}
-          onCreateInvoice={startInvoice}
-          onClose={() => setQuoteOpen(false)}
-          priceBook={effectivePriceBook}
-          overrides={quoteOverrides}
-          onOverrideChange={setQuoteOverride}
-          onResetOverrides={resetQuoteOverrides}
-          addOns={addOnsPriced.items}
-          onAddAddOn={addAddOn}
-          onUpdateAddOn={updateAddOn}
-          onRemoveAddOn={removeAddOn}
-          extras={quoteExtras}
-          optionRows={optionRows}
-          onExtrasChange={setQuoteExtras}
-          onUseOption={(o: FinishOption) => setQuoteOverride({ paintGrade: o.paintGrade, coats: o.coats })}
-        />
-      )}
+      {paint.windows}
       {cardAction && (
         <CardActionSheet
           project={cardAction}
@@ -3903,7 +3540,7 @@ export default function App() {
           draft={invoiceDraft}
           stale={invoiceIsStale(invoiceDraft)}
           onRebuild={() => {
-            const d = { ...invoiceDraft, lines: buildInvoiceLines(), subtotalOverride: null, totalOverride: null };
+            const d = { ...invoiceDraft, lines: paint.buildInvoiceLines(), subtotalOverride: null, totalOverride: null };
             setInvoiceDraft(d);
             saveInvoiceDraft(currentProject.id, d);
           }}
