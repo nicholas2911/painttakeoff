@@ -141,6 +141,24 @@ No visible change. Order:
 Each step is its own commit and can ship on its own. Gate: identical quote
 totals on the sample plans before and after (the bench already records them).
 
+**Progress (branch `phase-1-paint-tool`, not pushed):**
+- 1.1 done (4dceb41): Paint's files moved into `src/tools/paint/`; `business.ts`
+  went to `src/invoice/`.
+- 1.2 done (a3a7cdb): `TradeTool` contract + registry; measure choices, their
+  colours and groups come from the tool.
+- 1.3 done (8a83a4e): tool data lives under `m.tools.<tool>`. Decision: only
+  the paint code moved (`m.tools.paint.code`). Purpose, sides and count-as stay
+  core, because every trade reads them (a wall is a wall to drywall too).
+  Old files are converted in memory on load.
+- 1.4 done (fbe3dfb): `usePaintTool` hook holds Paint's state, pricing and
+  windows. App gives it a small `PaintHost`; App.tsx went from ~3,900 to
+  ~3,550 lines.
+- 1.5 done (c6726a2): the measurement list and right-click menu take slots
+  (`rowExtra`, `panelExtra`, `extra`) that Paint fills; `fmtMoney` is core.
+- Still to do: the "Outside" filter and totals in the list (exterior),
+  templates in New Project, the dashboard's wall-area figure, and step 7
+  (shortcuts, totals bar, toolbar buttons from the registry).
+
 ### Phase 2 — the Tool Box shell
 - Welcome screen (no sign-in yet); home with "Your tools", recent projects,
   "More tools".
