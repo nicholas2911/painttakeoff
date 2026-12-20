@@ -212,7 +212,7 @@ export default function Dashboard(props: {
                     <div className="dash-thumb dash-thumb-empty">PDF</div>
                   )}
                   <div className="dash-card-body">
-                    <div className="dash-card-name">{p.name}</div>
+                    <div className="dash-card-name" title={p.name}>{p.name}</div>
                     {p.company && <div className="dash-card-company">{p.company}</div>}
                     <div className="dash-card-meta">
                       {fmtDate(p.modifiedAt)} · {p.pages.length} of {p.numPages} pages
@@ -224,10 +224,13 @@ export default function Dashboard(props: {
                   <button
                     className="mp-trash dash-delete"
                     title="Delete project"
+                    aria-label={`Delete ${p.name}`}
                     onClick={(e) => {
                       e.stopPropagation();
                       props.onDeleteProject(p.id);
                     }}
+                    // Enter/Space here mean this button, not the card.
+                    onKeyDown={(e) => e.stopPropagation()}
                   >
                     🗑
                   </button>

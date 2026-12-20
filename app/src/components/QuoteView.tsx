@@ -1,3 +1,5 @@
+import { parseNumber } from './NumberBox';
+import { useEscape } from '../useEscape';
 import { useEffect, useState } from 'react';
 import { packText, paintOrderText, type PaintOrderLine } from '../quote/materials';
 import type { AddOnPriced, AddOnSource, ManualAddOn, Quote, QuoteGroup, QuoteGrouping } from '../quote/quote';
@@ -19,8 +21,9 @@ function PctInput(props: { value: number; onChange(v: number): void }) {
   const [text, setText] = useState(String(Math.round((props.value ?? 0) * 1000) / 10));
   useEffect(() => setText(String(Math.round((props.value ?? 0) * 1000) / 10)), [props.value]);
   const commit = () => {
-    const v = parseFloat(text);
-    const next = Number.isFinite(v) ? Math.min(100, Math.max(0, v)) / 100 : 0;
+    const v = parseNumber(text);
+    // Junk or an empty box keeps what was there.
+    const next = Number.isFinite(v) ? Math.min(100, Math.max(0, v)) / 100 : (props.value ?? 0);
     if (Math.abs(next - (props.value ?? 0)) > 1e-9) props.onChange(next);
     else setText(String(Math.round((props.value ?? 0) * 1000) / 10));
   };
@@ -81,20 +84,14 @@ export default function QuoteView(props: {
     label: '',
     qty: '',
   });
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') props.onClose();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [props]);
+  useEscape(props.onClose);
 
   const addOnsCost = props.addOns.reduce((s, a) => s + a.cost, 0);
   const addOnsPrice = props.addOns.reduce((s, a) => s + a.price, 0);
   const grandTotalPrice = q.totalPrice + addOnsPrice;
 
   const submitAddOn = () => {
-    const qty = parseFloat(newAddOn.qty);
+    const qty = parseNumber(newAddOn.qty);
     if (!Number.isFinite(qty) || qty === 0) return;
     const sourceLabel = ADD_ON_SOURCES.find(([s]) => s === newAddOn.source)?.[1] ?? newAddOn.source;
     props.onAddAddOn({ source: newAddOn.source, qty, label: newAddOn.label.trim() || sourceLabel });
@@ -449,12 +446,22 @@ export default function QuoteView(props: {
               onChange={(e) => setNewAddOn({ ...newAddOn, label: e.target.value })}
             />
             <input
-              type="number"
+              type="text"
+              inputMode="decimal"
+              aria-label="Quantity"
               placeholder={ADD_ON_SOURCES.find(([s]) => s === newAddOn.source)?.[2]}
               value={newAddOn.qty}
               onChange={(e) => setNewAddOn({ ...newAddOn, qty: e.target.value })}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') submitAddOn();
+              }}
             />
-            <button className="tool" onClick={submitAddOn}>
+            <button
+              className="tool"
+              onClick={submitAddOn}
+              disabled={!(parseNumber(newAddOn.qty) !== 0 && Number.isFinite(parseNumber(newAddOn.qty)))}
+              title="Type a quantity first"
+            >
               Add
             </button>
           </div>

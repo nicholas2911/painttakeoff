@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEscape } from '../useEscape';
 import type { Measurement } from '../measure/measureStore';
 
 /** One snapshot of a page+layer's measurement set, taken right before a
@@ -27,13 +27,7 @@ export default function HistoryPanel(props: {
   onRevert(items: Measurement[]): void;
   onClose(): void;
 }) {
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') props.onClose();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [props]);
+  useEscape(props.onClose);
 
   const newestFirst = [...props.entries].reverse();
 

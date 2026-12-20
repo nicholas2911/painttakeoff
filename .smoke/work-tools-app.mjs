@@ -101,7 +101,7 @@ await page.waitForTimeout(400);
 const keep = page.getByLabel(/Keep going/);
 check('keep going is off by default', !(await keep.isChecked()));
 await keep.check();
-await page.locator('.qa-card input[type=number]').nth(2).fill('9'); // ceiling 9 ft
+await page.locator('.qa-card input.qa-num').nth(2).fill('9'); // ceiling 9 ft
 await page.waitForTimeout(150);
 check('nothing kept yet', (await mainCount()) === 0);
 await page.mouse.click(...at([735, 330])); // office 3
@@ -109,7 +109,7 @@ await page.waitForTimeout(1500);
 check('clicking the next room keeps the last one', (await mainCount()) === 1);
 const name2 = await page.locator('.qa-name').inputValue();
 check('the next room gets the next name', name2 === 'Room 2', name2);
-const h2 = await page.locator('.qa-card input[type=number]').nth(2).inputValue();
+const h2 = await page.locator('.qa-card input.qa-num').nth(2).inputValue();
 check('…and the ceiling height you set', parseFloat(h2) === 9, h2);
 const inside = at([729, 323]);
 await page.mouse.click(...inside); // inside the same room: refills, keeps nothing

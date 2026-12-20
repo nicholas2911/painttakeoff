@@ -1,3 +1,4 @@
+import { useEscape } from '../useEscape';
 import { useState } from 'react';
 import { FolderIcon } from './icons';
 import { describeTemplate, loadTemplates } from '../quote/templates';
@@ -11,6 +12,7 @@ export default function NewProjectModal(props: {
   onCancel(): void;
   onCreate(name: string, company: string, notes: string, templateId?: string): void;
 }) {
+  useEscape(props.onCancel);
   const [templates] = useState(() => loadTemplates());
   const [templateId, setTemplateId] = useState('');
   const picked = templates.find((t) => t.id === templateId);

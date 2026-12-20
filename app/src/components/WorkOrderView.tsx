@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEscape } from '../useEscape';
 import type { BusinessProfile } from '../quote/business';
 import type { PaintCode } from '../quote/paintCodes';
 import { packText, type PaintOrderLine } from '../quote/materials';
@@ -31,13 +31,7 @@ export default function WorkOrderView(props: {
   const usedCodes = new Set(order.sheets.flatMap((s) => s.rows.map((r) => r.code)).filter(Boolean));
   const codes = props.codes.filter((c) => usedCodes.has(c.code));
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') props.onClose();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [props]);
+  useEscape(props.onClose);
 
   return (
     <div className="modal-backdrop invoice-backdrop">

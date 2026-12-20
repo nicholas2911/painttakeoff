@@ -1,3 +1,4 @@
+import { parseNumber } from './NumberBox';
 import { useState } from 'react';
 import { addExterior, exteriorKindOf, exteriorParts, exteriorQtyOf, NO_EXTERIOR } from '../measure/exterior';
 import type { PaintCode } from '../quote/paintCodes';
@@ -56,7 +57,7 @@ function AreaInput(props: {
       onFocus={() => setText(shown)}
       onChange={(e) => setText(e.target.value)}
       onBlur={() => {
-        const x = text !== null ? parseFloat(text) : NaN;
+        const x = text !== null ? parseNumber(text) : NaN;
         if (Number.isFinite(x) && x >= 0 && x < 10000) {
           props.onCommit(props.units === 'metric' ? x : x / SQFT_PER_M2);
         }
@@ -89,7 +90,9 @@ function HeightInput(props: {
       onBlur={() => {
         // Untouched (just focused and left) → no commit: that would pin a
         // wall that follows the default and add a history entry.
-        const parsed = text !== null && text !== shown ? parseLengthToMeters(text, props.units) : null;
+        let parsed = text !== null && text !== shown ? parseLengthToMeters(text, props.units) : null;
+        // Metric heights are often typed in mm, as plans print them (2400).
+        if (parsed !== null && props.units === 'metric' && parsed >= 100 && /^\s*\d+\s*$/.test(text ?? '')) parsed /= 1000;
         if (parsed !== null && parsed > 0 && parsed < 100) props.onCommit(parsed);
         setText(null);
       }}

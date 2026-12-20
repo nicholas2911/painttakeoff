@@ -1,3 +1,4 @@
+import NumberBox from './NumberBox';
 import { formatArea } from './MeasurementsPanel';
 import type { UnitSystem } from '../measure/units';
 
@@ -106,29 +107,28 @@ export default function QuickAreaCard(props: {
     : 0;
   const pct = (g: number) => `${g > 0 ? '+' : ''}${(g * 100).toFixed(0)}%`;
 
-  const areaToUi = (m2: number) =>
-    units === 'metric' ? parseFloat(m2.toFixed(1)) : Math.round(m2 * SQFT_PER_M2);
+  // Exact values in the box's units; rounding is only for showing them, so
+  // typing 312.5 isn't turned into 313 while you type.
+  const areaToUi = (m2: number) => (units === 'metric' ? m2 : m2 * SQFT_PER_M2);
+  const areaShow = (x: number) => (units === 'metric' ? String(parseFloat(x.toFixed(1))) : String(Math.round(x)));
   const areaFromUi = (x: number) => (units === 'metric' ? x : x / SQFT_PER_M2);
-  const lenToUi = (m: number) =>
-    units === 'metric' ? parseFloat(m.toFixed(2)) : parseFloat((m / 0.3048).toFixed(1));
+  const lenToUi = (m: number) => (units === 'metric' ? m : m / 0.3048);
+  const lenShow = (x: number) => String(parseFloat(x.toFixed(units === 'metric' ? 2 : 2)));
   const lenFromUi = (x: number) => (units === 'metric' ? x : x * 0.3048);
 
   const numInput = (
     value: number,
     onCommit: (x: number) => void,
     width = 90,
+    format: (x: number) => string = lenShow,
   ) => (
-    <input
+    <NumberBox
       className="qa-num"
       style={{ width }}
-      type="number"
-      min="0"
-      step="any"
       value={Number.isFinite(value) ? value : 0}
-      onChange={(e) => {
-        const x = parseFloat(e.target.value);
-        if (!Number.isNaN(x)) onCommit(x);
-      }}
+      format={format}
+      onChange={onCommit}
+      onEnter={props.onAccept}
     />
   );
 
@@ -142,12 +142,21 @@ export default function QuickAreaCard(props: {
           className="qa-name"
           value={v.name}
           onChange={(e) => props.onChange({ ...v, name: e.target.value })}
+          onKeyDown={(e) => {
+            // Enter keeps the room, Esc just leaves the box.
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              props.onAccept();
+            } else if (e.key === 'Escape') {
+              e.currentTarget.blur();
+            }
+          }}
         />
       </label>
 
       <label className="qa-row">
         <span>Floor area ({units === 'metric' ? 'm²' : 'sq ft'})</span>
-        {numInput(areaToUi(v.floorAreaM2), (x) => props.onChange({ ...v, floorAreaM2: areaFromUi(x) }))}
+        {numInput(areaToUi(v.floorAreaM2), (x) => props.onChange({ ...v, floorAreaM2: areaFromUi(x) }), 90, areaShow)}
       </label>
       {areas && (
         <div className="qa-conventions" data-testid="qa-conventions">

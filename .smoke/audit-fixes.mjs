@@ -118,6 +118,7 @@ await margin.fill('12.5');
 await margin.blur();
 check('margin 12.5% stays 12.5', (await margin.inputValue()) === '12.5', await margin.inputValue());
 await page.getByRole('button', { name: 'Reset to Ontario defaults' }).click();
+await page.getByRole('button', { name: /Click again/ }).click(); // reset asks first (v0.9.1)
 await page.getByRole('button', { name: 'Done' }).click();
 
 // ---------- new wall pins its height ----------

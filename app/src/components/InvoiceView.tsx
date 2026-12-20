@@ -1,3 +1,5 @@
+import { parseNumber } from './NumberBox';
+import { useEscape } from '../useEscape';
 import { useState } from 'react';
 import type { InvoiceDraft, InvoiceLine } from '../invoice/invoiceModel';
 import { invoiceMath } from '../invoice/invoiceModel';
@@ -6,21 +8,28 @@ import { fmtMoney } from '../quote/quote';
 export function EditableText(props: {
   value: string;
   className?: string;
+  /** Grey stand-in while empty — shown only, never saved. */
+  placeholder?: string;
   onChange(v: string): void;
 }) {
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState(props.value);
+  const start = () => {
+    setText(props.value);
+    setEditing(true);
+  };
   if (!editing) {
+    const empty = props.value.trim() === '';
     return (
       <span
-        className={`inv-edit ${props.className ?? ''}`}
+        className={`inv-edit ${empty ? 'inv-placeholder' : ''} ${props.className ?? ''}`}
         title="Click to edit"
-        onClick={() => {
-          setText(props.value);
-          setEditing(true);
-        }}
+        // Reachable with Tab: focusing it starts editing.
+        tabIndex={0}
+        onFocus={start}
+        onClick={start}
       >
-        {props.value}
+        {empty ? (props.placeholder ?? 'Click to add') : props.value}
       </span>
     );
   }
@@ -28,6 +37,7 @@ export function EditableText(props: {
     <input
       className={`inv-input ${props.className ?? ''}`}
       autoFocus
+      placeholder={props.placeholder}
       value={text}
       onChange={(e) => setText(e.target.value)}
       onBlur={() => {
@@ -36,7 +46,10 @@ export function EditableText(props: {
       }}
       onKeyDown={(e) => {
         if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
-        if (e.key === 'Escape') setEditing(false);
+        if (e.key === 'Escape') {
+          e.preventDefault(); // just stop editing — don't close the invoice
+          setEditing(false);
+        }
       }}
     />
   );
@@ -50,6 +63,11 @@ function EditableMoney(props: { value: number; onChange(v: number): void }) {
       <span
         className="inv-edit inv-money"
         title="Click to edit"
+        tabIndex={0}
+        onFocus={() => {
+          setText(props.value.toFixed(2));
+          setEditing(true);
+        }}
         onClick={() => {
           setText(props.value.toFixed(2));
           setEditing(true);
@@ -67,13 +85,16 @@ function EditableMoney(props: { value: number; onChange(v: number): void }) {
       inputMode="decimal"
       onChange={(e) => setText(e.target.value)}
       onBlur={() => {
-        const x = parseFloat(text);
+        const x = parseNumber(text);
         if (Number.isFinite(x) && x >= 0) props.onChange(x);
         setEditing(false);
       }}
       onKeyDown={(e) => {
         if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
-        if (e.key === 'Escape') setEditing(false);
+        if (e.key === 'Escape') {
+          e.preventDefault(); // just stop editing — don't close the invoice
+          setEditing(false);
+        }
       }}
     />
   );
@@ -89,6 +110,7 @@ export default function InvoiceView(props: {
   onSavePdf(): void;
   onClose(): void;
 }) {
+  useEscape(props.onClose);
   const d = props.draft;
   const set = (patch: Partial<InvoiceDraft>) => props.onChange({ ...d, ...patch });
   const { subtotal, taxAmounts, total } = invoiceMath(d);
@@ -113,7 +135,8 @@ export default function InvoiceView(props: {
             <div className="inv-from">
               <EditableText
                 className="inv-company"
-                value={d.fromCompany || 'Your company name'}
+                value={d.fromCompany ?? ''}
+                placeholder="Your company name"
                 onChange={(v) => set({ fromCompany: v })}
               />
               {d.fromDetails?.split('\n').map((line, i) => (
@@ -155,7 +178,8 @@ export default function InvoiceView(props: {
               <div className="inv-billto-label">Bill to</div>
               <EditableText
                 className="inv-billto-name"
-                value={d.billTo || 'Client name'}
+                value={d.billTo ?? ''}
+                placeholder="Client name"
                 onChange={(v) => set({ billTo: v })}
               />
             </div>
@@ -241,7 +265,7 @@ export default function InvoiceView(props: {
                   <EditableText
                     value={`${+(t.rate * 100).toFixed(2)}%`}
                     onChange={(v) => {
-                      const x = parseFloat(v);
+                      const x = parseNumber(v);
                       if (Number.isFinite(x) && x >= 0 && x <= 100)
                         set({ taxRows: d.taxRows.map((r, j) => (j === i ? { ...r, rate: x / 100 } : r)) });
                     }}
@@ -283,6 +307,7 @@ export default function InvoiceView(props: {
           <div className="inv-notes">
             <EditableText
               value={d.notes}
+              placeholder="Add a note (payment terms, thank-you…)"
               onChange={(v) => set({ notes: v })}
             />
           </div>

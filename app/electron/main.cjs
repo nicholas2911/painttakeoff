@@ -7,7 +7,7 @@
  * origins break module workers, which is the classic pdf.js-in-Electron
  * failure.
  */
-const { app, BrowserWindow, protocol, net, ipcMain, shell } = require('electron');
+const { app, BrowserWindow, Menu, protocol, net, ipcMain, shell } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const fsp = require('node:fs/promises');
@@ -427,6 +427,16 @@ function initUpdates(win) {
 }
 
 if (gotLock) app.whenReady().then(() => {
+  // No hidden default menu: its Ctrl+R (reload), Ctrl+W (close), Ctrl+−/=
+  // (zoom the whole window) and Ctrl+Shift+I fired by accident. Keep only
+  // the Edit menu so copy, paste and text undo work everywhere; dev builds
+  // keep the developer tools.
+  Menu.setApplicationMenu(
+    Menu.buildFromTemplate([
+      { role: 'editMenu' },
+      ...(isDev ? [{ label: 'Dev', submenu: [{ role: 'reload' }, { role: 'toggleDevTools' }] }] : []),
+    ]),
+  );
   if (!isDev) {
     protocol.handle('app', (req) => {
       const u = new URL(req.url);

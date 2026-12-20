@@ -1,4 +1,6 @@
-import { useEffect } from 'react';
+import { useState } from 'react';
+import NumberBox from './NumberBox';
+import { useEscape } from '../useEscape';
 import { ONTARIO_DEFAULTS, marginFromMarkup, markupFromMargin, type PriceBook } from '../quote/priceBook';
 import { PROVINCES, type BusinessProfile, type Province } from '../quote/business';
 
@@ -18,31 +20,32 @@ function Num(props: {
   onChange(v: number): void;
   /** Must be > 0 (a rate the quote divides by). */
   positive?: boolean;
+  max?: number;
+  format?: (v: number) => string;
 }) {
   return (
     <label className="pb-field">
       <span>{props.label}</span>
-      <input
-        type="number"
-        step={props.step ?? 'any'}
-        min="0"
+      <NumberBox
         value={props.value}
-        onChange={(e) => {
-          const x = parseFloat(e.target.value);
-          // Rates we divide by (coverage, production) must be > 0.
-          if (Number.isFinite(x) && (props.positive ? x > 0 : x >= 0)) props.onChange(x);
-        }}
+        format={props.format}
+        // Rates we divide by (coverage, production) must be > 0; percents
+        // stop at 100.
+        accept={(x) => (props.positive ? x > 0 : true) && (props.max === undefined || x <= props.max)}
+        onChange={props.onChange}
       />
     </label>
   );
 }
 
-function Pct(props: { label: string; value: number; onChange(v: number): void }) {
+function Pct(props: { label: string; value: number; max?: number; onChange(v: number): void }) {
   return (
     <Num
       label={props.label}
+      value={props.value * 100}
       // Up to 2 decimals so 12.5% shows as 12.5, not 13.
-      value={Math.round(props.value * 10000) / 100}
+      format={(v) => String(Math.round(v * 100) / 100)}
+      max={props.max ?? 100}
       onChange={(v) => props.onChange(v / 100)}
     />
   );
@@ -87,13 +90,8 @@ export default function PriceBookModal(props: {
   const setPaint = (patch: Partial<PriceBook['paintPrice']>) =>
     set({ paintPrice: { ...b.paintPrice, ...patch } });
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') props.onClose();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [props]);
+  useEscape(props.onClose);
+  const [confirmReset, setConfirmReset] = useState(false);
 
   return (
     <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && props.onClose()}>
@@ -247,10 +245,12 @@ export default function PriceBookModal(props: {
               />
               <span>Price the doors &amp; windows I mark on the plan</span>
             </label>
-            <Pct label="Markup on cost (%)" value={b.margin} onChange={(v) => set({ margin: v })} />
+            <Pct label="Markup on cost (%)" value={b.margin} max={1000} onChange={(v) => set({ margin: v })} />
             <Pct
               label="= profit margin (%)"
               value={marginFromMarkup(b.margin)}
+              // a 100% margin would need infinite markup
+              max={95}
               onChange={(v) => set({ margin: markupFromMargin(v) })}
             />
             <label className="pb-check">
@@ -270,7 +270,7 @@ export default function PriceBookModal(props: {
               />
               <span>High ceiling / lift adder</span>
             </label>
-            <Pct label="High ceiling labour add (%)" value={b.highCeilingAdder} onChange={(v) => set({ highCeilingAdder: v })} />
+            <Pct label="High ceiling labour add (%)" value={b.highCeilingAdder} max={500} onChange={(v) => set({ highCeilingAdder: v })} />
             <Pct
               label="Sundries (% of paint cost) — tape, plastic, caulk, sleeves"
               value={b.sundriesPct}
@@ -285,8 +285,20 @@ export default function PriceBookModal(props: {
         </div>
 
         <div className="modal-actions">
-          <button className="tool" onClick={() => props.onChange(structuredClone(ONTARIO_DEFAULTS))}>
-            Reset to Ontario defaults
+          <button
+            className={`tool ${confirmReset ? 'danger-button' : ''}`}
+            onClick={() => {
+              // Two clicks: this wipes every rate you've set.
+              if (!confirmReset) {
+                setConfirmReset(true);
+                return;
+              }
+              setConfirmReset(false);
+              props.onChange(structuredClone(ONTARIO_DEFAULTS));
+            }}
+            onBlur={() => setConfirmReset(false)}
+          >
+            {confirmReset ? 'Replace all your rates? Click again' : 'Reset to Ontario defaults'}
           </button>
           <button className="tool go-button" onClick={props.onClose}>
             Done

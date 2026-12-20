@@ -1,3 +1,4 @@
+import { parseNumber } from './NumberBox';
 import { useState } from 'react';
 import type { OpeningSizes, OpeningType } from '../measure/measureStore';
 import type { UnitSystem } from '../measure/units';
@@ -28,7 +29,7 @@ export default function OpeningPopover(props: {
   );
 
   const customM2 = (() => {
-    const x = parseFloat(custom);
+    const x = parseNumber(custom);
     if (!Number.isFinite(x) || x <= 0 || x > 10000) return null;
     return props.units === 'metric' ? x : x / SQFT_PER_M2;
   })();

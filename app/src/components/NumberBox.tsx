@@ -1,0 +1,88 @@
+import { useEffect, useRef, useState } from 'react';
+
+/**
+ * Read a number the way people type it: "1,200", "$500", "12.5%", " 40 ".
+ * Commas are thousands separators (Canada/US). Anything else → NaN, so a
+ * typo never quietly becomes a different number (parseFloat("1,200") is 1).
+ */
+export function parseNumber(text: string): number {
+  const t = text.trim().replace(/[$,%\s]/g, '');
+  if (!/^-?(\d+\.?\d*|\.\d+)$/.test(t)) return NaN;
+  return parseFloat(t);
+}
+
+/**
+ * A number box you can empty and retype. The old `type=number` boxes were
+ * bound straight to the saved value: clearing one snapped the old number
+ * back, so typing 65 over 55 gave 5565, and rounding for display changed
+ * 312.5 to 313 mid-typing. Here the text is yours while you type; each
+ * valid number is saved as you go, and leaving the box shows the saved
+ * value again (so a half-typed or bad entry just goes back).
+ */
+export default function NumberBox(props: {
+  value: number;
+  onChange(v: number): void;
+  /** How the saved value is shown when you're not typing. */
+  format?: (v: number) => string;
+  /** Extra rule a typed number must pass to be saved (e.g. > 0). */
+  accept?: (v: number) => boolean;
+  className?: string;
+  style?: React.CSSProperties;
+  placeholder?: string;
+  'aria-label'?: string;
+  title?: string;
+  /** Enter in the box (after it saves). */
+  onEnter?(): void;
+}) {
+  const show = (v: number) => (Number.isFinite(v) ? (props.format ? props.format(v) : String(v)) : '');
+  const [text, setText] = useState<string | null>(null);
+  const editing = text !== null;
+  const inputRef = useRef<HTMLInputElement>(null);
+  // A value changed from outside while typing (undo, reset) wins.
+  const last = useRef(props.value);
+  useEffect(() => {
+    if (editing && Math.abs(props.value - last.current) > 1e-9) setText(show(props.value));
+    last.current = props.value;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [props.value]);
+  const ok = (x: number) => Number.isFinite(x) && x >= 0 && (props.accept ? props.accept(x) : true);
+  return (
+    <input
+      ref={inputRef}
+      type="text"
+      inputMode="decimal"
+      className={props.className}
+      style={props.style}
+      placeholder={props.placeholder}
+      aria-label={props['aria-label']}
+      title={props.title}
+      value={editing ? text : show(props.value)}
+      onFocus={(e) => {
+        setText(show(props.value));
+        // Select the number so typing replaces it.
+        const el = e.currentTarget;
+        requestAnimationFrame(() => el.select());
+      }}
+      onChange={(e) => {
+        setText(e.target.value);
+        const x = parseNumber(e.target.value);
+        if (ok(x) && Math.abs(x - props.value) > 1e-9) {
+          last.current = x;
+          props.onChange(x);
+        }
+      }}
+      onBlur={() => setText(null)}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          if (props.onEnter) props.onEnter();
+          else e.currentTarget.blur();
+        } else if (e.key === 'Escape' && editing && !ok(parseNumber(text ?? ''))) {
+          // Esc with a bad entry: put the saved number back, stay in the box.
+          e.preventDefault();
+          setText(show(props.value));
+        }
+      }}
+    />
+  );
+}

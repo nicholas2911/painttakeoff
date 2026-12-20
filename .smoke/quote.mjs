@@ -127,6 +127,7 @@ await page.getByTitle('Your rates — labour, paint, markup').click();
 const labourAfter = await page.locator('.pb-field', { hasText: 'Loaded labour rate' }).locator('input').inputValue();
 check('price book persists across reload', labourAfter === '60');
 await page.getByRole('button', { name: 'Reset to Ontario defaults' }).click();
+await page.getByRole('button', { name: /Click again/ }).click(); // reset asks first (v0.9.1)
 const labourReset = await page.locator('.pb-field', { hasText: 'Loaded labour rate' }).locator('input').inputValue();
 check('reset restores 55', labourReset === '55');
 await page.getByRole('button', { name: 'Done' }).click();
@@ -150,6 +151,7 @@ await page.getByRole('button', { name: 'Close' }).click();
 // restore defaults for the export
 await page.getByTitle('Your rates — labour, paint, markup').click();
 await page.getByRole('button', { name: 'Reset to Ontario defaults' }).click();
+await page.getByRole('button', { name: /Click again/ }).click(); // reset asks first (v0.9.1)
 await page.getByRole('button', { name: 'Done' }).click();
 
 // ---------- Excel export ----------

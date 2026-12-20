@@ -76,7 +76,7 @@ check('per-coat sanity row shown in detailed mode', crossText.includes('Per sq f
 
 // ---------- C. manual add-on ----------
 await page.locator('.quote-addon-new select').selectOption('trim');
-await page.locator('.quote-addon-new input[type=number]').fill('10');
+await page.locator('.quote-addon-new input[inputmode=decimal]').fill('10');
 await page.getByRole('button', { name: 'Add', exact: true }).click();
 await page.waitForTimeout(300);
 check('add-on row appears', (await page.locator('.quote-addon-row').count()) === 1);
@@ -105,7 +105,7 @@ await page.getByRole('button', { name: 'Close' }).click();
 await page.locator('button[title*="labour, paint, markup"]').click(); // Price Book icon button (no label)
 await page.waitForSelector('.pricebook-modal');
 await page.getByRole('tab', { name: /Simple/ }).click();
-await page.locator('.pb-group-wide input[type=number]').fill('5');
+await page.locator('.pb-group-wide input[inputmode=decimal]').fill('5');
 await page.getByRole('button', { name: 'Done' }).click();
 await page.waitForTimeout(200);
 await page.getByRole('button', { name: 'Quote' }).click();

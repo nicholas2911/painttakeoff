@@ -250,7 +250,7 @@ await page2.waitForTimeout(300);
 const stepText = await page2.locator('.step-bar').textContent();
 console.log('  step bar after first measurement:', stepText?.trim().slice(0, 140));
 check('rename tip appears after first measurement', /double-click/i.test(stepText ?? '') && stepText?.includes('rename'));
-await page2.getByRole('button', { name: 'OK' }).click();
+await page2.getByRole('button', { name: 'OK', exact: true }).click();
 await page2.waitForTimeout(300);
 check('tip dismisses', !(await page2.locator('.step-bar').textContent())?.includes('rename'));
 await ctx2.close();

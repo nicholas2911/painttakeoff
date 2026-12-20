@@ -71,6 +71,14 @@ import { prepareRoomFinder, roomNumbers, type RoomFinder } from './measure/quick
 import type { PagePoint, ToolMode, UpdateState, ViewTransform } from './types';
 import pkg from '../package.json';
 import Toolbar from './components/Toolbar';
+import { useEscape } from './useEscape';
+
+/** YYYY-MM-DD in the user's own time zone (toISOString is UTC, so after
+ *  about 7 pm in Ontario it gave tomorrow's date). */
+function localDay(d: Date): string {
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
 import TitleBar from './components/TitleBar';
 import Viewer, { type ViewerHandle, type PageRaster } from './components/Viewer';
 import StepBar from './components/StepBar';
@@ -339,6 +347,7 @@ export default function App() {
   const [pendingPlan, setPendingPlan] = useState<LoadedPlan | null>(null);
   const [showPagePicker, setShowPagePicker] = useState<'create' | 'edit' | null>(null);
   const [deletingProject, setDeletingProject] = useState<ProjectMeta | null>(null);
+  useEscape(() => setDeletingProject(null), !!deletingProject);
   const [cardAction, setCardAction] = useState<ProjectMeta | null>(null);
   const [editingProject, setEditingProject] = useState<ProjectMeta | null>(null);
   const [invoiceDraft, setInvoiceDraft] = useState<InvoiceDraft | null>(null);
@@ -900,11 +909,27 @@ export default function App() {
     [plan, scratchActive, pageNum, history, redo, showToast],
   );
   const undoStep = useCallback(() => {
-    // Nothing recorded this session (e.g. just reopened): fall back to
-    // taking off the newest measurement, which is itself undoable.
-    if (!stepHistory('undo')) undoLastActiveMeasurement();
+    if (stepHistory('undo')) return;
+    // Nothing recorded this session (e.g. just reopened): take off the
+    // newest measurement. That step goes on the redo stack (Ctrl+Y puts it
+    // back), not into the history — otherwise the next Ctrl+Z would undo the
+    // removal and Ctrl+Z would just toggle the same item on and off.
+    const before = activeMeasurements;
+    if (before.length === 0) {
+      showToast('Nothing to undo on this page.');
+      return;
+    }
+    const last = before[before.length - 1];
+    const key = `${scratchActive ? 'scratch' : 'main'}:${pageNum}`;
+    // (deleting clears the redo stack as any new change does — keep the
+    // steps already there, since this removal is itself an undo)
+    const redoBefore = redo[key] ?? [];
+    deleteActiveMeasurement(last.id);
+    setHistory((h) => ({ ...h, [key]: (h[key] ?? []).slice(0, -1) }));
+    setRedo((r) => ({ ...r, [key]: [...redoBefore, { items: before, at: Date.now() }] }));
+    showToast(`Removed ${last.label}.`);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [stepHistory]);
+  }, [stepHistory, activeMeasurements, scratchActive, pageNum, redo, showToast]);
   const redoStep = useCallback(() => {
     if (!stepHistory('redo')) showToast('Nothing to redo on this page.');
   }, [stepHistory, showToast]);
@@ -1200,19 +1225,6 @@ export default function App() {
     },
     [scratchActive, scratchMeasurements, pageNum, persistScratch, deleteMeasurement],
   );
-
-  /** Ctrl+Z when not drawing, or the toolbar Undo button: remove the most
-   *  recently added measurement from the active layer. */
-  const undoLastActiveMeasurement = useCallback(() => {
-    const items = activeMeasurements;
-    if (items.length === 0) {
-      showToast('Nothing to undo on this page.');
-      return;
-    }
-    const last = items[items.length - 1];
-    deleteActiveMeasurement(last.id);
-    showToast(`Removed ${last.label}.`);
-  }, [activeMeasurements, deleteActiveMeasurement, showToast]);
 
   /** Toolbar Clear button: wipe every measurement on the active layer for
    *  this page. Recoverable — the wiped state lands in History. */
@@ -1990,58 +2002,82 @@ export default function App() {
 
   // ---------- keyboard ----------
   useEffect(() => {
+    // Typing in a box: text inputs, text areas, dropdowns, sliders and the
+    // proposal's editable text. Checkboxes and buttons are not typing, so a
+    // click on "Both sides" or "Keep going" doesn't switch the shortcuts off.
     const isTyping = () => {
       const el = document.activeElement;
+      if (el instanceof HTMLInputElement)
+        return !['checkbox', 'radio', 'button', 'submit', 'reset', 'color', 'file'].includes(el.type);
       return (
-        el instanceof HTMLInputElement ||
         el instanceof HTMLTextAreaElement ||
         el instanceof HTMLSelectElement ||
-        // the proposal's and work order's editable text
         (el instanceof HTMLElement && el.isContentEditable)
       );
     };
+    // A focused button or tick box: Space and Enter press it, not the plan.
+    const onAControl = () => {
+      const el = document.activeElement;
+      return (
+        el instanceof HTMLButtonElement ||
+        el instanceof HTMLAnchorElement ||
+        (el instanceof HTMLInputElement && ['checkbox', 'radio', 'button', 'submit', 'reset'].includes(el.type))
+      );
+    };
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.code === 'Space' && !isTyping()) {
-        e.preventDefault();
-        setSpaceDown(true);
-        return;
-      }
-      if (isTyping()) {
-        // Ctrl+Z still works when a non-text control (checkbox, select,
-        // button) has focus — only real text editing swallows it.
+      // A window is open: it owns the keyboard. Nothing here may change the
+      // plan behind it (Ctrl+Z, Esc dropping a half-drawn run) or re-render
+      // mid-keypress — that used to swallow the window's own Esc.
+      if (document.querySelector('.modal-backdrop, .invoice-backdrop')) {
+        // Still stop the browser's own page-wide undo when focus isn't in a
+        // text box: it would quietly un-type an earlier box (the page
+        // number, say) behind the window.
         const el = document.activeElement;
         const textEditing =
           el instanceof HTMLTextAreaElement ||
           (el instanceof HTMLElement && el.isContentEditable) ||
-          (el instanceof HTMLInputElement &&
-            !['checkbox', 'radio', 'button', 'submit', 'range'].includes(el.type));
-        if (!textEditing && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !e.shiftKey) {
-          e.preventDefault();
-          if (liveMeasure && liveMeasure.points > 0) setChainUndoSignal((n) => n + 1);
-          else undoStep();
-        } else if (!textEditing && isRedoKey(e)) {
-          e.preventDefault();
-          redoStep();
+          (el instanceof HTMLInputElement && !['checkbox', 'radio', 'button', 'submit', 'reset', 'range', 'color', 'file'].includes(el.type));
+        if (!textEditing && (e.ctrlKey || e.metaKey) && (e.key.toLowerCase() === 'z' || isRedoKey(e))) e.preventDefault();
+        return;
+      }
+      if (isTyping()) {
+        // A dropdown keeps Ctrl+Z / Ctrl+Y for the plan; text boxes keep
+        // the browser's own text undo.
+        if (document.activeElement instanceof HTMLSelectElement) {
+          if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !e.shiftKey) {
+            e.preventDefault();
+            if (plan) undoStep();
+          } else if (isRedoKey(e)) {
+            e.preventDefault();
+            if (plan) redoStep();
+          }
         }
+        return;
+      }
+      if (e.code === 'Space') {
+        if (onAControl()) return;
+        e.preventDefault();
+        setSpaceDown(true);
         return;
       }
       // Ctrl+Z: while drawing, undo the last point; otherwise undo the last
       // change on this page (whichever layer is active). Ctrl+Y redoes.
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !e.shiftKey) {
         e.preventDefault();
+        if (!plan) return;
         if (liveMeasure && liveMeasure.points > 0) setChainUndoSignal((n) => n + 1);
         else undoStep();
         return;
       }
       if (isRedoKey(e)) {
         e.preventDefault();
-        redoStep();
+        if (plan) redoStep();
         return;
       }
-      const modalUp = !!document.querySelector('.modal-backdrop, .invoice-backdrop');
       if (e.ctrlKey || e.metaKey) {
         const k = e.key.toLowerCase();
-        if (k === 'g' && plan && !modalUp) {
+        if (k === 'g' && plan) {
+          setMeasureMenu(null);
           e.preventDefault();
           setJumpOpen(true);
         } else if (k === 's') {
@@ -2052,9 +2088,10 @@ export default function App() {
         return;
       }
       if (e.altKey) return;
-      // Keys that open things or change the page wait while a window is open.
-      if (modalUp && e.key !== 'Escape') return;
-      switch (e.key) {
+      // Letters ignore Caps Lock; Shift picks the second meaning (Shift+F,
+      // Shift+C).
+      const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+      switch (key) {
         case 'ArrowLeft':
         case 'PageUp':
           pageOffset(-1);
@@ -2071,27 +2108,30 @@ export default function App() {
         case 'g':
           // preventDefault: the G must not land in the box that opens.
           e.preventDefault();
-          if (plan) setJumpOpen(true);
+          if (plan) {
+            setMeasureMenu(null);
+            setJumpOpen(true);
+          }
           break;
         case 'f':
-          viewerRef.current?.fitPage();
-          break;
-        case 'F':
-          viewerRef.current?.fitWidth();
+          if (e.shiftKey) viewerRef.current?.fitWidth();
+          else viewerRef.current?.fitPage();
           break;
         case 'w':
         case 't':
-        case 'C':
           if (!plan) break;
           if (!scale) {
             setToolHint('measure');
             break;
           }
-          setMeasureKind(e.key === 'w' ? 'wall' : e.key === 't' ? 'trim' : 'ceiling');
+          setMeasureKind(key === 'w' ? 'wall' : 'trim');
           if (mode !== 'measure') changeMode('measure');
           break;
         case 'q':
-          if (plan) setQuoteOpen(true);
+          if (plan) {
+            setMeasureMenu(null);
+            setQuoteOpen(true);
+          }
           break;
         case 'p':
           if (plan)
@@ -2104,12 +2144,14 @@ export default function App() {
           if (plan) setShowNamesOnPlan((v) => !v);
           break;
         case 'h':
-          if (plan) setHistoryOpen(true);
+          if (plan) {
+            setMeasureMenu(null);
+            setHistoryOpen(true);
+          }
           break;
         case '?':
+          setMeasureMenu(null);
           setShortcutsOpen(true);
-          break;
-          pageOffset(-1);
           break;
         case 'ArrowRight':
           pageOffset(1);
@@ -2122,6 +2164,8 @@ export default function App() {
           viewerRef.current?.zoomBy(1 / 1.2);
           break;
         case 'Enter':
+          // A focused button presses itself (a tick box doesn't use Enter).
+          if (document.activeElement instanceof HTMLButtonElement || document.activeElement instanceof HTMLAnchorElement) break;
           if (mode === 'measure') setFinishSignal((n) => n + 1);
           else if (mode === 'quickArea' && qa?.sub === 'fill' && qaValues && !qaBusy) acceptQa();
           break;
@@ -2133,7 +2177,18 @@ export default function App() {
           changeMode('pan');
           break;
         case 'c':
-          if (plan) changeMode('calibrate');
+          if (!plan) break;
+          if (!e.shiftKey) {
+            changeMode('calibrate');
+            break;
+          }
+          // Shift+C: measure ceilings
+          if (!scale) {
+            setToolHint('measure');
+            break;
+          }
+          setMeasureKind('ceiling');
+          if (mode !== 'measure') changeMode('measure');
           break;
         case 'm':
           if (!plan) break;
@@ -2157,24 +2212,37 @@ export default function App() {
         case 'Escape':
           setToolHint(null);
           setPendingOpening(null);
+          // Quick Area: Esc first stops a cut-out, then throws the room
+          // away (as its hint says).
+          if (mode === 'quickArea' && qa) {
+            if (qa.sub !== 'fill') {
+              setQa({ ...qa, sub: 'fill' });
+              resetInteraction();
+            } else cancelQa();
+            break;
+          }
           if (flow.step === 'idle') {
             setSelectedId(null);
             resetInteraction();
           }
-          // modal Escape is handled inside ModalShell
+          // windows close themselves (useEscape)
           break;
       }
     };
     const onKeyUp = (e: KeyboardEvent) => {
       if (e.code === 'Space') setSpaceDown(false);
     };
+    // Alt+Tab away while holding Space must not leave the plan stuck panning.
+    const onBlur = () => setSpaceDown(false);
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', onBlur);
     return () => {
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', onBlur);
     };
-  }, [pageNum, plan, scale, flow.step, mode, selectedId, liveMeasure, gotoPage, pageOffset, changeMode, resetInteraction, deleteActiveMeasurement, undoStep, redoStep, qa, qaValues, qaBusy, acceptQa, showToast]);
+  }, [pageNum, plan, scale, flow.step, mode, selectedId, liveMeasure, gotoPage, pageOffset, changeMode, resetInteraction, deleteActiveMeasurement, undoStep, redoStep, qa, qaValues, qaBusy, acceptQa, cancelQa, showToast]);
 
   // ---------- overlay images for Quick Area ----------
   const getImage = useCallback((url: string): HTMLImageElement => {
@@ -2389,6 +2457,7 @@ export default function App() {
   const pageLabelOf = useCallback((n: number) => pageLabel(pagePropsMap, n), [pagePropsMap]);
   const currentPageRotation = pageRotation(pagePropsMap, pageNum);
   const [pageRenameOpen, setPageRenameOpen] = useState(false);
+  useEscape(() => setPageRenameOpen(false), pageRenameOpen);
   const [pageRenameText, setPageRenameText] = useState('');
 
   const setPagePropsFor = useCallback(
@@ -2740,8 +2809,8 @@ export default function App() {
     const due = new Date(Date.now() + 30 * 86400000);
     const draft: InvoiceDraft = {
       invoiceNumber,
-      date: new Date().toISOString().slice(0, 10),
-      dueDate: due.toISOString().slice(0, 10),
+      date: localDay(new Date()),
+      dueDate: localDay(due),
       fromCompany: business.name,
       fromDetails: [business.address, [business.phone, business.email].filter(Boolean).join(' · ')].filter(Boolean).join('\n'),
       taxNumber: business.taxNumber,
@@ -2788,7 +2857,7 @@ export default function App() {
   const handleExportQuote = useCallback(() => {
     if (!plan) return;
     const base = plan.name.replace(/\.pdf$/i, '').replace(/[^a-z0-9-_ ]/gi, '').trim() || 'quote';
-    const date = new Date().toISOString().slice(0, 10);
+    const date = localDay(new Date());
     exportQuoteXlsx({
       fileName: `${base}-quote-${date}.xlsx`,
       pages: quotePages,

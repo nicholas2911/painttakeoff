@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEscape } from '../useEscape';
 import { SHEENS, newPaintCode, type PaintCode, type Sheen } from '../quote/paintCodes';
 
 /**
@@ -17,13 +17,7 @@ export default function PaintCodesModal(props: {
   const set = (id: string, patch: Partial<PaintCode>) =>
     props.onChange(codes.map((c) => (c.id === id ? { ...c, ...patch } : c)));
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') props.onClose();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [props]);
+  useEscape(props.onClose);
 
   return (
     <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && props.onClose()}>
@@ -57,6 +51,10 @@ export default function PaintCodesModal(props: {
                       aria-label="Code"
                       value={c.code}
                       onChange={(e) => set(c.id, { code: e.target.value })}
+                      // A code can't be blank: it's the chip in every menu.
+                      onBlur={() => {
+                        if (!c.code.trim()) set(c.id, { code: `P${codes.indexOf(c) + 1}` });
+                      }}
                     />
                   </td>
                   <td>

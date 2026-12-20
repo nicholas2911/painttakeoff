@@ -1,3 +1,4 @@
+import { parseNumber } from './NumberBox';
 import { useEffect, useState } from 'react';
 import { SCALE_PRESETS } from '../measure/presets';
 import type { ScaleArea } from '../measure/scaleStore';
@@ -54,7 +55,7 @@ export default function ScaleAreaCard(props: {
     ...DETAIL_SCALES,
     ...SCALE_PRESETS.map((p) => ({ ratio: p.ratio, label: p.label })),
   ].filter((o, i, all) => all.findIndex((x) => x.ratio === o.ratio) === i);
-  const customRatio = parseFloat(custom);
+  const customRatio = parseNumber(custom.replace(/^\s*1\s*:\s*/, ''));
   const chosen = custom.trim() ? (customRatio > 0 ? customRatio : null) : ratio;
   const dims = chosen ? props.checkDraft(chosen) : null;
   const fmt = (r: number) => `1:${parseFloat(r.toFixed(2))}`;
@@ -102,9 +103,7 @@ export default function ScaleAreaCard(props: {
               className="qa-num"
               aria-label="Custom drawing scale"
               style={{ width: 90 }}
-              type="number"
-              min="1"
-              step="any"
+              inputMode="decimal"
               value={custom}
               placeholder="e.g. 16"
               onChange={(e) => setCustom(e.target.value)}

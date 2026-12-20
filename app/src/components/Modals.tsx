@@ -1,3 +1,4 @@
+import { useEscape } from '../useEscape';
 import { useEffect, useState, type ReactNode } from 'react';
 import {
   formatLength,
@@ -8,13 +9,7 @@ import {
 } from '../measure/units';
 
 export function ModalShell(props: { title: string; children: ReactNode; onCancel: () => void; className?: string }) {
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') props.onCancel();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [props]);
+  useEscape(props.onCancel);
   return (
     <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && props.onCancel()}>
       <div className={`modal ${props.className ?? ''}`}>
@@ -51,16 +46,19 @@ export function LengthBoxes(props: {
   let parsed: number | null = null;
   let touched = false;
   if (props.units === 'imperial') {
-    const ft = feet.trim();
-    const inch = inches.trim();
+    // The boxes add their own ' and " — drop one typed at the end, and read
+    // a whole length typed into Feet (10'6", 10' 6) as it is.
+    const ft = feet.trim().replace(/'\s*$/, '');
+    const inch = inches.trim().replace(/"\s*$/, '');
     touched = ft !== '' || inch !== '';
-    if (ft !== '' && inch !== '') parsed = parseLengthToMeters(`${ft}' ${inch}"`, 'imperial');
+    if (/['"]/.test(ft) && inch === '') parsed = parseLengthToMeters(/'\s*\d+(\.\d+)?$/.test(ft) ? `${ft}"` : ft, 'imperial');
+    else if (ft !== '' && inch !== '') parsed = parseLengthToMeters(`${ft}' ${inch}"`, 'imperial');
     else if (ft !== '') parsed = parseLengthToMeters(`${ft}'`, 'imperial');
     else if (inch !== '') parsed = parseLengthToMeters(`${inch}"`, 'imperial');
   } else {
     // Metric plans print dimensions in millimetres ("2520") — a bare number
     // is mm. A value with a unit suffix ("2.52 m", "2520 mm") still works.
-    const t = mmText.trim().toLowerCase();
+    const t = mmText.trim().toLowerCase().replace(/,/g, '');
     touched = t !== '';
     if (t === '') parsed = null;
     else if (/^\d+(?:\.\d+)?$/.test(t)) parsed = parseFloat(t) / 1000;
@@ -300,8 +298,9 @@ export function CustomScaleModal(props: {
   const [ratioText, setRatioText] = useState('');
   const [inchText, setInchText] = useState('');
 
-  const ratioParsed = parseMixedNumber(ratioText);
-  const inchParsed = parseMixedNumber(inchText);
+  // Forgiving: "1:75", "1,000", 1/4" and 1/4 in all read.
+  const ratioParsed = parseMixedNumber(ratioText.replace(/^\s*1\s*:\s*/, '').replace(/,/g, ''));
+  const inchParsed = parseMixedNumber(inchText.replace(/\s*(?:"|in(?:ch(?:es)?)?\.?)\s*$/i, ''));
   // X inch = 1 foot  ->  ratio = 12 / X
   const fromInch = inchParsed !== null && inchParsed > 0 ? 12 / inchParsed : null;
   const ratio =
@@ -383,13 +382,14 @@ export function ShortcutsModal(props: { onClose(): void }) {
     [
       'Moving around',
       [
-        ['Drag (left button)', 'Move around the plan — works in every mode'],
+        ['Drag (left button)', 'Move around the plan (in Count, drag boxes a symbol)'],
+        ['Hold Space + drag', 'Move around in any mode, even while measuring'],
         ['Scroll', 'Move up and down'],
         ['Shift + scroll', 'Zoom in and out (also Ctrl + scroll)'],
         ['Shift + two-finger swipe', 'Zoom on a trackpad (or pinch)'],
-        ['+  −', 'Zoom in / out'],
+        ['+ (or =)  -', 'Zoom in / out'],
         ['F · Shift + F', 'Fit the whole page · fit the width'],
-        ['L', 'Lock / unlock the page so it can’t move'],
+        ['L', 'Lock / unlock the page so scrolling and dragging can’t move it'],
       ],
     ],
     [
@@ -408,8 +408,8 @@ export function ShortcutsModal(props: { onClose(): void }) {
         ['O · K', 'Openings (doors and windows) · Count symbols'],
         ['Click, click…', 'Add points when measuring'],
         ['Double-click or Enter', 'Finish a measurement'],
-        ['Enter (Quick Area)', 'Keep the room you just filled'],
-        ['Esc', 'Cancel whatever you’re doing'],
+        ['Enter (Quick Area)', 'Keep the room you just filled · Esc throws it away'],
+        ['Esc', 'Cancel whatever you’re doing · close the window on top'],
       ],
     ],
     [
@@ -418,7 +418,7 @@ export function ShortcutsModal(props: { onClose(): void }) {
         ['Right-click a measurement', 'Rename, wall ↔ trim, paint code, zoom to it, delete'],
         ['Ctrl + Z', 'Undo a point while drawing · otherwise undo the last change'],
         ['Ctrl + Y (or Ctrl + Shift + Z)', 'Redo'],
-        ['Delete', 'Remove the selected measurement'],
+        ['Delete (or Backspace)', 'Remove the selected measurement'],
         ['H', 'History for this page'],
       ],
     ],

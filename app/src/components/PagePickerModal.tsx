@@ -1,3 +1,4 @@
+import { useEscape } from '../useEscape';
 import { useEffect, useRef, useState } from 'react';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 
@@ -14,6 +15,7 @@ export default function PagePickerModal(props: {
   onConfirm(pages: number[]): void;
   onCancel(): void;
 }) {
+  useEscape(props.onCancel);
   const [selected, setSelected] = useState<Set<number>>(new Set(props.initial));
   const numPages = props.doc.numPages;
   const thumbsRef = useRef(new Map<number, string>());

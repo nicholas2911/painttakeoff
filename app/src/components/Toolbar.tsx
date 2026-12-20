@@ -97,6 +97,17 @@ export default function Toolbar(props: ToolbarProps) {
 
   // Close the Edit menu on any outside click (closing it never cancels the
   // 3s "Clear? Click again" confirm window — that's its own timer).
+  // Esc closes whichever toolbar menu is open.
+  useEffect(() => {
+    if (!moreOpen && !fitOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      setMoreOpen(false);
+      setFitOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [moreOpen, fitOpen]);
   useEffect(() => {
     if (!moreOpen) return;
     const close = (e: MouseEvent) => {
@@ -153,7 +164,7 @@ export default function Toolbar(props: ToolbarProps) {
       }}
     >
       {icon}
-      <span>{label}</span>
+      <span className="tb-mode-label">{label}</span>
     </button>
   );
 
@@ -162,11 +173,11 @@ export default function Toolbar(props: ToolbarProps) {
       <div className="tb-group">
         <button className="tool" onClick={props.onGoHome} title="Back to your projects">
           <HomeIcon />
-          <span>Home</span>
+          <span className="tb-label">Home</span>
         </button>
-        <button className="tool big-tool" onClick={() => fileRef.current?.click()}>
+        <button className="tool big-tool" onClick={() => fileRef.current?.click()} title="Open a plan PDF">
           <FolderIcon />
-          <span>Open Plan</span>
+          <span className="tb-label">Open Plan</span>
         </button>
         <input
           ref={fileRef}
@@ -202,9 +213,17 @@ export default function Toolbar(props: ToolbarProps) {
             value={pageText}
             disabled={!plan}
             onChange={(e) => setPageText(e.target.value.replace(/[^0-9]/g, ''))}
+            aria-label="Page number"
+            onFocus={(e) => e.currentTarget.select()}
             onBlur={commitPageText}
             onKeyDown={(e) => {
               if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
+              if (e.key === 'Escape') {
+                // put the current page back and leave the box
+                setPageText(String(pageNum));
+                const el = e.currentTarget;
+                requestAnimationFrame(() => el.blur());
+              }
             }}
           />{' '}
           of {numPages || '—'}
@@ -274,17 +293,18 @@ export default function Toolbar(props: ToolbarProps) {
           title="Show the measurements list for this page"
         >
           <ListIcon />
-          <span>Measurements{plan ? ` (${props.measureCount})` : ''}</span>
+          <span className="tb-label">Measurements</span>
+          {plan && <span>{` (${props.measureCount})`}</span>}
         </button>
         <button className="tool" disabled={!plan} onClick={props.onOpenQuote} title="See your quote">
           <QuoteIcon />
-          <span>Quote</span>
+          <span className="tb-label">Quote</span>
         </button>
         <button className="tool" disabled={!plan} onClick={props.onOpenPages} title="Choose which pages to work on">
           <PagesIcon />
-          <span>Pages</span>
+          <span className="tb-label">Pages</span>
         </button>
-        <button className="tool" onClick={props.onOpenPriceBook} title="Your rates — labour, paint, markup">
+        <button className="tool" onClick={props.onOpenPriceBook} title="Your rates — labour, paint, markup" aria-label="Price book">
           <DollarIcon />
         </button>
       </div>
@@ -295,7 +315,7 @@ export default function Toolbar(props: ToolbarProps) {
             <span>Edit ▾</span>
           </button>
           {moreOpen && (
-            <div className="fit-menu">
+            <div className="fit-menu fit-menu-left">
               <button
                 disabled={props.activeCount === 0 && !props.canUndo}
                 onClick={() => {
@@ -369,11 +389,11 @@ export default function Toolbar(props: ToolbarProps) {
       </div>
 
       <div className="tb-group zoom-cluster">
-        <button className="tool" disabled={!plan} onClick={props.onZoomOut} title="Zoom out (−)">
+        <button className="tool" disabled={!plan} onClick={props.onZoomOut} title="Zoom out (−)" aria-label="Zoom out">
           <ZoomOutIcon />
         </button>
         <span className="zoom-pct">{plan ? `${Math.round(props.zoom * 100)}%` : '—'}</span>
-        <button className="tool" disabled={!plan} onClick={props.onZoomIn} title="Zoom in (+)">
+        <button className="tool" disabled={!plan} onClick={props.onZoomIn} title="Zoom in (+)" aria-label="Zoom in">
           <ZoomInIcon />
         </button>
         <button
@@ -397,7 +417,7 @@ export default function Toolbar(props: ToolbarProps) {
             onClick={() => setFitOpen((v) => !v)}
             title="Fit the page on screen"
           >
-            <FitIcon /> <span>Fit ▾</span>
+            <FitIcon /> <span><span className="tb-label">Fit </span>▾</span>
           </button>
           {fitOpen && (
             <div className="fit-menu">

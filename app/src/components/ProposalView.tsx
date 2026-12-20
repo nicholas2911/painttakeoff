@@ -1,4 +1,5 @@
-import { useEffect } from 'react';
+import NumberBox from './NumberBox';
+import { useEscape } from '../useEscape';
 import { EditableText } from './InvoiceView';
 import { fmtMoney } from '../quote/quote';
 import type { BusinessProfile } from '../quote/business';
@@ -49,13 +50,7 @@ export default function ProposalView(props: {
   const b = props.business;
   const today = new Date().toLocaleDateString('en-CA', { year: 'numeric', month: 'long', day: 'numeric' });
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') props.onClose();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [props]);
+  useEscape(props.onClose);
 
   const editList = (key: 'extraInclusions' | 'exclusions', i: number, v: string) => {
     const next = [...d[key]];
@@ -181,13 +176,12 @@ export default function ProposalView(props: {
                       </td>
                       <td className="num">
                         {a.amount < 0 ? 'Deduct ' : 'Add '}
-                        <input
+                        <NumberBox
                           className="prop-amount"
-                          type="number"
                           aria-label="Option amount"
                           value={Math.abs(a.amount)}
-                          onChange={(e) => {
-                            const x = Math.abs(parseFloat(e.target.value) || 0) * (a.amount < 0 ? -1 : 1);
+                          onChange={(v) => {
+                            const x = v * (a.amount < 0 ? -1 : 1);
                             set({ alternates: d.alternates.map((y) => (y.id === a.id ? { ...y, amount: x } : y)) });
                           }}
                         />

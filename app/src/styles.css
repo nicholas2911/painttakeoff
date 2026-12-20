@@ -4286,3 +4286,135 @@ input[type='range'] {
   letter-spacing: 0.04em;
   opacity: 0.7;
 }
+
+/* ---------- fits every screen (v0.9.1 audit) ----------
+ * Laptop screens (1366×768 is the most common) had a 4-row toolbar, a
+ * Measurements list with no room for one row, a Quick Area card whose
+ * buttons were below the window, and modals whose buttons were off-screen. */
+
+/* Toolbar: secondary buttons drop their words (icons + tooltips stay, and
+ * the words stay readable to screen readers); on narrow windows the mode
+ * buttons do too. Two rows on a laptop instead of four. */
+.tb-label,
+.tb-mode-label {
+  display: inline;
+}
+@media (max-width: 1900px) {
+  .toolbar {
+    gap: 8px;
+    padding: 6px 10px;
+  }
+  .toolbar .tb-group {
+    gap: 6px;
+  }
+  .toolbar .tool {
+    padding: 7px 10px;
+  }
+  .toolbar .tb-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+  .toolbar .filename {
+    max-width: 150px;
+  }
+  .toolbar .preset-select {
+    max-width: 160px;
+    padding: 7px 8px;
+  }
+}
+@media (max-width: 1180px) {
+  .toolbar .tb-mode-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+  .toolbar .filename {
+    display: none;
+  }
+}
+
+/* Edit menu opens to the right, so it can't run off the left edge. */
+.fit-menu.fit-menu-left {
+  left: 0;
+  right: auto;
+}
+
+/* Measurements panel: the whole panel scrolls when the window is short, and
+ * the list always keeps room for a few rows. */
+.measure-panel {
+  overflow-y: auto;
+}
+.mp-list {
+  flex: 1 0 auto;
+  min-height: 170px;
+}
+
+/* Quick Area card never runs past the bottom of the plan. */
+.qa-card {
+  max-height: calc(100% - 20px);
+  overflow-y: auto;
+}
+
+/* Any dialog taller than the window scrolls inside itself. */
+.modal {
+  max-height: calc(100vh - 40px);
+  overflow-y: auto;
+}
+
+/* Long dialogs keep their buttons in view at the bottom. */
+.quote-modal > .modal-actions,
+.pricebook-modal > .modal-actions,
+.paintcodes-modal > .modal-actions {
+  position: sticky;
+  bottom: -24px;
+  margin: 18px -26px -24px;
+  padding: 12px 26px 16px;
+  background: var(--bg-panel);
+  border-top: 1px solid var(--border);
+  z-index: 2;
+}
+.invoice-modal > .invoice-actions {
+  position: sticky;
+  bottom: 0;
+  border-top: 1px solid var(--border);
+  z-index: 2;
+}
+
+/* Short windows: less empty space above the dashboard. */
+@media (max-height: 820px) {
+  .dash-inner {
+    padding-top: 28px;
+  }
+}
+
+/* Smallest text no smaller than 11px. */
+.dash-howto-num {
+  font-size: 11px;
+}
+.inv-billto-label {
+  font-size: 11px;
+}
+.kind-picker-label {
+  font-size: 11.5px;
+  align-self: center;
+}
+
+/* Invoice: grey stand-in for an empty field — never printed. */
+.inv-edit.inv-placeholder {
+  color: var(--text-dim);
+  font-style: italic;
+  min-width: 40px;
+  display: inline-block;
+}
+@media print {
+  .inv-edit.inv-placeholder {
+    visibility: hidden;
+  }
+}

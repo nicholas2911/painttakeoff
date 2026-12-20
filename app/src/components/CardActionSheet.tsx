@@ -1,3 +1,4 @@
+import { useEscape } from '../useEscape';
 import type { ProjectMeta } from '../pdf/projectStore';
 
 /** Card action sheet: what to do with this project. */
@@ -10,6 +11,7 @@ export default function CardActionSheet(props: {
   onDelete(): void;
   onClose(): void;
 }) {
+  useEscape(props.onClose);
   const p = props.project;
   return (
     <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && props.onClose()}>
