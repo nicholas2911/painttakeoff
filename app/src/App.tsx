@@ -52,7 +52,6 @@ import { judgeScale, readDimensions, type DimMeasure } from './pdf/dimensionChec
 import { LOW_DPI, readScanInfo, type ScanInfo } from './pdf/scanCheck';
 import { areaLabelsFromLines, printedAreaInRoom, type AreaLabel } from './pdf/areaLabels';
 import { roomNameInRoom } from './pdf/roomNames';
-import { withPaintCode } from './tools/paint/paintCodes';
 import { usePaintTool } from './tools/paint/usePaintTool';
 import { copyMeasurements } from './measure/copyPages';
 import {
@@ -1214,11 +1213,11 @@ export default function App() {
     [measurements, pageNum, persistMeasurements],
   );
 
-  const setMeasurementPaintCode = useCallback(
-    (id: string, codeId: string | null) => {
-      const items = (measurements[pageNum] ?? []).map((m) =>
-        m.id === id && m.kind !== 'opening' && m.kind !== 'count' ? withPaintCode(m, codeId) : m,
-      );
+  /** Change one measurement on this page (trade tools use this for
+   *  their own data on it). */
+  const editMeasurement = useCallback(
+    (id: string, edit: (m: Measurement) => Measurement) => {
+      const items = (measurements[pageNum] ?? []).map((m) => (m.id === id ? edit(m) : m));
       persistMeasurements(pageNum, items);
     },
     [measurements, pageNum, persistMeasurements],
@@ -2019,6 +2018,7 @@ export default function App() {
     showToast,
     saveDocPdf,
     onCreateInvoice: createInvoice,
+    editMeasurement,
   });
 
   // ---------- keyboard ----------
@@ -3184,9 +3184,8 @@ export default function App() {
             showNamesOnPlan={showNamesOnPlan}
             onToggleShowNames={() => setShowNamesOnPlan((v) => !v)}
             onSetHeight={setMeasurementHeight}
-            paintCodes={paint.paintCodes}
-            onSetPaintCode={setMeasurementPaintCode}
-            onOpenPaintCodes={paint.openPaintCodes}
+            rowExtra={paint.rowExtra}
+            panelExtra={paint.panelExtra}
             onSetOpeningSf={setOpeningSf}
             onSetOpeningAssignment={setOpeningAssignment}
             onSetCountAs={setCountAs}
@@ -3313,12 +3312,11 @@ export default function App() {
             m={m}
             x={measureMenu.x}
             y={measureMenu.y}
-            paintCodes={paint.paintCodes}
             rooms={pageMeasurements
               .filter((x) => (x.kind === 'length' && ['wall', 'siding'].includes(x.purpose ?? 'wall')) || x.kind === 'area')
               .map((x) => ({ id: x.id, label: x.label }))}
             onRename={(label) => renameMeasurement(m.id, label)}
-            onSetPaintCode={(c) => setMeasurementPaintCode(m.id, c)}
+            extra={(act) => paint.menuExtra(m, act)}
             onSetPurpose={(p) => setMeasurementPurpose(m.id, p)}
             onSetSides={(n) => setMeasurementSides(m.id, n)}
             onSetAssign={(r) => setOpeningAssignment(m.id, r)}

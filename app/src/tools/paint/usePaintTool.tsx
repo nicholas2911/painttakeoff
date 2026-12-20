@@ -14,7 +14,8 @@ import { taxRowsFor } from '../../invoice/business';
 import type { InvoiceLine } from '../../invoice/invoiceModel';
 import type { TotalsBarNumbers } from '../../components/TotalsBar';
 import { localDay } from '../../dates';
-import { loadPaintCodes, paintCodeOf, savePaintCodes, type PaintCode } from './paintCodes';
+import { loadPaintCodes, paintCodeOf, savePaintCodes, withPaintCode, type PaintCode } from './paintCodes';
+import { PaintCodeMenu, PaintCodeRow, PaintCodesBar, takesPaintCode } from './views/PaintCodeBits';
 import { paintOrder } from './materials';
 import { loadProposal, saveProposal, scopeLines, taxPhrase, unitPrices, type ProposalDraft } from './proposal';
 import { loadWorkOrderNotes, saveWorkOrderNotes, workOrder } from './workOrder';
@@ -62,6 +63,8 @@ export interface PaintHost {
   saveDocPdf(suffix: string, what: string): Promise<void>;
   /** Open the project's invoice (core); Paint closes its quote first. */
   onCreateInvoice(): void;
+  /** Change one measurement on the page on screen. */
+  editMeasurement(id: string, edit: (m: Measurement) => Measurement): void;
 }
 
 export function usePaintTool(host: PaintHost) {
@@ -77,6 +80,7 @@ export function usePaintTool(host: PaintHost) {
     onBusinessChange,
     showToast,
     saveDocPdf,
+    editMeasurement,
   } = host;
   const [priceBook, setPriceBook] = useState<PriceBook>(() => loadPriceBook());
   const [priceBookOpen, setPriceBookOpen] = useState(false);
@@ -351,6 +355,26 @@ export function usePaintTool(host: PaintHost) {
     host.onCreateInvoice();
   }, [host]);
 
+  const setCode = useCallback(
+    (id: string, codeId: string | null) =>
+      editMeasurement(id, (m) => (takesPaintCode(m) ? withPaintCode(m, codeId) : m)),
+    [editMeasurement],
+  );
+  const rowExtra = useCallback(
+    (m: Measurement): ReactNode =>
+      takesPaintCode(m) && paintCodes.length > 0 ? (
+        <PaintCodeRow m={m} codes={paintCodes} onSet={(c) => setCode(m.id, c)} />
+      ) : null,
+    [paintCodes, setCode],
+  );
+  const panelExtra: ReactNode = <PaintCodesBar codes={paintCodes} onOpen={openPaintCodes} />;
+  const menuExtra = useCallback(
+    (m: Measurement, act: (f: () => void) => () => void): ReactNode => (
+      <PaintCodeMenu m={m} codes={paintCodes} onSet={(c) => setCode(m.id, c)} act={act} />
+    ),
+    [paintCodes, setCode],
+  );
+
   const windows: ReactNode = (
     <>
       {proposalOpen && proposal && currentProject && (
@@ -461,6 +485,9 @@ export function usePaintTool(host: PaintHost) {
     /** The quote price, add-ons included. */
     jobPrice: quote.totalPrice + addOnsPriced.price,
     buildInvoiceLines,
+    rowExtra,
+    panelExtra,
+    menuExtra,
     windows,
   };
 }

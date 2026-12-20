@@ -3,7 +3,7 @@ import { useEscape } from '../useEscape';
 import { useState } from 'react';
 import type { InvoiceDraft, InvoiceLine } from '../invoice/invoiceModel';
 import { invoiceMath } from '../invoice/invoiceModel';
-import { fmtMoney } from '../tools/paint/quote';
+import { fmtMoney } from '../money';
 
 export function EditableText(props: {
   value: string;

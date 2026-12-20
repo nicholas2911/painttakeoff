@@ -1,3 +1,4 @@
+import { fmtMoney } from '../../money';
 import { wallSides, type Measurement, type OpeningMeasurement } from '../../measure/measureStore';
 import { addExterior, exteriorKindOf, exteriorQtyOf, NO_EXTERIOR, pageExterior, type ExteriorQty } from './exterior';
 import type { PriceBook } from './priceBook';
@@ -409,8 +410,8 @@ export function computeQuote(
   };
 }
 
-export const fmtMoney = (x: number): string =>
-  `${x < 0 ? '−' : ''}$${Math.abs(x).toLocaleString('en-CA', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+// Money formatting is core; re-exported so Paint's views keep one import.
+export { fmtMoney };
 
 // ---------- grouped breakdowns (per room / per page) ----------
 

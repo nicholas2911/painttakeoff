@@ -1,7 +1,6 @@
 import { parseNumber } from './NumberBox';
 import { useState } from 'react';
 import { addExterior, exteriorKindOf, exteriorParts, exteriorQtyOf, NO_EXTERIOR } from '../tools/paint/exterior';
-import { paintCodeOf, type PaintCode } from '../tools/paint/paintCodes';
 import type {
   CountAs,
   CountMeasurement,
@@ -133,10 +132,9 @@ interface PanelProps {
   showNamesOnPlan: boolean;
   onToggleShowNames(): void;
   onSetHeight(id: string, meters: number): void;
-  /** The project's finish schedule (PT-1…) and tagging. */
-  paintCodes: PaintCode[];
-  onSetPaintCode(id: string, codeId: string | null): void;
-  onOpenPaintCodes(): void;
+  /** Trade tools' own bits: under each row, and above the list. */
+  rowExtra?(m: Measurement): React.ReactNode;
+  panelExtra?: React.ReactNode;
   onSetOpeningSf(id: string, m2: number): void;
   onSetOpeningAssignment(id: string, assignedTo: string | null): void;
   onSetCountAs(id: string, countAs: CountAs): void;
@@ -327,10 +325,7 @@ export default function MeasurementsPanel(props: PanelProps) {
     return `−${formatArea(m.sfM2, units)}`;
   };
 
-  const codeById = new Map(props.paintCodes.map((c) => [c.id, c]));
   const rowShell = (m: Measurement, children: React.ReactNode) => {
-    const codeId = paintCodeOf(m);
-    const code = codeId ? codeById.get(codeId) : undefined;
     return (
     <div
       key={m.id}
@@ -345,30 +340,7 @@ export default function MeasurementsPanel(props: PanelProps) {
     >
       <div className="mp-main">
         {children}
-        {m.kind !== 'opening' && m.kind !== 'count' && props.paintCodes.length > 0 && (
-          <label className="mp-code-row" onClick={(e) => e.stopPropagation()}>
-            Paint
-            <select
-              className={`mp-code ${code ? 'set' : ''}`}
-              title="Paint code"
-              aria-label={`Paint code for ${m.label}`}
-              value={code?.id ?? ''}
-              onChange={(e) => props.onSetPaintCode(m.id, e.target.value || null)}
-            >
-              <option value="">—</option>
-              {props.paintCodes.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.code}
-                </option>
-              ))}
-            </select>
-            {code && (
-              <span className="mp-code-desc">
-                {[code.colour, code.sheen].filter(Boolean).join(' · ')}
-              </span>
-            )}
-          </label>
-        )}
+        {props.rowExtra?.(m)}
       </div>
       <button
         className="mp-trash"
@@ -434,16 +406,7 @@ export default function MeasurementsPanel(props: PanelProps) {
           onCommit={props.onDefaultHeightChange}
         />
       </div>
-      <div className="mp-codes">
-        <span>
-          {props.paintCodes.length
-            ? `${props.paintCodes.length} paint code${props.paintCodes.length === 1 ? '' : 's'}`
-            : 'No paint codes yet'}
-        </span>
-        <button className="tool mp-codes-button" onClick={props.onOpenPaintCodes}>
-          {props.paintCodes.length ? 'Edit…' : 'Add…'}
-        </button>
-      </div>
+      {props.panelExtra}
       <label className="mp-names-toggle">
         <input
           type="checkbox"

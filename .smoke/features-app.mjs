@@ -98,6 +98,14 @@ if (SHOTS) await page.locator('.paintcodes-modal').screenshot({ path: '__feat-co
 await page.locator('.paintcodes-modal').getByRole('button', { name: 'Done' }).click();
 await page.getByLabel('Paint code for Wall 1').selectOption({ label: 'PT-1' });
 await page.getByLabel('Paint code for Trim 1').selectOption({ label: 'PT-2' });
+// The right-click menu offers the same codes (Paint supplies them).
+await page.locator('.measure-panel .mp-row').filter({ has: page.getByLabel('Paint code for Wall 1') }).click({ button: 'right' });
+const mm = page.locator('.measure-menu');
+await mm.waitFor();
+check('right-click menu shows Paint code chips with PT-1 on', (await mm.locator('.mm-chips button.on', { hasText: 'PT-1' }).count()) === 1);
+await mm.getByRole('button', { name: 'PT-2', exact: true }).click();
+check('…picking PT-2 there retags the row', (await page.getByLabel('Paint code for Wall 1').locator('option:checked').textContent()) === 'PT-2');
+await page.getByLabel('Paint code for Wall 1').selectOption({ label: 'PT-1' });
 if (SHOTS) await page.locator('.measure-panel').screenshot({ path: '__feat-codes-panel.png' });
 await page.getByRole('button', { name: 'Quote' }).click();
 await page.locator('.quote-modal').waitFor();

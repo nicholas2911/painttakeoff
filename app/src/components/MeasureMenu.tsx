@@ -1,6 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { CountAs, Measurement } from '../measure/measureStore';
-import { paintCodeOf, type PaintCode } from '../tools/paint/paintCodes';
 import { choiceName, choiceOf, choicesFor, type MeasureChoice } from '../measure/choices';
 
 interface Props {
@@ -8,11 +7,11 @@ interface Props {
   /** Where the menu opens (client px). */
   x: number;
   y: number;
-  paintCodes: PaintCode[];
   /** Walls and rooms on the page an opening can come off. */
   rooms: { id: string; label: string }[];
   onRename(label: string): void;
-  onSetPaintCode(codeId: string | null): void;
+  /** Trade tools' own menu items; `act` runs a choice and closes the menu. */
+  extra?(act: (f: () => void) => () => void): React.ReactNode;
   onSetPurpose(purpose: MeasureChoice): void;
   onSetSides(sides: 1 | 2): void;
   onSetAssign(roomId: string | null): void;
@@ -83,8 +82,6 @@ export default function MeasureMenu(props: Props) {
   const kindName = choice ? choiceName(choice) : KIND_NAME[m.kind];
   // What a run or a drawn shape can be priced as.
   const choices: MeasureChoice[] = choicesFor(m);
-  const coded = m.kind === 'length' || m.kind === 'area' || m.kind === 'ceiling';
-  const code = coded ? (paintCodeOf(m) ?? null) : null;
 
   return (
     <div
@@ -125,26 +122,7 @@ export default function MeasureMenu(props: Props) {
           {m.sides === 2 ? 'Paint one side only' : 'Paint both sides (× 2)'}
         </button>
       )}
-      {coded && props.paintCodes.length > 0 && (
-        <>
-          <div className="mm-label">Paint code</div>
-          <div className="mm-chips">
-            <button className={code === null ? 'on' : ''} onClick={act(() => props.onSetPaintCode(null))}>
-              None
-            </button>
-            {props.paintCodes.map((c) => (
-              <button
-                key={c.id}
-                className={code === c.id ? 'on' : ''}
-                title={[c.product, c.colour].filter(Boolean).join(' · ')}
-                onClick={act(() => props.onSetPaintCode(c.id))}
-              >
-                {c.code}
-              </button>
-            ))}
-          </div>
-        </>
-      )}
+      {props.extra?.(act)}
       {m.kind === 'opening' && (
         <>
           <div className="mm-label">Comes off</div>
