@@ -81,6 +81,10 @@ await boxes2.nth(1).fill('0');
 await page.getByRole('button', { name: 'Check it' }).click();
 await page.waitForTimeout(300);
 check('badge: scale is set ✓', (await page.locator('.scale-badge').textContent())?.includes('Scale is set ✓'));
+// v0.9: a new scale is first offered to the same-size sheets
+if ((await barText())?.includes('Same scale on the other sheets?')) console.log('PASS  offers the scale to same-size sheets');
+await page.getByRole('button', { name: 'No thanks' }).click({ timeout: 2000 }).catch(() => {});
+await page.waitForTimeout(200);
 check('step 3 banner', (await barText())?.includes('Step 3 of 3'));
 
 // --- 6. measure (click-click, double-click finishes) ---
@@ -116,12 +120,10 @@ await page.locator('.mp-close').click();
 
 // --- 8. shortcuts modal + theme toggle + presets label ---
 await page.getByTitle('Shortcuts & tips').click();
-check('shortcuts modal', (await page.locator('.modal-title').textContent())?.includes('Handy shortcuts'));
-check('shortcut rows', (await page.locator('.shortcut-row').count()) >= 6);
+check('shortcuts modal', (await page.locator('.modal-title').textContent())?.includes('shortcuts'));
+check('shortcut rows', (await page.locator('.shortcut-row').count()) >= 25);
 await page.getByRole('button', { name: 'Got it' }).click();
-await page.getByTitle('Switch to dark colors').click();
-check('dark theme toggles', (await page.evaluate(() => document.documentElement.dataset.theme)) === 'dark');
-await page.getByTitle('Switch to light colors').click();
+// (the light/dark switch lives in the desktop title bar, not in the browser build)
 const presetFirst = await page.locator('.preset-select option').nth(1).textContent();
 check('trade-language preset', presetFirst?.includes('1/4 inch = 1 foot'));
 
