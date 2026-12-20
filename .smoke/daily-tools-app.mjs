@@ -176,6 +176,15 @@ items = (await ls(`pt:v1:measure:${fp}:5`)) ?? [];
 check('right-click → Priced as Siding', items.find((m) => m.id === wall?.id)?.purpose === 'siding');
 check('…shows as outside work in the totals', /outside: siding [\d,]+ SF/.test((await bar.textContent()) ?? ''), await bar.textContent());
 check('…and in the Measurements list', (await page.locator('.mp-section-title', { hasText: 'Outside' }).count()) === 1);
+{
+  // The Outside chip (Paint's own section) filters the list; Paint writes its totals line.
+  const panel = page.locator('.measure-panel');
+  await panel.locator('.mp-chip', { hasText: /^Outside$/ }).click();
+  const note = (await panel.locator('.mp-filter-note').textContent()) ?? '';
+  check('the Outside chip shows outside totals', /^Showing outside work only — siding [\d,]+ SF/.test(note), note);
+  { const t = await panel.locator('.mp-section-title').allTextContents(); check('…and hides the inside sections', t.includes('Outside') && !t.includes('Walls') && !t.includes('Trim'), t.join('|')); }
+  await panel.locator('.mp-chip', { hasText: /^All$/ }).click();
+}
 await page.keyboard.press('Control+z');
 await page.waitForTimeout(300);
 await page.keyboard.press('m');

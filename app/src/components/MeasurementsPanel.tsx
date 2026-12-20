@@ -1,6 +1,6 @@
 import { parseNumber } from './NumberBox';
 import { useState } from 'react';
-import { addExterior, exteriorKindOf, exteriorParts, exteriorQtyOf, NO_EXTERIOR } from '../tools/paint/exterior';
+import { choiceOf, listSections, sectionOf, shapeOf } from '../measure/choices';
 import type {
   CountAs,
   CountMeasurement,
@@ -110,7 +110,8 @@ interface PanelPage {
   items: Measurement[];
 }
 
-type KindFilter = 'all' | 'walls' | 'ceilings' | 'trim' | 'rooms' | 'outside' | 'openings' | 'counts';
+/** Core kinds, or the id of a tool's own section (Paint: 'outside'). */
+type KindFilter = 'all' | 'walls' | 'ceilings' | 'trim' | 'rooms' | 'openings' | 'counts' | (string & {});
 
 interface PanelProps {
   items: Measurement[];
@@ -135,6 +136,8 @@ interface PanelProps {
   /** Trade tools' own bits: under each row, and above the list. */
   rowExtra?(m: Measurement): React.ReactNode;
   panelExtra?: React.ReactNode;
+  /** The line shown when a tool's section is the filter: its totals. */
+  sectionNote?(sectionId: string, rows: Measurement[], all: Measurement[]): string;
   onSetOpeningSf(id: string, m2: number): void;
   onSetOpeningAssignment(id: string, assignedTo: string | null): void;
   onSetCountAs(id: string, countAs: CountAs): void;
@@ -179,9 +182,10 @@ export default function MeasurementsPanel(props: PanelProps) {
       ? props.pages.filter((p) => p.items.length > 0)
       : props.pages.filter((p) => p.pageNum === effPage);
 
+  const sections = listSections();
   const kindOf = (m: Measurement): Exclude<KindFilter, 'all'> =>
-    exteriorKindOf(m)
-      ? 'outside'
+    sectionOf(m)
+      ? sectionOf(m)!.id
       : m.kind === 'opening'
       ? 'openings'
       : m.kind === 'count'
@@ -203,8 +207,9 @@ export default function MeasurementsPanel(props: PanelProps) {
     const ts = list.filter((m) => kindOf(m) === 'trim');
     const cs = list.filter((m) => kindOf(m) === 'ceilings');
     const rs = list.filter((m) => kindOf(m) === 'rooms');
-    // Doors and windows on siding come off the siding, not the inside walls.
-    const sidingIds = new Set(list.filter((m) => exteriorKindOf(m) === 'siding').map((m) => m.id));
+    // Doors and windows on siding (a tool section) come off it, not the
+    // inside walls.
+    const sidingIds = new Set(list.filter((m) => sectionOf(m)).map((m) => m.id));
     const os = list.filter(
       (m): m is OpeningMeasurement => m.kind === 'opening' && !(m.assignedTo && sidingIds.has(m.assignedTo)),
     );
@@ -229,9 +234,12 @@ export default function MeasurementsPanel(props: PanelProps) {
   const trims = items.filter(
     (m) => m.kind === 'length' && m.purpose === 'trim',
   ).filter(matches);
-  const ceilings = items.filter((m) => m.kind === 'ceiling' && m.purpose !== 'deck').filter(matches);
-  const outside = items.filter((m) => exteriorKindOf(m)).filter(matches);
-  const sidingRuns = items.filter((m) => exteriorKindOf(m) === 'siding');
+  const ceilings = items.filter((m) => m.kind === 'ceiling' && !sectionOf(m)).filter(matches);
+  const toolSections = sections.map((g) => ({ g, rows: items.filter((m) => sectionOf(m)?.id === g.id).filter(matches) }));
+  const outside = toolSections.flatMap((t) => t.rows);
+  /** Wall-like runs in a tool section (Paint: siding): openings can come off them. */
+  const isSectionWall = (m: Measurement) => m.kind === 'length' && !!sectionOf(m) && shapeOf(choiceOf(m)!) === 'wall';
+  const sidingRuns = items.filter(isSectionWall);
   const rooms = items.filter((m) => m.kind === 'area').filter(matches);
   const openings = items.filter(
     (m): m is OpeningMeasurement => m.kind === 'opening',
@@ -249,12 +257,9 @@ export default function MeasurementsPanel(props: PanelProps) {
             ? `Showing trim only — ${formatLength(filtered.trim, units)} of trim`
             : kindFilter === 'rooms'
               ? `Showing rooms only — ${formatArea(filtered.floor, units)} of floor`
-              : kindFilter === 'outside'
-                ? `Showing outside work only — ${exteriorParts(
-                    shownItems
-                      .filter(matches)
-                      .reduce((q, m) => addExterior(q, exteriorQtyOf(m, shownItems, props.defaultHeightM, deduct)), NO_EXTERIOR),
-                  ).join(', ') || 'nothing yet'}`
+              : sections.some((g) => g.id === kindFilter)
+                ? (props.sectionNote?.(kindFilter, shownItems.filter(matches), shownItems) ??
+                  `Showing ${sections.find((g) => g.id === kindFilter)!.label!.toLowerCase()} only`)
               : kindFilter === 'counts'
                 ? `Showing counts only — ${shownItems.filter(matches).reduce((s, m) => s + (m.kind === 'count' ? m.points.length : 0), 0)} symbols`
               : `Showing openings only — ${filtered.openCount} opening${filtered.openCount === 1 ? '' : 's'} (${formatArea(filtered.openM2, units)})`;
@@ -306,7 +311,8 @@ export default function MeasurementsPanel(props: PanelProps) {
   /** Color-dot class per kind — matches the canvas color language. */
   const dotClass = (m: Measurement): string => {
     if (m.kind === 'opening') return ''; // openings already have a typed dot
-    if (exteriorKindOf(m)) return 'outside';
+    const sec = sectionOf(m);
+    if (sec) return sec.id;
     if (m.kind === 'count') return 'count';
     if (m.kind === 'ceiling') return 'ceiling';
     if (m.kind === 'area') return 'room';
@@ -435,7 +441,7 @@ export default function MeasurementsPanel(props: PanelProps) {
               ['ceilings', 'Ceilings'],
               ['trim', 'Trim'],
               ['rooms', 'Rooms'],
-              ['outside', 'Outside'],
+              ...sections.map((g) => [g.id, g.label ?? g.id] as const),
               ['openings', 'Openings'],
               ['counts', 'Counts'],
             ] as const
@@ -556,10 +562,10 @@ export default function MeasurementsPanel(props: PanelProps) {
           </Section>
         )}
 
-        {outside.length > 0 && (
-          <Section title="Outside" count={outside.length}>
-            {outside.map((m) =>
-              m.kind === 'length' && m.purpose === 'siding'
+        {toolSections.map(({ g, rows }) => rows.length > 0 && (
+          <Section key={g.id} title={g.label ?? g.id} count={rows.length}>
+            {rows.map((m) =>
+              isSectionWall(m)
                 ? wallLikeRow(m as Measurement & { kind: 'length' })
                 : m.kind === 'length'
                   ? rowShell(m, (
@@ -578,13 +584,13 @@ export default function MeasurementsPanel(props: PanelProps) {
                             {labelOf(m)}
                             <span className="mp-value">{formatArea(m.areaM2, units)}</span>
                           </div>
-                          <span className="mp-sub">deck · {formatLength(m.perimeterM, units)} around</span>
+                          <span className="mp-sub">{m.purpose} · {formatLength(m.perimeterM, units)} around</span>
                         </>
                       ))
                     : null,
             )}
           </Section>
-        )}
+        ))}
 
         {counts.length > 0 && (
           <Section title="Counts" count={counts.length}>

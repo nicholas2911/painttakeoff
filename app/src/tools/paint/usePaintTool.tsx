@@ -21,7 +21,7 @@ import { loadProposal, saveProposal, scopeLines, taxPhrase, unitPrices, type Pro
 import { loadWorkOrderNotes, saveWorkOrderNotes, workOrder } from './workOrder';
 import { loadPriceBook, savePriceBook, type PriceBook } from './priceBook';
 import { exportQuoteXlsx } from './excel';
-import { exteriorParts, hasExterior } from './exterior';
+import { addExterior, exteriorParts, exteriorQtyOf, hasExterior, NO_EXTERIOR } from './exterior';
 import { loadQuoteExtras, priceOptions, saveQuoteExtras, type FinishOption, type QuoteExtras } from './options';
 import {
   ADD_ON_SOURCES,
@@ -368,6 +368,15 @@ export function usePaintTool(host: PaintHost) {
     [paintCodes, setCode],
   );
   const panelExtra: ReactNode = <PaintCodesBar codes={paintCodes} onOpen={openPaintCodes} />;
+  /** The list's "Outside" filter line: siding, fascia, soffit and deck totals. */
+  const sectionNote = useCallback(
+    (_section: string, rows: Measurement[], all: Measurement[]): string =>
+      `Showing outside work only — ${
+        exteriorParts(rows.reduce((q, m) => addExterior(q, exteriorQtyOf(m, all, defaultHeightM, deduct)), NO_EXTERIOR)).join(', ') ||
+        'nothing yet'
+      }`,
+    [defaultHeightM, deduct],
+  );
   const menuExtra = useCallback(
     (m: Measurement, act: (f: () => void) => () => void): ReactNode => (
       <PaintCodeMenu m={m} codes={paintCodes} onSet={(c) => setCode(m.id, c)} act={act} />
@@ -487,6 +496,7 @@ export function usePaintTool(host: PaintHost) {
     buildInvoiceLines,
     rowExtra,
     panelExtra,
+    sectionNote,
     menuExtra,
     windows,
   };

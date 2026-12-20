@@ -3185,6 +3185,7 @@ export default function App() {
             onToggleShowNames={() => setShowNamesOnPlan((v) => !v)}
             onSetHeight={setMeasurementHeight}
             rowExtra={paint.rowExtra}
+            sectionNote={paint.sectionNote}
             panelExtra={paint.panelExtra}
             onSetOpeningSf={setOpeningSf}
             onSetOpeningAssignment={setOpeningAssignment}

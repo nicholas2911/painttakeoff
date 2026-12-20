@@ -4,7 +4,7 @@
  * is called, how it's drawn and its colour.
  */
 import type { Measurement } from './measureStore';
-import type { DrawShape, MeasureChoice, MeasureChoiceDef } from '../tools/types';
+import type { ChoiceGroup, DrawShape, MeasureChoice, MeasureChoiceDef } from '../tools/types';
 import { activeTool, choiceDef } from '../tools/registry';
 
 export type { MeasureChoice } from '../tools/types';
@@ -29,6 +29,20 @@ export function shapeOf(id: MeasureChoice): DrawShape {
 /** The active tool's choices, in step-bar order. */
 export function measureChoices(): readonly MeasureChoiceDef<MeasureChoice>[] {
   return activeTool().measureChoices;
+}
+
+/** The active tool's labelled choice groups (Paint: Outside). Each gets
+ *  its own section and filter chip in the measurement list. */
+export function listSections(): readonly ChoiceGroup[] {
+  return activeTool().choiceGroups.filter((g) => g.label);
+}
+
+/** The labelled group a measurement belongs to, or null for the main one
+ *  (and for rooms, openings and counts). */
+export function sectionOf(m: Measurement): ChoiceGroup | null {
+  const c = choiceOf(m);
+  const g = c ? choiceDef(c)?.group : undefined;
+  return (g && listSections().find((s) => s.id === g)) || null;
 }
 
 /** What an existing measurement can be switched to ("Priced as"): runs
