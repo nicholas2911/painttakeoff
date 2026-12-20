@@ -72,6 +72,11 @@ const WHATS_NEW: Record<string, string[]> = {
     'Floors that repeat: in Measurements, “Copy to other pages…” copies a page’s measurements onto the floors you pick. Set a scale and it offers to use it on the other sheets the same size.',
     'Quick Area “Keep going”: click room after room and each one is kept, then Enter keeps the last. Quote → Work order makes a sheet for the crew: rooms, colours and paint to bring, no prices.',
   ],
+  '0.9.0': [
+    'Running totals along the bottom, a right-click menu on every measurement, real Undo/Redo (Ctrl+Z / Ctrl+Y), Go to sheet (G) and more shortcuts — press ? for the list.',
+    'Outside work: siding, fascia, soffit and decks, each at its own Price Book rate. Interior walls can count both sides, and Quick Area names rooms from the plan.',
+    'Quotes get sundries and overhead lines and Good / Better / Best options on the proposal. Save a job as a template, back a project up to one file, and see “Saved” in the corner.',
+  ],
 };
 
 const TIPS = [
