@@ -34,7 +34,8 @@ const kEnd = appSrc.indexOf('// ---------- overlay images for Quick Area -------
 const kSrc = appSrc.slice(kStart, kEnd);
 const handled = [...kSrc.matchAll(/case '([^']+)':/g)].map((m) => m[1]);
 const listSrc = modalsSrc.slice(modalsSrc.indexOf('export function ShortcutsModal'), modalsSrc.indexOf('return (', modalsSrc.indexOf('export function ShortcutsModal')));
-const listKeys = [...listSrc.matchAll(/\['([^']+)',\s*'/g)].map((m) => m[1]).join(' | ');
+const toolSrc = fs.readFileSync(new URL('../app/src/tools/paint/index.ts', import.meta.url), 'utf8');
+const listKeys = [...listSrc.matchAll(/\['([^']+)',\s*'/g)].map((m) => m[1]).concat([...toolSrc.matchAll(/keys: '([^']+)'/g)].map((m) => m[1])).join(' | ');
 console.log('  handler cases:', handled.join(' '));
 const listed = {
   ArrowLeft: /←/, ArrowRight: /→/, PageUp: /Page Up/, PageDown: /Page Down/, Home: /Home/, End: /End/, g: /\bG\b/,

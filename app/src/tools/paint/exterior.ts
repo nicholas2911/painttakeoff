@@ -4,34 +4,13 @@
  * interior walls, ceilings and trim so neither changes the other's numbers.
  */
 import type { Measurement, OpeningMeasurement } from '../../measure/measureStore';
+import { choiceOf } from '../../measure/choices';
+import { PAINT_CHOICES, type PaintChoice } from './choices';
 
-/** Everything the Measure tool can draw. */
-export type MeasureChoice = 'wall' | 'trim' | 'ceiling' | 'siding' | 'fascia' | 'soffit' | 'deck';
-export const INTERIOR_CHOICES = ['wall', 'trim', 'ceiling'] as const;
-export const EXTERIOR_CHOICES = ['siding', 'fascia', 'soffit', 'deck'] as const;
-export type ExteriorKind = (typeof EXTERIOR_CHOICES)[number];
+export type ExteriorKind = 'siding' | 'fascia' | 'soffit' | 'deck';
+export const EXTERIOR_CHOICES = PAINT_CHOICES.filter((c) => c.group === 'outside').map((c) => c.id) as ExteriorKind[];
 
-export const CHOICE_NAME: Record<MeasureChoice, string> = {
-  wall: 'Wall',
-  trim: 'Trim',
-  ceiling: 'Ceiling',
-  siding: 'Siding',
-  fascia: 'Fascia',
-  soffit: 'Soffit',
-  deck: 'Deck',
-};
-
-/** How the choice is drawn: a wall-like run, a trim-like run, or a closed shape. */
-export function shapeOf(k: MeasureChoice): 'wall' | 'trim' | 'ceiling' {
-  return k === 'deck' || k === 'ceiling' ? 'ceiling' : k === 'siding' || k === 'wall' ? 'wall' : 'trim';
-}
-
-/** A measurement's choice (what it is priced as). */
-export function choiceOf(m: Measurement): MeasureChoice | null {
-  if (m.kind === 'length') return m.purpose ?? 'wall';
-  if (m.kind === 'ceiling') return m.purpose === 'deck' ? 'deck' : 'ceiling';
-  return null;
-}
+export const CHOICE_NAME = Object.fromEntries(PAINT_CHOICES.map((c) => [c.id, c.label])) as Record<PaintChoice, string>;
 
 export function exteriorKindOf(m: Measurement): ExteriorKind | null {
   const c = choiceOf(m);

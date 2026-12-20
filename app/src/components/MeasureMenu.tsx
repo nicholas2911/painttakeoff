@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { CountAs, Measurement } from '../measure/measureStore';
 import type { PaintCode } from '../tools/paint/paintCodes';
-import { CHOICE_NAME, choiceOf, type MeasureChoice } from '../tools/paint/exterior';
+import { choiceName, choiceOf, choicesFor, type MeasureChoice } from '../measure/choices';
 
 interface Props {
   m: Measurement;
@@ -80,10 +80,9 @@ export default function MeasureMenu(props: Props) {
     props.onClose();
   };
   const choice = choiceOf(m);
-  const kindName = choice ? CHOICE_NAME[choice] : KIND_NAME[m.kind];
+  const kindName = choice ? choiceName(choice) : KIND_NAME[m.kind];
   // What a run or a drawn shape can be priced as.
-  const choices: MeasureChoice[] =
-    m.kind === 'length' ? ['wall', 'trim', 'siding', 'fascia', 'soffit'] : m.kind === 'ceiling' ? ['ceiling', 'deck'] : [];
+  const choices: MeasureChoice[] = choicesFor(m);
   const coded = m.kind === 'length' || m.kind === 'area' || m.kind === 'ceiling';
   const code = coded ? (m as { paintCode?: string }).paintCode ?? null : null;
 
@@ -115,7 +114,7 @@ export default function MeasureMenu(props: Props) {
           <div className="mm-chips" data-testid="mm-priced-as">
             {choices.map((c) => (
               <button key={c} className={choice === c ? 'on' : ''} onClick={act(() => choice !== c && props.onSetPurpose(c))}>
-                {CHOICE_NAME[c]}
+                {choiceName(c)}
               </button>
             ))}
           </div>

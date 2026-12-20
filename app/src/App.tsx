@@ -136,7 +136,9 @@ import JumpToSheet from './components/JumpToSheet';
 import SavedIndicator from './components/SavedIndicator';
 import TemplateModal from './tools/paint/views/TemplateModal';
 import { applyTemplate, saveTemplateFrom } from './tools/paint/templates';
-import { CHOICE_NAME, EXTERIOR_CHOICES, INTERIOR_CHOICES, exteriorParts, hasExterior, shapeOf, type MeasureChoice } from './tools/paint/exterior';
+import { exteriorParts, hasExterior } from './tools/paint/exterior';
+import { choiceName, measureChoices, shapeOf, type MeasureChoice } from './measure/choices';
+import { activeTool } from './tools/registry';
 import { loadQuoteExtras, priceOptions, saveQuoteExtras, type FinishOption, type QuoteExtras } from './tools/paint/options';
 import {
   PROJECT_EXT,
@@ -995,8 +997,8 @@ export default function App() {
     if (presets.length >= MAX_PRESETS) return;
     const name =
       shapeOf(measureKind) === 'wall'
-        ? `${CHOICE_NAME[measureKind]} · ${formatLength(defaultHeightM, units)}`
-        : CHOICE_NAME[measureKind];
+        ? `${choiceName(measureKind)} · ${formatLength(defaultHeightM, units)}`
+        : choiceName(measureKind);
     const next = [
       ...presets,
       {
@@ -1098,7 +1100,7 @@ export default function App() {
       const n = items.filter(
         (m) => m.kind === 'length' && (m.purpose ?? 'wall') === purpose,
       ).length + 1;
-      const label = `${CHOICE_NAME[purpose]} ${n}`;
+      const label = `${choiceName(purpose)} ${n}`;
       const sidesNote = isWall && bothSides ? ' (both sides)' : '';
       const next = [
         ...items,
@@ -2939,21 +2941,20 @@ export default function App() {
         </StepBar>
       ) : (
         <StepBar kind="info" title="Measuring">
-          <span className="kind-picker">
-            {INTERIOR_CHOICES.map((k) => (
-              <button key={k} className={measureKind === k ? 'active' : ''} onClick={() => setMeasureKind(k)}>
-                {CHOICE_NAME[k]}
-              </button>
-            ))}
-          </span>
-          <span className="kind-picker kind-picker-outside" title="Outside work, priced at its own Price Book rates">
-            <span className="kind-picker-label">Outside</span>
-            {EXTERIOR_CHOICES.map((k) => (
-              <button key={k} className={measureKind === k ? 'active' : ''} onClick={() => setMeasureKind(k)}>
-                {CHOICE_NAME[k]}
-              </button>
-            ))}
-          </span>
+          {/* The active tool's choices, one row per group (Paint: inside,
+              then Outside). */}
+          {activeTool().choiceGroups.map((g) => (
+            <span key={g.id} className={`kind-picker ${g.label ? `kind-picker-${g.id}` : ''}`} title={g.title}>
+              {g.label && <span className="kind-picker-label">{g.label}</span>}
+              {measureChoices()
+                .filter((c) => c.group === g.id)
+                .map((c) => (
+                  <button key={c.id} className={measureKind === c.id ? 'active' : ''} onClick={() => setMeasureKind(c.id)}>
+                    {c.label}
+                  </button>
+                ))}
+            </span>
+          ))}
           {measureKind === 'wall' && (
             <label
               className="both-sides"
