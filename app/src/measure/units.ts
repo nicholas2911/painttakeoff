@@ -143,3 +143,11 @@ export function pointDistance(
 ): number {
   return Math.hypot(b.x - a.x, b.y - a.y);
 }
+
+const SQFT_PER_M2 = 10.7639;
+
+/** An area as people read it: 1,234 sq ft, or 114.6 m². */
+export function formatArea(m2: number, units: UnitSystem): string {
+  if (units === 'metric') return `${m2.toFixed(1)} m²`;
+  return `${Math.round(m2 * SQFT_PER_M2).toLocaleString()} sq ft`;
+}

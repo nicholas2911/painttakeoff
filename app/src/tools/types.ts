@@ -8,6 +8,7 @@
  */
 import type { PaintChoice } from './paint/choices';
 import type { Measurement } from '../measure/measureStore';
+import type { UnitSystem } from '../measure/units';
 
 export type ToolId = 'paint';
 
@@ -56,6 +57,13 @@ export interface ShortcutRow {
   what: string;
 }
 
+/** One counted page of a project, for its dashboard card. */
+export interface CardPage {
+  items: Measurement[];
+  /** Whether doors and windows come off the walls on this page. */
+  deduct: boolean;
+}
+
 export interface TradeTool {
   id: ToolId;
   name: string;
@@ -67,6 +75,9 @@ export interface TradeTool {
   projectKeyPrefixes: readonly string[];
   /** This tool's own keys, listed under "Windows" in the ? list. */
   shortcuts: readonly ShortcutRow[];
+  /** A short line for a project's card on the dashboard ("1,234 sq ft
+   *  net walls"), from its counted pages; null when there's nothing yet. */
+  projectCardLine?(pages: readonly CardPage[], defaultHeightM: number, units: UnitSystem): string | null;
   /** Its parts of a saved job template, in words (keys are the prefixes). */
   describeTemplate?(data: Record<string, string>): string[];
   /** One sentence on what a template keeps for this tool. */

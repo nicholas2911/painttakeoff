@@ -98,7 +98,6 @@ import {
   type InvoiceLine,
 } from './invoice/invoiceModel';
 import { loadBusiness, saveBusiness, taxRowsFor, type BusinessProfile } from './invoice/business';
-import { pageTotals } from './tools/paint/quote';
 import TotalsBar from './components/TotalsBar';
 import MeasureMenu from './components/MeasureMenu';
 import JumpToSheet from './components/JumpToSheet';
@@ -107,6 +106,7 @@ import TemplateModal from './components/TemplateModal';
 import { applyTemplate, saveTemplateFrom } from './templates';
 import { choiceName, measureChoices, shapeOf, type MeasureChoice } from './measure/choices';
 import { activeTool } from './tools/registry';
+import type { CardPage } from './tools/types';
 import {
   PROJECT_EXT,
   applyProjectImport,
@@ -2276,18 +2276,19 @@ export default function App() {
     return img;
   }, []);
 
-  // ---------- dashboard project stats (net wall area per project) ----------
+  // ---------- dashboard project stats (the tool's line: Paint = net walls) ----------
   const projectStats = useMemo(() => {
     const out: Record<string, string | null> = {};
+    const tool = activeTool();
     for (const p of projects) {
       const map = loadMeasurements(p.fingerprint);
-      let netM2 = 0;
+      const pages: CardPage[] = [];
       for (const [pg, items] of Object.entries(map)) {
         const pageIdx = parseInt(pg, 10) - 1; // measurements keyed 1-based
         if (!p.pages.includes(pageIdx)) continue;
-        netM2 += pageTotals(items, defaultHeightM, loadDeductOpenings(p.fingerprint, parseInt(pg, 10))).netWallM2;
+        pages.push({ items, deduct: loadDeductOpenings(p.fingerprint, parseInt(pg, 10)) });
       }
-      out[p.id] = netM2 > 0 ? `${formatArea(netM2, units)} net walls` : null;
+      out[p.id] = tool.projectCardLine?.(pages, defaultHeightM, units) ?? null;
     }
     return out;
   }, [projects, defaultHeightM, units, homeTick]);

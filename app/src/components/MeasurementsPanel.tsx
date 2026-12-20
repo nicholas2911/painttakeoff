@@ -10,17 +10,15 @@ import type {
 } from '../measure/measureStore';
 import { wallSides } from '../measure/measureStore';
 import {
+  formatArea,
   formatLength,
   parseLengthToMeters,
   type UnitSystem,
 } from '../measure/units';
 
-const SQFT_PER_M2 = 10.7639;
+export { formatArea };
 
-export function formatArea(m2: number, units: UnitSystem): string {
-  if (units === 'metric') return `${m2.toFixed(1)} m²`;
-  return `${Math.round(m2 * SQFT_PER_M2).toLocaleString()} sq ft`;
-}
+const SQFT_PER_M2 = 10.7639;
 
 /** Gross wall area of a wall/room row, honoring per-row heights. */
 export function rowWallArea(m: Measurement, defaultHeightM: number): number {

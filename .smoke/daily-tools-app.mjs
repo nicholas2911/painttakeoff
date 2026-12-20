@@ -376,6 +376,11 @@ const tpls = (await ls('pt:v1:templates')) ?? [];
 check('Save as job template stores it', tpls.length === 1 && tpls[0].name === 'Condo repaint' && !!grade, `${grade}`);
 await page.getByRole('button', { name: 'Home' }).click();
 await page.waitForSelector('.dash-card', { timeout: 15000 });
+{
+  // The project card's line comes from the trade tool (Paint: net walls).
+  const stats = await page.locator('.dash-card-stat').allTextContents();
+  check('the project card shows Paint\u2019s net walls line', stats.some((t) => /^[\d,]+ sq ft net walls$/.test(t)), stats.join('|'));
+}
 await page.setInputFiles('input[type=file][accept*="pdf"]', PDF);
 await page.waitForSelector('.modal .np-input.big');
 await page.fill('.np-input.big', 'From template');
