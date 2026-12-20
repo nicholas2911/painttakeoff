@@ -52,7 +52,7 @@ import { judgeScale, readDimensions, type DimMeasure } from './pdf/dimensionChec
 import { LOW_DPI, readScanInfo, type ScanInfo } from './pdf/scanCheck';
 import { areaLabelsFromLines, printedAreaInRoom, type AreaLabel } from './pdf/areaLabels';
 import { roomNameInRoom } from './pdf/roomNames';
-import { loadPaintCodes, savePaintCodes, type PaintCode } from './tools/paint/paintCodes';
+import { loadPaintCodes, paintCodeOf, savePaintCodes, withPaintCode, type PaintCode } from './tools/paint/paintCodes';
 import PaintCodesModal from './tools/paint/views/PaintCodesModal';
 import { paintOrder } from './tools/paint/materials';
 import { loadProposal, saveProposal, scopeLines, taxPhrase, unitPrices, type ProposalDraft } from './tools/paint/proposal';
@@ -1256,7 +1256,7 @@ export default function App() {
   const setMeasurementPaintCode = useCallback(
     (id: string, codeId: string | null) => {
       const items = (measurements[pageNum] ?? []).map((m) =>
-        m.id === id && m.kind !== 'opening' && m.kind !== 'count' ? { ...m, paintCode: codeId ?? undefined } : m,
+        m.id === id && m.kind !== 'opening' && m.kind !== 'count' ? withPaintCode(m, codeId) : m,
       );
       persistMeasurements(pageNum, items);
     },
@@ -2341,7 +2341,10 @@ export default function App() {
   const paintCodeUsage = useMemo(() => {
     const out: Record<string, number> = {};
     for (const pg of quotePages)
-      for (const m of pg.items) if ('paintCode' in m && m.paintCode) out[m.paintCode] = (out[m.paintCode] ?? 0) + 1;
+      for (const m of pg.items) {
+        const code = paintCodeOf(m);
+        if (code) out[code] = (out[code] ?? 0) + 1;
+      }
     return out;
   }, [quotePages]);
 

@@ -1,7 +1,7 @@
 import { parseNumber } from './NumberBox';
 import { useState } from 'react';
 import { addExterior, exteriorKindOf, exteriorParts, exteriorQtyOf, NO_EXTERIOR } from '../tools/paint/exterior';
-import type { PaintCode } from '../tools/paint/paintCodes';
+import { paintCodeOf, type PaintCode } from '../tools/paint/paintCodes';
 import type {
   CountAs,
   CountMeasurement,
@@ -328,7 +328,10 @@ export default function MeasurementsPanel(props: PanelProps) {
   };
 
   const codeById = new Map(props.paintCodes.map((c) => [c.id, c]));
-  const rowShell = (m: Measurement, children: React.ReactNode) => (
+  const rowShell = (m: Measurement, children: React.ReactNode) => {
+    const codeId = paintCodeOf(m);
+    const code = codeId ? codeById.get(codeId) : undefined;
+    return (
     <div
       key={m.id}
       className={`mp-row ${m.id === props.selectedId ? 'selected' : ''}`}
@@ -346,10 +349,10 @@ export default function MeasurementsPanel(props: PanelProps) {
           <label className="mp-code-row" onClick={(e) => e.stopPropagation()}>
             Paint
             <select
-              className={`mp-code ${m.paintCode && codeById.has(m.paintCode) ? 'set' : ''}`}
+              className={`mp-code ${code ? 'set' : ''}`}
               title="Paint code"
               aria-label={`Paint code for ${m.label}`}
-              value={m.paintCode && codeById.has(m.paintCode) ? m.paintCode : ''}
+              value={code?.id ?? ''}
               onChange={(e) => props.onSetPaintCode(m.id, e.target.value || null)}
             >
               <option value="">—</option>
@@ -359,9 +362,9 @@ export default function MeasurementsPanel(props: PanelProps) {
                 </option>
               ))}
             </select>
-            {m.paintCode && codeById.has(m.paintCode) && (
+            {code && (
               <span className="mp-code-desc">
-                {[codeById.get(m.paintCode)!.colour, codeById.get(m.paintCode)!.sheen].filter(Boolean).join(' · ')}
+                {[code.colour, code.sheen].filter(Boolean).join(' · ')}
               </span>
             )}
           </label>
@@ -379,6 +382,7 @@ export default function MeasurementsPanel(props: PanelProps) {
       </button>
     </div>
   );
+  };
 
   /** Wall/room rows with gross → assigned openings → net. */
   const wallLikeRow = (m: Measurement & { kind: 'length' | 'area' }) => {

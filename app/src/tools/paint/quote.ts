@@ -1,7 +1,7 @@
 import { wallSides, type Measurement, type OpeningMeasurement } from '../../measure/measureStore';
 import { addExterior, exteriorKindOf, exteriorQtyOf, NO_EXTERIOR, pageExterior, type ExteriorQty } from './exterior';
 import type { PriceBook } from './priceBook';
-import { describePaintCode, type PaintCode } from './paintCodes';
+import { describePaintCode, paintCodeOf, type PaintCode } from './paintCodes';
 
 const OVERRIDES_PREFIX = 'pt:v1:quoteoverrides:';
 const ADDONS_PREFIX = 'pt:v1:addons:';
@@ -610,7 +610,10 @@ export function computeGroups(
 function groupByCode(rooms: QuoteGroup[], pages: QuotePageInput[], pb: PriceBook, codes: PaintCode[]): QuoteGroup[] {
   const codeOf = new Map<string, string>();
   for (const pg of pages)
-    for (const m of pg.items) if ('paintCode' in m && m.paintCode) codeOf.set(m.id, m.paintCode);
+    for (const m of pg.items) {
+      const code = paintCodeOf(m);
+      if (code) codeOf.set(m.id, code);
+    }
   const known = new Map(codes.map((c) => [c.id, c]));
   const buckets = new Map<
     string,

@@ -1,3 +1,5 @@
+import type { Measurement } from '../../measure/measureStore';
+import type { ToolData } from '../types';
 /**
  * Paint codes — the finish schedule's PT-1, PT-2… Each names one product,
  * colour and sheen. Walls, ceilings, trim and rooms can be tagged with a
@@ -70,4 +72,34 @@ export function newPaintCode(codes: PaintCode[]): PaintCode {
 /** "PT-1 · Regal Select · Chantilly Lace · Eggshell" (empty parts skipped). */
 export function describePaintCode(c: PaintCode): string {
   return [c.code, c.product, c.colour, c.sheen].filter((s) => s && s.trim()).join(' · ');
+}
+
+// ---------- a measurement's paint code ----------
+// Stored in m.tools.paint.code (Tool Box phase 1). Projects saved before
+// that kept it in m.paintCode; migratePaintCode moves it on load.
+
+/** The paint code id on a measurement, if any. */
+export function paintCodeOf(m: Measurement): string | undefined {
+  return m.tools?.paint?.code;
+}
+
+/** The measurement with its paint code set (or cleared with null). */
+export function withPaintCode<M extends Measurement>(m: M, codeId: string | null): M {
+  const paint: NonNullable<ToolData['paint']> = { ...m.tools?.paint };
+  if (codeId) paint.code = codeId;
+  else delete paint.code;
+  const tools: ToolData = { ...m.tools, paint };
+  if (Object.keys(paint).length === 0) delete tools.paint;
+  // no empty slots left behind
+  const { tools: _old, ...rest } = m;
+  void _old;
+  return (Object.keys(tools).length === 0 ? rest : { ...rest, tools }) as M;
+}
+
+/** Old projects: m.paintCode → m.tools.paint.code. */
+export function migratePaintCode(m: Measurement): Measurement {
+  if (!('paintCode' in m)) return m;
+  const { paintCode, ...rest } = m as Measurement & { paintCode?: string };
+  if (!paintCode || paintCodeOf(m)) return rest as Measurement;
+  return withPaintCode(rest as Measurement, paintCode);
 }

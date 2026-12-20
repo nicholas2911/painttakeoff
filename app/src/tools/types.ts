@@ -7,6 +7,7 @@
  * TOOLBOX-PLAN.md for the full shape it is heading to.
  */
 import type { PaintChoice } from './paint/choices';
+import type { Measurement } from '../measure/measureStore';
 
 export type ToolId = 'paint';
 
@@ -41,6 +42,15 @@ export interface ChoiceGroup {
 /** Every tool's choice ids. The measurement's `purpose` holds one. */
 export type MeasureChoice = PaintChoice;
 
+/** Each tool's own fields on a measurement (`m.tools.paint`…), so tools
+ *  never collide and a tool's data stays put if it is switched off. */
+export interface ToolData {
+  paint?: {
+    /** Paint code id (PT-1…) from the project's finish schedule. */
+    code?: string;
+  };
+}
+
 export interface ShortcutRow {
   keys: string;
   what: string;
@@ -57,4 +67,7 @@ export interface TradeTool {
   projectKeyPrefixes: readonly string[];
   /** This tool's own keys, listed under "Windows" in the ? list. */
   shortcuts: readonly ShortcutRow[];
+  /** Brings a measurement saved by an older version up to date (moving
+   *  this tool's old top-level fields into `m.tools`). Run on load. */
+  migrateMeasurement?(m: Measurement): Measurement;
 }

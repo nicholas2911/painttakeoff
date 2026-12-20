@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { CountAs, Measurement } from '../measure/measureStore';
-import type { PaintCode } from '../tools/paint/paintCodes';
+import { paintCodeOf, type PaintCode } from '../tools/paint/paintCodes';
 import { choiceName, choiceOf, choicesFor, type MeasureChoice } from '../measure/choices';
 
 interface Props {
@@ -84,7 +84,7 @@ export default function MeasureMenu(props: Props) {
   // What a run or a drawn shape can be priced as.
   const choices: MeasureChoice[] = choicesFor(m);
   const coded = m.kind === 'length' || m.kind === 'area' || m.kind === 'ceiling';
-  const code = coded ? (m as { paintCode?: string }).paintCode ?? null : null;
+  const code = coded ? (paintCodeOf(m) ?? null) : null;
 
   return (
     <div

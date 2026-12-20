@@ -199,6 +199,18 @@ for (const sc of SCENARIOS) {
     return a && Object.entries(m).every(([k, v]) => JSON.stringify(a[k]) === JSON.stringify(v));
   }));
 
+  // Paint codes saved the old way (m.paintCode) still show on their rows
+  // (v0.9.1 moved them to m.tools.paint on load).
+  const coded = before.filter((m) => m.paintCode).length;
+  if (coded) {
+    if (!(await page.locator('.measure-panel').isVisible().catch(() => false))) {
+      await page.keyboard.press('p');
+      await page.waitForTimeout(300);
+    }
+    const shown = await page.locator('.measure-panel select.mp-code.set').count();
+    check('old paint codes still show on their rows', shown === coded, `${shown}/${coded}`);
+  }
+
   const bar = ((await page.locator('.statusbar .totals-bar').textContent()) ?? '').replace(/\s+/g, ' ').trim();
   check('totals bar shows the job', /walls [\d,]+ sq ft/.test(bar), bar);
 

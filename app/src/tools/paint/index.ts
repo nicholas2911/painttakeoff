@@ -3,6 +3,7 @@
 import type { TradeTool } from '../types';
 import { PAINT_CHOICES, PAINT_CHOICE_GROUPS } from './choices';
 import { TEMPLATE_PREFIXES } from './templates';
+import { migratePaintCode } from './paintCodes';
 
 export const paintTool: TradeTool = {
   id: 'paint',
@@ -11,4 +12,5 @@ export const paintTool: TradeTool = {
   choiceGroups: PAINT_CHOICE_GROUPS,
   projectKeyPrefixes: TEMPLATE_PREFIXES,
   shortcuts: [{ keys: 'Q', what: 'Open the quote' }],
+  migrateMeasurement: migratePaintCode,
 };

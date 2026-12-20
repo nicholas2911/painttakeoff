@@ -17,7 +17,8 @@ import { marginFromMarkup, markupFromMargin } from '../app/src/tools/paint/price
 import { areaLabelsFromLines, printedAreaInRoom } from '../app/src/pdf/areaLabels';
 import { computeGroups, computeQuote, pageTotals } from '../app/src/tools/paint/quote';
 import { ONTARIO_DEFAULTS } from '../app/src/tools/paint/priceBook';
-import { nextPaintCode, loadPaintCodes, savePaintCodes, type PaintCode } from '../app/src/tools/paint/paintCodes';
+import { nextPaintCode, loadPaintCodes, paintCodeOf, savePaintCodes, withPaintCode, type PaintCode } from '../app/src/tools/paint/paintCodes';
+import { migrateMeasurements } from '../app/src/tools/migrate';
 import type { Measurement } from '../app/src/measure/measureStore';
 import { gallonsFor, packSizes, paintOrder, paintOrderText } from '../app/src/tools/paint/materials';
 import { loadProposal, saveProposal, scopeLines, taxPhrase, unitPrices, DEFAULT_EXCLUSIONS } from '../app/src/tools/paint/proposal';
@@ -97,14 +98,16 @@ store.clear();
 savePaintCodes('proj', [pt1, { ...pt2, sheen: 'Shiny' as never }]);
 const reloaded = loadPaintCodes('proj');
 check('codes persist per project; unknown sheen → Eggshell', reloaded.length === 2 && reloaded[1].sheen === 'Eggshell' && loadPaintCodes('other').length === 0);
-const items: Measurement[] = [
+// Saved the pre-v0.9.1 way (m.paintCode): loading moves it to m.tools.paint.
+const items: Measurement[] = migrateMeasurements([
   { id: 'w1', kind: 'length', purpose: 'wall', label: 'Hall', points: [], totalMeters: 10, wallHeightM: 2.5, paintCode: 'a', createdAt: 1 },
   { id: 'w2', kind: 'length', purpose: 'wall', label: 'Den', points: [], totalMeters: 6, wallHeightM: 2.5, paintCode: 'b', createdAt: 2 },
   { id: 'c1', kind: 'ceiling', label: 'Ceiling', points: [], areaM2: 20, perimeterM: 18, paintCode: 'a', createdAt: 3 },
   { id: 't1', kind: 'length', purpose: 'trim', label: 'Base', points: [], totalMeters: 12, createdAt: 4 },
   { id: 'w3', kind: 'length', purpose: 'wall', label: 'Gone', points: [], totalMeters: 4, wallHeightM: 2.5, paintCode: 'deleted', createdAt: 5 },
   { id: 'd1', kind: 'opening', label: 'D1', openType: 'door', point: { x: 0, y: 0 }, sfM2: 2, assignedTo: null, createdAt: 6 },
-];
+]);
+check('old paint codes move to tools.paint on load', items.every((m) => !('paintCode' in m)) && paintCodeOf(items[0]) === 'a' && paintCodeOf(items[2]) === 'a' && !items[3].tools);
 const pages = [{ pageNum: 1, items, defaultHeightM: 2.4, deduct: true }];
 const byCode = computeGroups(pages, ONTARIO_DEFAULTS, 'code', undefined, [pt1, pt2]);
 const total = computeQuote(pageTotals(items, 2.4, true), ONTARIO_DEFAULTS).totalPrice;
@@ -173,7 +176,7 @@ check('order: PT-1 (walls + ceilings), PT-2, untagged walls', order.map((l) => `
 const sf = (m2: number) => m2 * 10.7639;
 check('PT-1 gallons = hall walls + ceiling', Math.abs(order[0].gallons - gallonsFor(sf(25), ONTARIO_DEFAULTS, false) - gallonsFor(sf(20), ONTARIO_DEFAULTS, false)) < 1e-9);
 const twin = { ...pt2, id: 'c', code: 'PT-3', product: pt1.product, colour: pt1.colour, sheen: pt1.sheen };
-const merged = paintOrder(computeGroups(pages.map((p) => ({ ...p, items: p.items.map((m) => (m.id === 'w2' ? { ...m, paintCode: 'c' } : m)) })), ONTARIO_DEFAULTS, 'code', undefined, [pt1, twin]), [pt1, twin], ONTARIO_DEFAULTS);
+const merged = paintOrder(computeGroups(pages.map((p) => ({ ...p, items: p.items.map((m) => (m.id === 'w2' ? withPaintCode(m, 'c') : m)) })), ONTARIO_DEFAULTS, 'code', undefined, [pt1, twin]), [pt1, twin], ONTARIO_DEFAULTS);
 check('two codes with the same paint merge into one order line', merged[0].label === 'PT-1, PT-3' && merged.length === 2);
 check('copyable text names product, colour, sheen and pack', paintOrderText(order, 'Job').includes('PT-1: Regal Select, Chantilly Lace, Eggshell —'));
 

@@ -1,4 +1,6 @@
 import type { PagePoint } from '../types';
+import type { ToolData } from '../tools/types';
+import { migrateMeasurements } from '../tools/migrate';
 
 /**
  * Finished measurements, stored per page. Same persistence pattern as the
@@ -23,8 +25,10 @@ export interface LengthMeasurement {
   /** 2 = an interior partition painted on both sides: its wall area counts
    *  twice. Absent = one side. */
   sides?: 2;
-  /** Paint code id (PT-1…) from the project's finish schedule. */
+  /** Before v0.9.1 (Tool Box phase 1) the paint code lived here; it now
+   *  lives in tools.paint.code. Only read when an old project is loaded. */
   paintCode?: string;
+  tools?: ToolData;
   createdAt: number;
 }
 
@@ -44,8 +48,10 @@ export interface CeilingMeasurement {
   /** 'deck' = an outside deck or porch floor (stain, per SF) instead of a
    *  ceiling. Absent → ceiling. */
   purpose?: 'ceiling' | 'deck';
-  /** Paint code id (PT-1…) from the project's finish schedule. */
+  /** Before v0.9.1 (Tool Box phase 1) the paint code lived here; it now
+   *  lives in tools.paint.code. Only read when an old project is loaded. */
   paintCode?: string;
+  tools?: ToolData;
   createdAt: number;
 }
 
@@ -61,6 +67,7 @@ export interface OpeningMeasurement {
   sfM2: number;
   /** Measurement id this opening deducts from, or null = whole page. */
   assignedTo: string | null;
+  tools?: ToolData;
   createdAt: number;
 }
 
@@ -75,6 +82,7 @@ export interface CountMeasurement {
   label: string;
   points: PagePoint[];
   countAs: CountAs;
+  tools?: ToolData;
   createdAt: number;
 }
 
@@ -98,8 +106,10 @@ export interface AreaMeasurement {
   maskRect?: { qx: number; qy: number; qw: number; qh: number };
   /** Red overlay for the cut-out regions (same bounds as maskRect). */
   cutoutsDataUrl?: string;
-  /** Paint code id (PT-1…) from the project's finish schedule. */
+  /** Before v0.9.1 (Tool Box phase 1) the paint code lived here; it now
+   *  lives in tools.paint.code. Only read when an old project is loaded. */
   paintCode?: string;
+  tools?: ToolData;
   createdAt: number;
 }
 
@@ -224,7 +234,7 @@ export function loadMeasurements(fingerprint: string): MeasurementMap {
       const raw = localStorage.getItem(key);
       if (!raw) continue;
       const parsed = JSON.parse(raw) as Measurement[];
-      if (Array.isArray(parsed)) map[page] = parsed;
+      if (Array.isArray(parsed)) map[page] = migrateMeasurements(parsed);
     }
   } catch {
     // Corrupt/unavailable storage — start empty.
@@ -266,7 +276,7 @@ export function loadScratchMeasurements(fingerprint: string): MeasurementMap {
       const raw = localStorage.getItem(key);
       if (!raw) continue;
       const parsed = JSON.parse(raw) as Measurement[];
-      if (Array.isArray(parsed)) map[page] = parsed;
+      if (Array.isArray(parsed)) map[page] = migrateMeasurements(parsed);
     }
   } catch {
     // Corrupt/unavailable storage — start empty.

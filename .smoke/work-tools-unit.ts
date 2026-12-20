@@ -17,6 +17,7 @@ const store = new Map<string, string>();
 import { copyMeasurements } from '../app/src/measure/copyPages';
 import type { Measurement } from '../app/src/measure/measureStore';
 import { workOrder } from '../app/src/tools/paint/workOrder';
+import { paintCodeOf } from '../app/src/tools/paint/paintCodes';
 import { computeGroups } from '../app/src/tools/paint/quote';
 import { ONTARIO_DEFAULTS } from '../app/src/tools/paint/priceBook';
 
@@ -29,7 +30,7 @@ const near = (a: number, b: number, tol = 1e-9) => Math.abs(a - b) <= tol * Math
 
 const H = 2.4384;
 const items: Measurement[] = [
-  { id: 'r1', kind: 'area', label: 'Kitchen', floorAreaM2: 12, perimeterM: 14, wallHeightM: H, wallAreaM2: 14 * H, cutouts: [{ areaM2: 1, kind: 'flood' }], paintCode: 'c1', createdAt: 1 },
+  { id: 'r1', kind: 'area', label: 'Kitchen', floorAreaM2: 12, perimeterM: 14, wallHeightM: H, wallAreaM2: 14 * H, cutouts: [{ areaM2: 1, kind: 'flood' }], tools: { paint: { code: 'c1' } }, createdAt: 1 },
   { id: 'w1', kind: 'length', purpose: 'wall', label: 'Hall', points: [{ x: 0, y: 0 }, { x: 100, y: 0 }], totalMeters: 5, wallHeightM: H, createdAt: 2 },
   { id: 'c1', kind: 'ceiling', label: 'Ceiling 1', points: [{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 10 }], areaM2: 9, perimeterM: 12, createdAt: 3 },
   { id: 't1', kind: 'length', purpose: 'trim', label: 'Base', points: [{ x: 0, y: 0 }, { x: 50, y: 0 }], totalMeters: 3, createdAt: 4 },
@@ -47,7 +48,7 @@ check('same scale: sizes unchanged', room.floorAreaM2 === 12 && room.perimeterM 
 const door = same[4] as Extract<Measurement, { kind: 'opening' }>;
 check('door follows its room’s copy', door.assignedTo === room.id);
 check('opening tied to a missing room goes page-wide', (same[5] as any).assignedTo === null);
-check('labels and paint codes kept', room.label === 'Kitchen' && room.paintCode === 'c1');
+check('labels and paint codes kept', room.label === 'Kitchen' && paintCodeOf(room) === 'c1');
 check('points are copies, not shared', (same[1] as any).points[0] !== (items[1] as any).points[0]);
 
 // ---- copy onto a page at half the scale (1:100 → 1:200: everything twice the size) ----

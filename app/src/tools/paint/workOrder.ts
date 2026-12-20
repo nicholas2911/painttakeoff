@@ -1,7 +1,7 @@
 import { computeGroups, type QuotePageInput } from './quote';
 import { CHOICE_NAME, exteriorKindOf } from './exterior';
 import type { PriceBook } from './priceBook';
-import type { PaintCode } from './paintCodes';
+import { paintCodeOf, type PaintCode } from './paintCodes';
 
 /**
  * The crew work order: what to paint, where, in which colour, and how much
@@ -65,7 +65,8 @@ export function workOrder(
                 ? 'Trim'
                 : 'Walls'
               : 'Other';
-      const code = m && 'paintCode' in m && m.paintCode ? (known.get(m.paintCode) ?? '') : '';
+      const codeId = m ? paintCodeOf(m) : undefined;
+      const code = codeId ? (known.get(codeId) ?? '') : '';
       const row: WorkOrderRow = {
         name: m ? m.label : g.title,
         kind: NAMED.test(kind) ? kind : 'Other',
