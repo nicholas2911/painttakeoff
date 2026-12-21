@@ -35,6 +35,8 @@ import {
   type OpeningType,
   type CountAs,
   type CountMeasurement,
+  type RunPurpose,
+  type ShapePurpose,
 } from './measure/measureStore';
 import {
   loadPageProps,
@@ -105,8 +107,8 @@ import JumpToSheet from './components/JumpToSheet';
 import SavedIndicator from './components/SavedIndicator';
 import TemplateModal from './components/TemplateModal';
 import { applyTemplate, saveTemplateFrom } from './templates';
-import { choiceName, measureChoices, shapeOf, type MeasureChoice } from './measure/choices';
-import { activeTool, setActiveTool, setToolsInUse, toolsInUse } from './tools/registry';
+import { choiceName, measureChoices, shapeOf, toolKnows, type MeasureChoice } from './measure/choices';
+import { activeTool, choiceDef, setActiveTool, setToolsInUse, toolsInUse } from './tools/registry';
 import type { CardPage, ToolHost } from './tools/types';
 import { TOOL_SESSIONS } from './tools/sessions';
 import { toolsOn } from './tools/switches';
@@ -119,6 +121,13 @@ setToolsInUse(ON_TOOLS);
 const TOOL_HOOKS = ON_TOOLS.map((t) => TOOL_SESSIONS[t.id]);
 /** The tool tab last shown, so a restart comes back to it. */
 const TOOL_TAB_KEY = 'pt:v1:tool-tab';
+function savedToolTab(): string {
+  const saved = localStorage.getItem(TOOL_TAB_KEY);
+  return ON_TOOLS.some((t) => t.id === saved) ? saved! : ON_TOOLS[0].id;
+}
+/** A tool's first measure choice (Flooring has no Wall). */
+const firstChoiceOf = (id: string): MeasureChoice =>
+  ON_TOOLS.find((t) => t.id === id)?.measureChoices[0]?.id ?? 'wall';
 import {
   PROJECT_EXT,
   applyProjectImport,
@@ -277,13 +286,10 @@ export default function App() {
   const [finishSignal, setFinishSignal] = useState(0);
   const [chainUndoSignal, setChainUndoSignal] = useState(0);
   const [defaultHeightM, setDefaultHeightM] = useState<number>(() => loadDefaultWallHeight());
-  const [measureKind, setMeasureKind] = useState<MeasureChoice>('wall');
+  const [measureKind, setMeasureKind] = useState<MeasureChoice>(() => firstChoiceOf(savedToolTab()));
   // The tool tab the workspace shows (only drawn when 2+ tools are on).
   // Set on the registry before anything below asks for the active tool.
-  const [toolTab, setToolTab] = useState<string>(() => {
-    const saved = localStorage.getItem(TOOL_TAB_KEY);
-    return ON_TOOLS.some((t) => t.id === saved) ? saved! : ON_TOOLS[0].id;
-  });
+  const [toolTab, setToolTab] = useState<string>(savedToolTab);
   setActiveTool(toolTab);
   const switchToolTab = useCallback((id: string) => {
     setToolTab(id);
@@ -294,8 +300,8 @@ export default function App() {
       /* non-fatal */
     }
     // A choice the new tab doesn't have (Trim on Walls & Ceilings) falls
-    // back to Wall.
-    setMeasureKind((k) => (activeTool().measureChoices.some((c) => c.id === k) ? k : 'wall'));
+    // back to the tab's first one.
+    setMeasureKind((k) => (activeTool().measureChoices.some((c) => c.id === k) ? k : firstChoiceOf(id)));
   }, []);
   // New wall runs painted on both sides (interior partitions).
   const [bothSides, setBothSides] = useState(() => localStorage.getItem(BOTH_SIDES_KEY) === '1');
@@ -1072,9 +1078,10 @@ export default function App() {
           perimeterM += pointDistance(points[i], points[(i + 1) % points.length]);
         }
         perimeterM /= ppu;
-        const deck = measureKind === 'deck';
-        const n = items.filter((m) => m.kind === 'ceiling' && (m.purpose === 'deck') === deck).length + 1;
-        const label = `${deck ? 'Deck' : 'Ceiling'} ${n}`;
+        // Ceiling, Deck, Floor…: the purpose says which (none = ceiling).
+        const shapePurpose = measureKind === 'ceiling' ? undefined : (measureKind as Exclude<ShapePurpose, 'ceiling'>);
+        const n = items.filter((m) => m.kind === 'ceiling' && m.purpose === shapePurpose).length + 1;
+        const label = `${choiceName(measureKind)} ${n}`;
         const next = [
           ...items,
           {
@@ -1084,7 +1091,7 @@ export default function App() {
             points,
             areaM2,
             perimeterM,
-            ...(deck ? { purpose: 'deck' as const } : {}),
+            ...(shapePurpose ? { purpose: shapePurpose } : {}),
             createdAt: Date.now(),
           },
         ];
@@ -1098,7 +1105,7 @@ export default function App() {
       for (let i = 1; i < points.length; i++) pts += pointDistance(points[i - 1], points[i]);
       const totalMeters = pts / ppu;
       if (totalMeters < 0.01) return;
-      const purpose = measureKind as 'wall' | 'trim' | 'siding' | 'fascia' | 'soffit';
+      const purpose = measureKind as RunPurpose;
       const isWall = purpose === 'wall';
       const n = items.filter(
         (m) => m.kind === 'length' && (m.purpose ?? 'wall') === purpose,
@@ -1383,12 +1390,12 @@ export default function App() {
         if (m.id !== id) return m;
         if (m.kind === 'ceiling') {
           const { purpose: _old, ...rest } = m;
-          return purpose === 'deck' ? { ...rest, purpose: 'deck' } : rest;
+          return purpose === 'ceiling' ? rest : { ...rest, purpose: purpose as Exclude<ShapePurpose, 'ceiling'> };
         }
         if (m.kind !== 'length' || shapeOf(purpose) === 'ceiling') return m;
         // "Both sides" is for inside walls only.
         const { sides: _sides, ...rest } = m;
-        return { ...(purpose === 'wall' ? m : rest), purpose: purpose as 'wall' | 'trim' | 'siding' | 'fascia' | 'soffit' };
+        return { ...(purpose === 'wall' ? m : rest), purpose: purpose as RunPurpose };
       });
       persistMeasurements(pageNum, items);
     },
@@ -2064,10 +2071,22 @@ export default function App() {
     onCreateInvoice: createInvoice,
     editMeasurement,
   };
+  // Each tool sees only what it prices (toolKnows): Paint never gets a
+  // floor, Flooring never a wall run.
+  const toolViews = useMemo(
+    () =>
+      ON_TOOLS.map((t) => ({
+        quotePages: quotePages
+          .map((pg) => ({ ...pg, items: pg.items.filter((m) => toolKnows(t, m)) }))
+          .filter((pg) => pg.items.length > 0),
+        pageMeasurements: pageMeasurements.filter((m) => toolKnows(t, m)),
+      })),
+    [quotePages, pageMeasurements],
+  );
   // Every tool in use runs (its prices and windows stay live); the tab
   // decides which one the toolbar, totals bar and list talk to.
   // eslint-disable-next-line react-hooks/rules-of-hooks -- fixed list for the app's life
-  const sessions = TOOL_HOOKS.map((useSession) => useSession(toolHost));
+  const sessions = TOOL_HOOKS.map((useSession, i) => useSession({ ...toolHost, ...toolViews[i] }));
   const tabIndex = Math.max(0, ON_TOOLS.findIndex((t) => t.id === toolTab));
   const trade = sessions[tabIndex];
   const tradeTool = ON_TOOLS[tabIndex];
@@ -2343,7 +2362,15 @@ export default function App() {
         pages.push({ items, deduct: loadDeductOpenings(p.fingerprint, parseInt(pg, 10)) });
       }
       // Each tool in use adds its line ("1,024 sq ft net walls · 120 ft of wall").
-      const lines = tools.map((t) => t.projectCardLine?.(pages, defaultHeightM, units)).filter((x): x is string => !!x);
+      const lines = tools
+        .map((t) =>
+          t.projectCardLine?.(
+            pages.map((pg) => ({ ...pg, items: pg.items.filter((m) => toolKnows(t, m)) })),
+            defaultHeightM,
+            units,
+          ),
+        )
+        .filter((x): x is string => !!x);
       out[p.id] = lines.length ? lines.join(' · ') : null;
     }
     return out;
@@ -2810,7 +2837,9 @@ export default function App() {
             )}
           </span>
           {' '}
-          {measureKind === 'ceiling'
+          {choiceDef(measureKind)?.hint
+            ? choiceDef(measureKind)!.hint
+            : measureKind === 'ceiling'
             ? 'Click the corners of the ceiling, double-click to close it — or Alt+drag a quick box. Drag moves the plan.'
             : measureKind === 'deck'
               ? 'Click the corners of the deck or porch floor, double-click to close it — or Alt+drag a quick box.'
@@ -3249,7 +3278,7 @@ export default function App() {
             showNamesOnPlan={showNamesOnPlan}
             onToggleShowNames={() => setShowNamesOnPlan((v) => !v)}
             onSetHeight={setMeasurementHeight}
-            rowExtra={trade.rowExtra}
+            rowExtra={(m) => (toolKnows(tradeTool, m) ? trade.rowExtra(m) : null)}
             sectionNote={trade.sectionNote}
             panelExtra={trade.panelExtra}
             onSetOpeningSf={setOpeningSf}
@@ -3386,7 +3415,7 @@ export default function App() {
               .filter((x) => (x.kind === 'length' && ['wall', 'siding'].includes(x.purpose ?? 'wall')) || x.kind === 'area')
               .map((x) => ({ id: x.id, label: x.label }))}
             onRename={(label) => renameMeasurement(m.id, label)}
-            extra={(act) => trade.menuExtra(m, act)}
+            extra={(act) => (toolKnows(tradeTool, m) ? trade.menuExtra(m, act) : null)}
             onSetPurpose={(p) => setMeasurementPurpose(m.id, p)}
             onSetSides={(n) => setMeasurementSides(m.id, n)}
             onSetAssign={(r) => setOpeningAssignment(m.id, r)}

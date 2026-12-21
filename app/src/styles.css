@@ -2885,6 +2885,7 @@ body {
 .mp-dot.ceiling { background: #8e44ad; }
 .mp-dot.trim { background: #e18a00; }
 .mp-dot.outside { background: #8a5a2b; }
+.mp-dot.floors { background: #00838f; }
 .mp-dot.room { background: #0d8a4f; }
 .mp-dot.opening { background: #d64541; }
 .mp-dot.count { background: #0e8f8f; border-radius: 2px; }
@@ -2893,6 +2894,7 @@ body {
 [data-theme='dark'] .mp-dot.ceiling { background: #b284dc; }
 [data-theme='dark'] .mp-dot.trim { background: #f0b04a; }
 [data-theme='dark'] .mp-dot.outside { background: #d29a5c; }
+[data-theme='dark'] .mp-dot.floors { background: #4dd0e1; }
 [data-theme='dark'] .mp-dot.room { background: #3ecf7a; }
 [data-theme='dark'] .mp-dot.opening { background: #ff7a70; }
 [data-theme='dark'] .mp-dot.count { background: #3cc9c9; }
@@ -4775,4 +4777,43 @@ input[type='range'] {
   .we-warn {
     display: none !important;
   }
+}
+
+/* ---------- Flooring & Tile (Tool Box phase 4) ---------- */
+.floorcodes-modal {
+  width: min(1280px, 97vw);
+}
+.fc-table select[aria-label='Kind'] {
+  min-width: 150px;
+}
+.fc-table select[aria-label='Under it'] {
+  min-width: 140px;
+}
+.fc-table select[aria-label='Base'] {
+  min-width: 118px;
+}
+.fc-table .fc-pair {
+  display: flex;
+  gap: 4px;
+}
+.fc-table .fc-pair select {
+  min-width: 96px;
+}
+.fc-table .wt-inches input {
+  width: 64px;
+}
+.fc-table .wt-inches select {
+  min-width: 80px;
+}
+.fc-table .fc-check {
+  text-align: center;
+}
+.fc-sub {
+  margin: 6px 0 8px;
+  font-weight: 600;
+  font-size: 13px;
+  color: var(--text-dim);
+}
+.fc-table .wt-inches span {
+  white-space: nowrap;
 }

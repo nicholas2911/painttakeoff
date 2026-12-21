@@ -13,8 +13,17 @@ export type { MeasureChoice } from '../tools/types';
  *  openings and counts. Old data without a purpose is a wall / ceiling. */
 export function choiceOf(m: Measurement): MeasureChoice | null {
   if (m.kind === 'length') return m.purpose ?? 'wall';
-  if (m.kind === 'ceiling') return m.purpose === 'deck' ? 'deck' : 'ceiling';
+  if (m.kind === 'ceiling') return m.purpose ?? 'ceiling';
   return null;
+}
+
+/** Whether a tool prices this measurement. Rooms, openings and counts are
+ *  every tool's; a wall, floor or siding run only the tools that list its
+ *  choice — so Paint never prices a floor as a ceiling, nor Flooring a
+ *  wall. */
+export function toolKnows(tool: { measureChoices: readonly { id: string }[] }, m: Measurement): boolean {
+  const c = choiceOf(m);
+  return c === null || tool.measureChoices.some((x) => x.id === c);
 }
 
 export function choiceName(id: MeasureChoice): string {

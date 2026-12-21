@@ -247,6 +247,34 @@ Exterior, Electrical, Plumbing, Concrete & Masonry, HVAC), each on the same
 interface. Still no accounts: tools are switched on locally, and Nicholas and
 his friends test them on real jobs.
 
+**Flooring & Tile — done (branch `phase-4-flooring`, 2026-12-21):**
+- Core first: a tool now only sees and prices the measure choices it lists
+  (`toolKnows` in `measure/choices.ts`; App hands each tool its own view of
+  the pages). Before, Paint and Walls & Ceilings treated any closed shape
+  that wasn't a deck as a ceiling, so a floor would have been painted.
+  Closed shapes and runs now take any tool's choice id (`ShapePurpose`,
+  `RunPurpose`); each choice can carry its own step-bar hint; shapes are
+  tinted in their choice's colour (ceilings unchanged); a tab with no Wall
+  starts on its own first choice.
+- `tools/flooring/`: Floor (a shape) and Tile wall (a run with a height) in
+  a Flooring section; Quick Area rooms count as floors. Per-project finish
+  codes (`pt:v1:floorcodes:`: LVP-1, T-1, CPT-1, SV-1 floors, T-2 wall
+  tile) with kind, pattern, tile size, product price, carton or roll width,
+  underlay, base and prep; untagged rooms take the first floor finish,
+  None leaves one out. Estimate: cartons with pattern waste; carpet and
+  sheet vinyl as strips off the roll (equivalent rectangle, the cheaper
+  way, trim per strip, seams); thinset and grout by tile size; backer,
+  membrane, foam, pad, tack strip, seam tape, adhesive, patch; base from
+  perimeter less doorways in rolls or lengths; one transition per door or
+  slider on a floored page. Finish schedule, material list and labour in
+  the printable estimate. Rates in `pt:v1:flooring-pricebook`.
+- Tests: `.smoke/flooring-unit.mjs` (68 hand-worked checks) and
+  `.smoke/flooring-app.mjs` (three tabs, Paint and Walls prices unchanged
+  by floors, pickers, windows, own invoice, restart).
+- Left for later: a carpet seam drawing on the plan, real room shapes for
+  the strip fill (rooms are flood fills with no outline), transitions only
+  where finishes change, stair treads, and a proposal/Excel export.
+
 ### Phase 5 — accounts and payments (only when Nicholas says go)
 Starts when the trade tools are good enough to beta test with other trades.
 - Website: sign-up, company, users/seats, add/cancel tools, trials, invoices.

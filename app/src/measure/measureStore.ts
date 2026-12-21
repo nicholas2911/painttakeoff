@@ -8,13 +8,19 @@ import { migrateMeasurements } from '../tools/migrate';
  * All values in meters / square meters (page-space points for geometry).
  */
 
+/** What a run is priced as: a measure choice drawn as a run (see each
+ *  tool's choices). Absent = wall. */
+export type RunPurpose = 'wall' | 'trim' | 'siding' | 'fascia' | 'soffit' | 'tilewall';
+/** What a closed shape is priced as. Absent = ceiling. */
+export type ShapePurpose = 'ceiling' | 'deck' | 'floor';
+
 export interface LengthMeasurement {
   id: string;
   kind: 'length';
   /** 'wall' (length × height = wall area) or 'trim' (length only, per LF);
    *  outside: 'siding' (length × height), 'fascia' / 'soffit' (per LF).
    *  Absent in pre-0.4 data → 'wall'. */
-  purpose?: 'wall' | 'trim' | 'siding' | 'fascia' | 'soffit';
+  purpose?: RunPurpose;
   label: string;
   /** Chain of clicked points in page space (2+ points). */
   points: PagePoint[];
@@ -47,7 +53,7 @@ export interface CeilingMeasurement {
   perimeterM: number;
   /** 'deck' = an outside deck or porch floor (stain, per SF) instead of a
    *  ceiling. Absent → ceiling. */
-  purpose?: 'ceiling' | 'deck';
+  purpose?: Exclude<ShapePurpose, 'ceiling'>;
   /** Before v0.9.1 (Tool Box phase 1) the paint code lived here; it now
    *  lives in tools.paint.code. Only read when an old project is loaded. */
   paintCode?: string;

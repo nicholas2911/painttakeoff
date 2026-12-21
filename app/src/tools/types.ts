@@ -8,6 +8,7 @@
  */
 import type { ReactNode } from 'react';
 import type { PaintChoice } from './paint/choices';
+import type { FlooringChoice } from './flooring/choices';
 import type { Measurement } from '../measure/measureStore';
 import type { UnitSystem } from '../measure/units';
 import type { LoadedPlan } from '../pdf/pdfDocument';
@@ -15,7 +16,7 @@ import type { ProjectMeta } from '../pdf/projectStore';
 import type { BusinessProfile } from '../invoice/business';
 import type { InvoiceLine } from '../invoice/invoiceModel';
 
-export type ToolId = 'paint' | 'walls';
+export type ToolId = 'paint' | 'walls' | 'flooring';
 
 /** How a measure choice is drawn and measured by the core:
  *  'wall'    a run with a height (length × height = an area),
@@ -36,6 +37,8 @@ export interface MeasureChoiceDef<Id extends string = string> {
   /** Which row of the step bar it sits in (see TradeTool.choiceGroups). */
   group: string;
   color: ThemeColor;
+  /** How to draw it, for the step bar (the core has words for its own). */
+  hint?: string;
 }
 
 export interface ChoiceGroup {
@@ -46,7 +49,7 @@ export interface ChoiceGroup {
 }
 
 /** Every tool's choice ids. The measurement's `purpose` holds one. */
-export type MeasureChoice = PaintChoice;
+export type MeasureChoice = PaintChoice | FlooringChoice;
 
 /** Each tool's own fields on a measurement (`m.tools.paint`…), so tools
  *  never collide and a tool's data stays put if it is switched off. */
@@ -61,6 +64,11 @@ export interface ToolData {
     /** Ceiling type id for a ceiling, or a room's ceiling (rooms have
      *  none unless one is picked). */
     ceiling?: string;
+  };
+  flooring?: {
+    /** Floor finish code id (LVP-1, T-1…) for a room, floor or tile wall;
+     *  'none' leaves a room out of the flooring job. */
+    code?: string;
   };
 }
 

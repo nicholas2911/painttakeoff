@@ -1,6 +1,6 @@
 import { parseNumber } from './NumberBox';
 import { useState } from 'react';
-import { choiceOf, listSections, sectionOf, shapeOf } from '../measure/choices';
+import { choiceName, choiceOf, listSections, sectionOf, shapeOf } from '../measure/choices';
 import type {
   CountAs,
   CountMeasurement,
@@ -390,7 +390,9 @@ export default function MeasurementsPanel(props: PanelProps) {
           {m.kind === 'length'
             ? `${formatLength(m.totalMeters, units)} long${wallSides(m) === 2 ? ' · both sides' : ''}`
             : `${formatArea(m.floorAreaM2, units)} floor · ~${formatLength(m.perimeterM, units)} around`}
-          {m.kind === 'length' && m.purpose === 'siding' ? ' · siding' : ' · wall area'}
+          {m.kind === 'length' && m.purpose && m.purpose !== 'wall'
+            ? ` · ${choiceName(m.purpose).toLowerCase()}`
+            : ' · wall area'}
         </span>
       </>
     ));

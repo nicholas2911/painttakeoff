@@ -101,6 +101,13 @@ interface OverlayProps {
 const CLICK_SLOP = 5; // px: below this a press is a click, beyond it a pan
 const SNAP_PX = 10; // screen px snap radius
 
+/** A #rrggbb colour as a see-through fill. */
+function tintOf(hex: string, alpha: number): string {
+  const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex);
+  if (!m) return `rgba(142, 68, 173, ${alpha})`;
+  return `rgba(${parseInt(m[1], 16)}, ${parseInt(m[2], 16)}, ${parseInt(m[3], 16)}, ${alpha})`;
+}
+
 export default function Overlay(props: OverlayProps) {
   const { view, size, mode, spaceDown, pointsPerMeter, units } = props;
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -427,10 +434,11 @@ export default function Overlay(props: OverlayProps) {
       ctx.globalAlpha = opacity;
       for (const m of items) {
         if (m.kind === 'ceiling') {
-          // Ceiling polygon: tinted distinctly (violet) from Quick Area rooms.
+          // Closed shape (ceiling, deck, floor…): tinted in its choice's
+          // colour, distinct from Quick Area rooms (ceilings stay violet).
           const selected = interactive && m.id === props.selectedId;
-          const tint = props.dark ? 'rgba(178, 132, 220, 0.30)' : 'rgba(142, 68, 173, 0.20)';
           const edge = colorFor(m, props.dark);
+          const tint = tintOf(edge, props.dark ? 0.3 : 0.2);
           ctx.beginPath();
           m.points.forEach((p, i) => (i === 0 ? ctx.moveTo(sx(p), sy(p)) : ctx.lineTo(sx(p), sy(p))));
           ctx.closePath();
