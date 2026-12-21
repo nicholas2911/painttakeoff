@@ -131,6 +131,8 @@ export interface CardPage {
 export interface TradeTool {
   id: ToolId;
   name: string;
+  /** One line on what it does (Home, the Tools page, the welcome screen). */
+  blurb: string;
   /** In display order. Each id is unique across all tools. */
   measureChoices: readonly MeasureChoiceDef<MeasureChoice>[];
   choiceGroups: readonly ChoiceGroup[];

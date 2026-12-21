@@ -22,6 +22,29 @@ function svg(paths: React.ReactNode, size = 18) {
   );
 }
 
+/** A toolbox: the app's mark until it has a name. */
+export const ToolBoxIcon = ({ size }: IconProps) =>
+  svg(
+    <>
+      <rect x="3" y="8" width="18" height="12" rx="2" />
+      <path d="M8 8V6a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+      <path d="M3 13h18" />
+      <path d="M10 13v2h4v-2" />
+    </>,
+    size,
+  );
+
+/** A paint roller: the Paint tool. */
+export const RollerIcon = ({ size }: IconProps) =>
+  svg(
+    <>
+      <rect x="3" y="3" width="14" height="6" rx="1.5" />
+      <path d="M17 6h3v5H11v3" />
+      <rect x="9" y="14" width="4" height="7" rx="1" />
+    </>,
+    size,
+  );
+
 export const FolderIcon = ({ size }: IconProps) =>
   svg(
     <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />,

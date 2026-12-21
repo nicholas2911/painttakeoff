@@ -511,81 +511,6 @@ body {
   white-space: nowrap;
 }
 
-.welcome {
-  position: absolute;
-  inset: 0;
-  z-index: 4;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--bg);
-  padding: 24px;
-  overflow: auto;
-}
-
-.welcome-card {
-  text-align: center;
-  max-width: 720px;
-}
-
-.welcome-title {
-  font-size: 34px;
-  margin: 0 0 6px;
-}
-
-.welcome-sub {
-  font-size: 17px;
-  color: var(--text-dim);
-  margin: 0 0 30px;
-}
-
-.welcome-steps {
-  display: flex;
-  gap: 16px;
-  margin-bottom: 32px;
-}
-
-.welcome-step {
-  flex: 1;
-  background: var(--bg-panel);
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  padding: 22px 16px;
-  position: relative;
-  color: var(--accent-strong);
-  box-shadow: var(--shadow);
-}
-
-.step-number {
-  position: absolute;
-  top: -13px;
-  left: 50%;
-  transform: translateX(-50%);
-  width: 26px;
-  height: 26px;
-  border-radius: 50%;
-  background: var(--accent);
-  color: var(--on-accent);
-  font-weight: 700;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 14px;
-}
-
-.step-name {
-  font-size: 17px;
-  font-weight: 700;
-  color: var(--text);
-  margin: 10px 0 6px;
-}
-
-.step-desc {
-  font-size: 13.5px;
-  color: var(--text-dim);
-  line-height: 1.45;
-}
-
 .big-open-button {
   display: inline-flex;
   align-items: center;
@@ -606,11 +531,6 @@ body {
   background: var(--accent-strong);
 }
 
-.welcome-hint {
-  margin-top: 16px;
-  color: var(--text-dim);
-  font-size: 14px;
-}
 
 /* ---------- viewer ---------- */
 .viewer {
@@ -4417,4 +4337,308 @@ input[type='range'] {
   .inv-edit.inv-placeholder {
     visibility: hidden;
   }
+}
+
+/* ---------- Tool Box shell (phase 2): welcome, tools on Home, Tools page ---------- */
+.welcome {
+  flex: 1;
+  display: flex;
+  flex-wrap: wrap;
+  overflow-y: auto;
+  background: var(--bg);
+}
+.welcome-brand {
+  flex: 1 1 480px;
+  background: var(--accent);
+  color: var(--on-accent);
+  padding: 56px 56px 48px;
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  box-sizing: border-box;
+}
+.welcome-mark {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.welcome-name {
+  font-size: 22px;
+  font-weight: 600;
+}
+.welcome-pill {
+  font-size: 12px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--on-accent) 14%, transparent);
+}
+.welcome-pitch {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-top: 40px;
+  max-width: 460px;
+}
+.welcome-pitch h1 {
+  margin: 0;
+  font-family: Georgia, 'Times New Roman', serif;
+  font-weight: 400;
+  font-size: 44px;
+  line-height: 1.1;
+}
+.welcome-pitch p {
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.55;
+  opacity: 0.86;
+}
+.welcome-tools {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: auto;
+}
+.welcome-tools-label {
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 1.2px;
+  opacity: 0.75;
+}
+.welcome-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.welcome-chip {
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--on-accent) 35%, transparent);
+  font-size: 13px;
+}
+.welcome-chip.on {
+  background: var(--on-accent);
+  color: var(--accent);
+  border-color: var(--on-accent);
+  font-weight: 600;
+}
+.welcome-chip.more {
+  border-style: dashed;
+  opacity: 0.75;
+}
+.welcome-side {
+  flex: 1 1 440px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 48px 32px;
+  box-sizing: border-box;
+}
+.welcome-card {
+  width: 100%;
+  max-width: 380px;
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 36px 32px;
+  box-shadow: var(--shadow);
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.welcome-card h2 {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 600;
+}
+.welcome-card-text {
+  margin: 0;
+  font-size: 14px;
+  color: var(--text-dim);
+}
+.welcome-start {
+  height: 46px;
+  border: none;
+  border-radius: var(--radius);
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.welcome-start:hover {
+  background: var(--accent-strong);
+}
+.welcome-note {
+  font-size: 13px;
+  line-height: 1.45;
+  background: var(--accent-soft);
+  color: var(--text);
+  border-radius: var(--radius);
+  padding: 12px 14px;
+}
+@media (max-width: 760px) {
+  .welcome-brand {
+    padding: 32px 28px;
+  }
+  .welcome-pitch {
+    margin-top: 8px;
+  }
+  .welcome-pitch h1 {
+    font-size: 32px;
+  }
+}
+
+.dash-section-title {
+  margin: 32px 0 12px;
+  font-size: 16px;
+  font-weight: 700;
+}
+.dash-tools .dash-section-title {
+  margin-top: 26px;
+}
+.tool-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 16px;
+}
+.tool-card {
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  box-shadow: var(--shadow-sm);
+  text-align: left;
+  color: var(--text);
+  font: inherit;
+}
+.tool-card p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-dim);
+}
+.tool-card-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.tool-card-head > div {
+  display: flex;
+  flex-direction: column;
+}
+.tool-card-head strong {
+  font-size: 16px;
+}
+.tool-card-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius);
+  background: var(--accent-soft);
+  color: var(--accent);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+}
+.tool-card-status {
+  font-size: 12px;
+  color: var(--accent);
+}
+.tool-card-add {
+  border: 1.5px dashed var(--border-strong);
+  background: transparent;
+  box-shadow: none;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 110px;
+  cursor: pointer;
+  color: var(--accent);
+}
+.tool-card-add:hover {
+  background: var(--accent-soft);
+}
+.tool-card-add span:last-child {
+  font-size: 12px;
+  color: var(--text-dim);
+}
+.tool-card-plus {
+  font-size: 26px;
+  line-height: 1;
+}
+.tool-more {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 12px;
+}
+.tool-more-item {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  background: var(--bg-raised);
+}
+.tool-more-item strong {
+  font-size: 14px;
+}
+.tool-more-item span {
+  font-size: 12px;
+  color: var(--text-dim);
+}
+.dash-more-link {
+  margin-top: 10px;
+  background: none;
+  border: none;
+  padding: 4px 0;
+  color: var(--accent);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  text-decoration: underline;
+}
+.dash-more {
+  margin-bottom: 24px;
+}
+.tools-page .dash-inner {
+  padding-top: 32px;
+}
+.tools-back {
+  margin-bottom: 18px;
+}
+.tools-note {
+  margin: 12px 0 0;
+  font-size: 13px;
+  color: var(--text-dim);
+}
+.tools-dev {
+  margin-top: 28px;
+  padding: 4px 18px 18px;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-lg);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+}
+.tools-dev-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+}
+.tools-version {
+  display: block;
+  margin-top: 36px;
+  background: none;
+  border: none;
+  padding: 0;
+  font: inherit;
+  font-size: 12px;
+  color: var(--text-dim);
+  cursor: default;
 }

@@ -182,7 +182,28 @@ totals on the sample plans before and after (the bench already records them).
   (everyone has Paint; a hidden developer switch turns others on). No accounts.
 - Designs: the "Tool Box app screens" canvas.
 
+**Done (branch `phase-2-shell`, 2026-12-20):**
+- Nicholas chose: the welcome screen shows at **every launch** (it becomes
+  the sign-in page in phase 5). Automated test browsers skip it
+  (`navigator.webdriver`) unless the address has `?welcome`.
+- Tool tabs in a project: decided they appear **only once a second tool is
+  on**, so painters see no change. Moved to phase 3: with one tool there is
+  nothing to switch to or test.
+- `tools/catalogue.ts`: every planned trade in build order (built ones from
+  the registry). `tools/switches.ts`: which tools are on (`pt:v1:tools-on`;
+  Paint always), and the hidden developer switches (`pt:v1:dev-tools`).
+  Changes apply on restart, because each on tool's session hook is called
+  every render and the list can't change while the app runs.
+- Welcome screen, "Your tools" and "More tools for your Tool Box" on Home,
+  and a Tools page (Esc or ← Home goes back). Five clicks on the version
+  number there show the developer switches.
+- Test: `.smoke/toolbox-shell-app.mjs`.
+
 ### Phase 3 — the second tool (proves the boundary)
+Also brings the tool tabs (Measure · Paint · Walls & Ceilings) into the
+project workspace, shown only when two or more tools are on, with the
+toolbar's Price book / Quote buttons, totals bar and Count card wording
+moving onto each tool's tab.
 **Walls & Ceilings** (drywall, framing, insulation, acoustic ceilings) is the best first test: it reads the same walls and rooms Paint
 uses and adds wall types, board/stud/mud quantities and its own price book. If
 it fits without touching Paint, the design holds. Flooring is the

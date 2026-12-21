@@ -67,6 +67,8 @@ import Toolbar from './components/Toolbar';
 import { useEscape } from './useEscape';
 import { localDay } from './dates';
 import TitleBar from './components/TitleBar';
+import Welcome from './components/Welcome';
+import ToolsPage from './components/ToolsPage';
 import Viewer, { type ViewerHandle, type PageRaster } from './components/Viewer';
 import StepBar from './components/StepBar';
 import Dashboard from './components/Dashboard';
@@ -203,6 +205,11 @@ const BOTH_SIDES_KEY = 'pt:v1:both-sides';
 
 export default function App() {
   const [plan, setPlan] = useState<LoadedPlan | null>(null);
+  // A plan opened from the welcome screen (dropped PDF, file opened from
+  // Windows) means the user is past it: Home comes next, not the welcome.
+  useEffect(() => {
+    if (plan) setWelcomeOpen(false);
+  }, [plan]);
   const [pageNum, setPageNum] = useState(1);
   const [view, setView] = useState<ViewTransform>({ zoom: 1, panX: 0, panY: 0 });
   const [mode, setMode] = useState<ToolMode>('pan');
@@ -310,6 +317,13 @@ export default function App() {
   const [selectedPages, setSelectedPages] = useState<number[]>([]); // original 0-based indices
   const [newProjectFile, setNewProjectFile] = useState<File | null>(null);
   const [showNewProject, setShowNewProject] = useState(false);
+  // The welcome screen shows at every launch. Automated tests (the browser
+  // reports navigator.webdriver) skip it unless the address asks for it.
+  const [welcomeOpen, setWelcomeOpen] = useState(
+    () => !navigator.webdriver || new URLSearchParams(window.location.search).has('welcome'),
+  );
+  /** Home, or the Tools page. */
+  const [homePage, setHomePage] = useState<'home' | 'tools'>('home');
   const [pendingPlan, setPendingPlan] = useState<LoadedPlan | null>(null);
   const [showPagePicker, setShowPagePicker] = useState<'create' | 'edit' | null>(null);
   const [deletingProject, setDeletingProject] = useState<ProjectMeta | null>(null);
@@ -3293,8 +3307,11 @@ export default function App() {
           onClose={() => setHistoryOpen(false)}
         />
       )}
-      {!plan && (
+      {!plan && welcomeOpen && <Welcome projectCount={projects.length} onStart={() => setWelcomeOpen(false)} />}
+      {!plan && !welcomeOpen && homePage === 'tools' && <ToolsPage onBack={() => setHomePage('home')} />}
+      {!plan && !welcomeOpen && homePage === 'home' && (
         <Dashboard
+          onOpenTools={() => setHomePage('tools')}
           projects={projects}
           projectStats={projectStats}
           stats={dashStats}

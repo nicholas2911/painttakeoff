@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import type { ProjectMeta } from '../pdf/projectStore';
-import { FolderIcon, MeasureIcon, RulerIcon } from './icons';
+import { FolderIcon, MeasureIcon, RollerIcon, RulerIcon, ToolBoxIcon } from './icons';
+import { catalogue } from '../tools/catalogue';
+import { toolsOn } from '../tools/switches';
 import pkg from '../../package.json';
 
 function greeting(): string {
@@ -106,6 +108,8 @@ export default function Dashboard(props: {
   onImportProject(): void;
   onOpenProject(id: string): void;
   onDeleteProject(id: string): void;
+  /** The Tools page: what's on, what's coming. */
+  onOpenTools(): void;
 }) {
   const empty = props.projects.length === 0;
   const [query, setQuery] = useState('');
@@ -121,6 +125,8 @@ export default function Dashboard(props: {
   // bullets under the CURRENT version number is more confusing than just
   // not showing the card for a version that hasn't gotten its own entry yet.
   const notes = WHATS_NEW[pkg.version];
+  const mine = toolsOn();
+  const coming = catalogue().filter((t) => !t.built);
 
   return (
     <div className="dashboard">
@@ -179,6 +185,29 @@ export default function Dashboard(props: {
             </div>
           </div>
         )}
+
+        <section className="dash-tools" aria-label="Your tools">
+          <h2 className="dash-section-title">Your tools</h2>
+          <div className="tool-cards">
+            {mine.map((t) => (
+              <div key={t.id} className="tool-card">
+                <div className="tool-card-head">
+                  <span className="tool-card-icon">{t.id === 'paint' ? <RollerIcon size={22} /> : <ToolBoxIcon size={22} />}</span>
+                  <div>
+                    <strong>{t.name}</strong>
+                    <span className="tool-card-status">On this computer</span>
+                  </div>
+                </div>
+                <p>{t.blurb}</p>
+              </div>
+            ))}
+            <button type="button" className="tool-card tool-card-add" onClick={props.onOpenTools}>
+              <span className="tool-card-plus" aria-hidden="true">+</span>
+              <strong>More tools</strong>
+              <span>See the trades on the way</span>
+            </button>
+          </div>
+        </section>
 
         {!empty && (
           <div className="dash-recent">
@@ -242,6 +271,21 @@ export default function Dashboard(props: {
             </div>
           </div>
         )}
+
+        <section className="dash-more" aria-label="More tools">
+          <h2 className="dash-section-title">More tools for your Tool Box</h2>
+          <div className="tool-more">
+            {coming.slice(0, 4).map((t) => (
+              <div key={t.id} className="tool-more-item">
+                <strong>{t.name}</strong>
+                <span>{t.blurb}</span>
+              </div>
+            ))}
+          </div>
+          <button type="button" className="dash-more-link" onClick={props.onOpenTools}>
+            All {coming.length} coming tools
+          </button>
+        </section>
 
         <div className="dash-tip">
           <span><strong className="dash-tip-label">Tip</strong> {tip}</span>

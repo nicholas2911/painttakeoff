@@ -10,6 +10,7 @@ import { migratePaintCode } from './paintCodes';
 export const paintTool: TradeTool = {
   id: 'paint',
   name: 'Paint',
+  blurb: 'Walls, trim, ceilings and outside work. Quotes, proposals and work orders.',
   measureChoices: PAINT_CHOICES,
   choiceGroups: PAINT_CHOICE_GROUPS,
   projectKeyPrefixes: TEMPLATE_PREFIXES,
