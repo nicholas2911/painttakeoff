@@ -4,7 +4,7 @@
  * notes) saved under a name, to start new jobs from. Measurements never go
  * in a template. Which rows are copied comes from the tools.
  */
-import { TOOLS } from './tools/registry';
+import { TOOLS, toolsInUse } from './tools/registry';
 
 const KEY = 'pt:v1:templates';
 
@@ -86,5 +86,5 @@ export function describeTemplate(t: JobTemplate): string {
 
 /** What saving a template keeps, for the Save window. */
 export function templateBlurb(): string {
-  return TOOLS.map((t) => t.templateBlurb).filter(Boolean).join(' ');
+  return toolsInUse().map((t) => t.templateBlurb).filter(Boolean).join(' ');
 }

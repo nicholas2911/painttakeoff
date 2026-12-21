@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { destroyPlan, loadPlan, loadPlanFile, type LoadedPlan } from './pdf/pdfDocument';
 import {
   areaAt,
@@ -106,13 +106,19 @@ import SavedIndicator from './components/SavedIndicator';
 import TemplateModal from './components/TemplateModal';
 import { applyTemplate, saveTemplateFrom } from './templates';
 import { choiceName, measureChoices, shapeOf, type MeasureChoice } from './measure/choices';
-import { activeTool } from './tools/registry';
-import type { CardPage } from './tools/types';
+import { activeTool, setActiveTool, setToolsInUse, toolsInUse } from './tools/registry';
+import type { CardPage, ToolHost } from './tools/types';
 import { TOOL_SESSIONS } from './tools/sessions';
+import { toolsOn } from './tools/switches';
 
-// The open project's trade tool (one for now). Fixed for the app's life,
-// so calling its hook every render keeps React's hook order.
-const useTradeTool = TOOL_SESSIONS[activeTool().id];
+// The trade tools switched on, read once at start-up. Each one's session
+// hook runs every render, so the list is fixed for the app's life (keeps
+// React's hook order); Tools page changes apply on restart.
+const ON_TOOLS = toolsOn();
+setToolsInUse(ON_TOOLS);
+const TOOL_HOOKS = ON_TOOLS.map((t) => TOOL_SESSIONS[t.id]);
+/** The tool tab last shown, so a restart comes back to it. */
+const TOOL_TAB_KEY = 'pt:v1:tool-tab';
 import {
   PROJECT_EXT,
   applyProjectImport,
@@ -272,6 +278,25 @@ export default function App() {
   const [chainUndoSignal, setChainUndoSignal] = useState(0);
   const [defaultHeightM, setDefaultHeightM] = useState<number>(() => loadDefaultWallHeight());
   const [measureKind, setMeasureKind] = useState<MeasureChoice>('wall');
+  // The tool tab the workspace shows (only drawn when 2+ tools are on).
+  // Set on the registry before anything below asks for the active tool.
+  const [toolTab, setToolTab] = useState<string>(() => {
+    const saved = localStorage.getItem(TOOL_TAB_KEY);
+    return ON_TOOLS.some((t) => t.id === saved) ? saved! : ON_TOOLS[0].id;
+  });
+  setActiveTool(toolTab);
+  const switchToolTab = useCallback((id: string) => {
+    setToolTab(id);
+    setActiveTool(id);
+    try {
+      localStorage.setItem(TOOL_TAB_KEY, id);
+    } catch {
+      /* non-fatal */
+    }
+    // A choice the new tab doesn't have (Trim on Walls & Ceilings) falls
+    // back to Wall.
+    setMeasureKind((k) => (activeTool().measureChoices.some((c) => c.id === k) ? k : 'wall'));
+  }, []);
   // New wall runs painted on both sides (interior partitions).
   const [bothSides, setBothSides] = useState(() => localStorage.getItem(BOTH_SIDES_KEY) === '1');
   const toggleBothSides = useCallback(() => {
@@ -2023,13 +2048,14 @@ export default function App() {
     setBusiness(b);
     saveBusiness(b);
   }, []);
-  const trade = useTradeTool({
+  const toolHost: ToolHost = {
     plan,
     currentProject,
     quotePages,
     pageMeasurements,
     defaultHeightM,
     deduct,
+    units,
     pageLabelOf,
     business,
     onBusinessChange,
@@ -2037,7 +2063,14 @@ export default function App() {
     saveDocPdf,
     onCreateInvoice: createInvoice,
     editMeasurement,
-  });
+  };
+  // Every tool in use runs (its prices and windows stay live); the tab
+  // decides which one the toolbar, totals bar and list talk to.
+  // eslint-disable-next-line react-hooks/rules-of-hooks -- fixed list for the app's life
+  const sessions = TOOL_HOOKS.map((useSession) => useSession(toolHost));
+  const tabIndex = Math.max(0, ON_TOOLS.findIndex((t) => t.id === toolTab));
+  const trade = sessions[tabIndex];
+  const tradeTool = ON_TOOLS[tabIndex];
 
   // ---------- keyboard ----------
   useEffect(() => {
@@ -2300,7 +2333,7 @@ export default function App() {
   // ---------- dashboard project stats (the tool's line: Paint = net walls) ----------
   const projectStats = useMemo(() => {
     const out: Record<string, string | null> = {};
-    const tool = activeTool();
+    const tools = toolsInUse();
     for (const p of projects) {
       const map = loadMeasurements(p.fingerprint);
       const pages: CardPage[] = [];
@@ -2309,7 +2342,9 @@ export default function App() {
         if (!p.pages.includes(pageIdx)) continue;
         pages.push({ items, deduct: loadDeductOpenings(p.fingerprint, parseInt(pg, 10)) });
       }
-      out[p.id] = tool.projectCardLine?.(pages, defaultHeightM, units) ?? null;
+      // Each tool in use adds its line ("1,024 sq ft net walls · 120 ft of wall").
+      const lines = tools.map((t) => t.projectCardLine?.(pages, defaultHeightM, units)).filter((x): x is string => !!x);
+      out[p.id] = lines.length ? lines.join(' · ') : null;
     }
     return out;
   }, [projects, defaultHeightM, units, homeTick]);
@@ -2567,7 +2602,9 @@ export default function App() {
   /** Build an invoice draft from the current quote + project. */
   const startInvoice = useCallback(() => {
     if (!currentProject) return;
-    const existing = loadInvoiceDraft(currentProject.id);
+    // The tab's tool's invoice (a window stays open over the tabs, so the
+    // tab can't change while the invoice is up).
+    const existing = loadInvoiceDraft(currentProject.id, tradeTool.id);
     trade.closeMain();
     if (existing) {
       setInvoiceDraft(existing);
@@ -2596,8 +2633,8 @@ export default function App() {
       totalOverride: null,
     };
     setInvoiceDraft(draft);
-    saveInvoiceDraft(currentProject.id, draft);
-  }, [currentProject, trade, business]);
+    saveInvoiceDraft(currentProject.id, draft, tradeTool.id);
+  }, [currentProject, trade, tradeTool, business]);
   startInvoiceRef.current = startInvoice;
 
   const saveInvoicePdf = useCallback(async () => {
@@ -2713,7 +2750,7 @@ export default function App() {
           {measureKind === 'wall' && (
             <label
               className="both-sides"
-              title="For an interior wall you paint on both sides — its wall area counts twice. Rooms from Quick Area already count each side from inside the room."
+              title="For an interior wall finished on both sides — its wall area counts twice. Rooms from Quick Area already count each side from inside the room."
             >
               <input type="checkbox" checked={bothSides} onChange={toggleBothSides} /> Both sides
             </label>
@@ -3027,6 +3064,12 @@ export default function App() {
         }
         onOpenPriceBook={trade.openSettings}
         onOpenQuote={trade.openMain}
+        mainLabel={tradeTool.mainLabel}
+        mainTitle={tradeTool.mainTitle}
+        settingsTitle={tradeTool.settingsTitle}
+        toolTabs={ON_TOOLS.length > 1 ? ON_TOOLS.map((t) => ({ id: t.id, name: t.name })) : undefined}
+        activeToolId={tradeTool.id}
+        onToolTab={switchToolTab}
         onOpenPages={() => setShowPagePicker('edit')}
         onGoHome={() => void goHome()}
         pageCustomLabel={pagePropsMap[pageNum]?.label ?? ''}
@@ -3254,6 +3297,7 @@ export default function App() {
               atLoosest={!run || run.step >= COUNT_STEPS.length - 1}
               openingDoors={activeMeasurements.filter((m) => m.kind === 'opening' && m.openType === 'door').length}
               pricingOn={trade.countsPriced}
+              toolPricesCounts={tradeTool.pricesCounts}
               onRename={(label) => sel && updateActiveCount(sel.id, { label })}
               onCountAs={(countAs) => sel && updateActiveCount(sel.id, { countAs })}
               onStricter={() => run && void runCount(run.box, run.step - 1, run.id)}
@@ -3358,12 +3402,12 @@ export default function App() {
           <span className="hint">{loading ? 'Opening your plan…' : ''}</span>
         ) : (
           <TotalsBar
-            page={trade.pageBarTotals}
-            job={trade.jobBarTotals}
+            page={trade.pageBar}
+            job={trade.jobBar}
             price={trade.jobPrice}
-            units={units}
             pageLabel={pageLabelOf(pageNum)}
             onOpenQuote={trade.openMain}
+            priceTitle={tradeTool.mainTitle}
           />
         )}
         {toast && <span className="toast">{toast}</span>}
@@ -3523,7 +3567,9 @@ export default function App() {
           </div>
         </div>
       )}
-      {trade.windows}
+      {sessions.map((s, i) => (
+        <Fragment key={ON_TOOLS[i].id}>{s.windows}</Fragment>
+      ))}
       {cardAction && (
         <CardActionSheet
           project={cardAction}
@@ -3566,11 +3612,11 @@ export default function App() {
           onRebuild={() => {
             const d = { ...invoiceDraft, lines: trade.buildInvoiceLines(), subtotalOverride: null, totalOverride: null };
             setInvoiceDraft(d);
-            saveInvoiceDraft(currentProject.id, d);
+            saveInvoiceDraft(currentProject.id, d, tradeTool.id);
           }}
           onChange={(d) => {
             setInvoiceDraft(d);
-            saveInvoiceDraft(currentProject.id, d);
+            saveInvoiceDraft(currentProject.id, d, tradeTool.id);
           }}
           onSavePdf={() => void saveInvoicePdf()}
           onClose={() => setInvoiceDraft(null)}

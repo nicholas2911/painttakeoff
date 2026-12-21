@@ -209,6 +209,38 @@ uses and adds wall types, board/stud/mud quantities and its own price book. If
 it fits without touching Paint, the design holds. Flooring is the
 alternative (room floor areas from Quick Area).
 
+**Done (branch `phase-3-walls`, 2026-12-20):**
+- The boundary held: Paint's pricing wasn't touched. Paint only changed to
+  take its Wall and Ceiling from the core (`tools/coreChoices.ts`, shared by
+  both tools: measure once) and to word its own totals bar.
+- Several tools run at once: App reads the tools that are on once at
+  start-up and runs every one's session hook; `registry.ts` keeps the tools
+  in use and the tab showing. With two or more on, the toolbar shows a tab
+  per tool (Paint · Walls & Ceilings). The tab decides the step bar's
+  choices, the main button (Quote / Estimate) and Q, the rates button, the
+  totals bar, the list's pickers and the right-click menu's chips. The last
+  tab is kept (`pt:v1:tool-tab`). The list keeps every tool's sections.
+  Decided: no separate "Measure" tab — measuring is the same on every tab.
+- `tools/walls/`: wall types (A, B, C… per project, `pt:v1:walltypes:`) with
+  wood or steel studs, spacing, layers, board, insulation, finish level and
+  height past the ceiling; ceiling types (drywall, or 2×2 / 2×4 tile and
+  grid). An untagged wall counts as the first type; a room's ceiling counts
+  only when one is picked. `estimate.ts` turns walls, rooms, ceilings and
+  openings into studs by length, plates/track, sheets per board, screws,
+  tape, mud, corner bead, batts, tile cartons, mains, tees, wall angle and
+  hangers, plus labour hours, by scope. Rates in `pt:v1:walls-pricebook`,
+  all starting values (the window says so).
+- Rooms give board and finishing but no studs (shared walls would count
+  twice); openings come off the wall they're on (every face, +2 jamb
+  studs) or are shared across the page's walls.
+- Each tool keeps its own invoice per project (`pt:v1:invoices:<id>` for
+  Paint as before, `…:<id>:walls` for Walls & Ceilings).
+- Tests: `.smoke/walls-unit.mjs` (the maths, by hand) and
+  `.smoke/walls-app.mjs` (tabs, tagging, windows, invoices, restart).
+- Left for later: a proposal and Excel export for Walls & Ceilings, bags
+  and bundles for batts, board above the ceiling at a lower finish level,
+  and a room finish record shared by all tools (core upgrade 9).
+
 ### Phase 4 — the rest of the trades
 In the build order under "Trades" below (Flooring & Tile, General Contractor,
 Exterior, Electrical, Plumbing, Concrete & Masonry, HVAC), each on the same

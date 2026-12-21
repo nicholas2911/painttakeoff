@@ -68,9 +68,15 @@ export function peekInvoiceNumber(): string {
   }
 }
 
-export function loadInvoiceDraft(projectId: string): InvoiceDraft | null {
+/** Each tool keeps its own invoice per project (a drywall invoice never
+ *  replaces the paint one). Paint's keeps the key it always had. */
+function draftKey(projectId: string, tool?: string): string {
+  return DRAFT_PREFIX + projectId + (tool && tool !== 'paint' ? `:${tool}` : '');
+}
+
+export function loadInvoiceDraft(projectId: string, tool?: string): InvoiceDraft | null {
   try {
-    const raw = localStorage.getItem(DRAFT_PREFIX + projectId);
+    const raw = localStorage.getItem(draftKey(projectId, tool));
     if (!raw) return null;
     const d = JSON.parse(raw) as InvoiceDraft & { hstOn?: boolean; hstRate?: number };
     // Tolerate drafts saved before tax rows existed (single HST checkbox).
@@ -83,9 +89,9 @@ export function loadInvoiceDraft(projectId: string): InvoiceDraft | null {
   }
 }
 
-export function saveInvoiceDraft(projectId: string, draft: InvoiceDraft): void {
+export function saveInvoiceDraft(projectId: string, draft: InvoiceDraft, tool?: string): void {
   try {
-    localStorage.setItem(DRAFT_PREFIX + projectId, JSON.stringify(draft));
+    localStorage.setItem(draftKey(projectId, tool), JSON.stringify(draft));
   } catch {
     /* non-fatal */
   }

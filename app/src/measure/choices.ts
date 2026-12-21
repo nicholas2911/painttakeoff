@@ -5,7 +5,7 @@
  */
 import type { Measurement } from './measureStore';
 import type { ChoiceGroup, DrawShape, MeasureChoice, MeasureChoiceDef } from '../tools/types';
-import { activeTool, choiceDef } from '../tools/registry';
+import { activeTool, choiceDef, toolsInUse } from '../tools/registry';
 
 export type { MeasureChoice } from '../tools/types';
 
@@ -31,10 +31,14 @@ export function measureChoices(): readonly MeasureChoiceDef<MeasureChoice>[] {
   return activeTool().measureChoices;
 }
 
-/** The active tool's labelled choice groups (Paint: Outside). Each gets
- *  its own section and filter chip in the measurement list. */
+/** The labelled choice groups of every tool in use (Paint: Outside). Each
+ *  gets its own section and filter chip in the measurement list, whichever
+ *  tab is showing: the list is the project's, not one tool's. */
 export function listSections(): readonly ChoiceGroup[] {
-  return activeTool().choiceGroups.filter((g) => g.label);
+  const seen = new Set<string>();
+  return toolsInUse()
+    .flatMap((t) => t.choiceGroups)
+    .filter((g) => g.label && !seen.has(g.id) && (seen.add(g.id), true));
 }
 
 /** The labelled group a measurement belongs to, or null for the main one
@@ -48,7 +52,14 @@ export function sectionOf(m: Measurement): ChoiceGroup | null {
 /** What an existing measurement can be switched to ("Priced as"): runs
  *  become other runs, shapes other shapes. */
 export function choicesFor(m: Measurement): MeasureChoice[] {
-  if (m.kind === 'length') return measureChoices().filter((c) => c.shape !== 'ceiling').map((c) => c.id);
-  if (m.kind === 'ceiling') return measureChoices().filter((c) => c.shape === 'ceiling').map((c) => c.id);
-  return [];
+  const list =
+    m.kind === 'length'
+      ? measureChoices().filter((c) => c.shape !== 'ceiling').map((c) => c.id)
+      : m.kind === 'ceiling'
+        ? measureChoices().filter((c) => c.shape === 'ceiling').map((c) => c.id)
+        : [];
+  // Another tab's choice (Trim on Walls & Ceilings) still shows as what
+  // it is now.
+  const own = choiceOf(m);
+  return own && list.length && !list.includes(own) ? [...list, own] : list;
 }

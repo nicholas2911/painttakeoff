@@ -10,7 +10,7 @@ import type { Measurement } from '../../measure/measureStore';
 import { newId } from '../../measure/measureStore';
 import { taxRowsFor } from '../../invoice/business';
 import type { InvoiceLine } from '../../invoice/invoiceModel';
-import type { TotalsBarNumbers } from '../../components/TotalsBar';
+import { totalsParts, type TotalsBarNumbers } from '../../components/TotalsBar';
 import { localDay } from '../../dates';
 import { loadPaintCodes, paintCodeOf, savePaintCodes, withPaintCode, type PaintCode } from './paintCodes';
 import { PaintCodeMenu, PaintCodeRow, PaintCodesBar, takesPaintCode } from './views/PaintCodeBits';
@@ -52,6 +52,7 @@ export function usePaintTool(host: ToolHost): ToolSession {
     pageMeasurements,
     defaultHeightM,
     deduct,
+    units,
     pageLabelOf,
     business,
     onBusinessChange,
@@ -466,8 +467,8 @@ export function usePaintTool(host: ToolHost): ToolSession {
     keys,
     // Counted doors/windows are priced when the Price Book prices doors & frames.
     countsPriced: effectivePriceBook.doorsFrames,
-    pageBarTotals,
-    jobBarTotals,
+    pageBar: totalsParts(pageBarTotals, units),
+    jobBar: totalsParts(jobBarTotals, units),
     /** The quote price, add-ons included. */
     jobPrice: quote.totalPrice + addOnsPriced.price,
     buildInvoiceLines,

@@ -14,9 +14,8 @@ import type { LoadedPlan } from '../pdf/pdfDocument';
 import type { ProjectMeta } from '../pdf/projectStore';
 import type { BusinessProfile } from '../invoice/business';
 import type { InvoiceLine } from '../invoice/invoiceModel';
-import type { TotalsBarNumbers } from '../components/TotalsBar';
 
-export type ToolId = 'paint';
+export type ToolId = 'paint' | 'walls';
 
 /** How a measure choice is drawn and measured by the core:
  *  'wall'    a run with a height (length × height = an area),
@@ -56,6 +55,13 @@ export interface ToolData {
     /** Paint code id (PT-1…) from the project's finish schedule. */
     code?: string;
   };
+  walls?: {
+    /** Wall type id (A, B…) for a wall run or a room's walls. */
+    type?: string;
+    /** Ceiling type id for a ceiling, or a room's ceiling (rooms have
+     *  none unless one is picked). */
+    ceiling?: string;
+  };
 }
 
 export interface ShortcutRow {
@@ -82,6 +88,7 @@ export interface ToolHost {
   pageMeasurements: Measurement[];
   defaultHeightM: number;
   deduct: boolean;
+  units: UnitSystem;
   pageLabelOf(n: number): string;
   business: BusinessProfile;
   onBusinessChange(b: BusinessProfile): void;
@@ -106,8 +113,10 @@ export interface ToolSession {
   keys: Readonly<Record<string, () => void>>;
   /** Whether counted doors and windows are priced (the Count card says so). */
   countsPriced: boolean;
-  pageBarTotals: TotalsBarNumbers;
-  jobBarTotals: TotalsBarNumbers;
+  /** The totals bar's parts for the page on screen and the whole job,
+   *  already worded in the user's units ("walls 1,024 sq ft"). */
+  pageBar: string[];
+  jobBar: string[];
   /** The job's price, add-ons included. */
   jobPrice: number;
   /** Invoice lines for the job as it stands. */
@@ -133,6 +142,14 @@ export interface TradeTool {
   name: string;
   /** One line on what it does (Home, the Tools page, the welcome screen). */
   blurb: string;
+  /** Its main window's toolbar button and tooltip (Paint: "Quote"). */
+  mainLabel: string;
+  mainTitle: string;
+  /** Its settings button's tooltip (Paint: the Price Book). */
+  settingsTitle: string;
+  /** Whether it prices symbol counts as doors and windows (the Count card
+   *  only talks about pricing them when it does). */
+  pricesCounts: boolean;
   /** In display order. Each id is unique across all tools. */
   measureChoices: readonly MeasureChoiceDef<MeasureChoice>[];
   choiceGroups: readonly ChoiceGroup[];

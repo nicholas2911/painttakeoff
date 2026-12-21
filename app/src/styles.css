@@ -4642,3 +4642,137 @@ input[type='range'] {
   color: var(--text-dim);
   cursor: default;
 }
+
+/* ---------- Tool Box phase 3: tool tabs, Walls & Ceilings windows ---------- */
+.tool-tabs {
+  display: inline-flex;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+.tool-tabs button {
+  padding: 5px 11px;
+  background: var(--bg-panel);
+  border: none;
+  color: var(--text-dim);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.tool-tabs button + button {
+  border-left: 1px solid var(--border);
+}
+.tool-tabs button:hover:not(.active) {
+  color: var(--text);
+}
+.tool-tabs button.active {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.walltypes-modal {
+  width: min(1240px, 97vw);
+}
+.wt-table input[aria-label='Name'] {
+  min-width: 120px;
+}
+.wt-table select[aria-label='Finish level'] {
+  min-width: 82px;
+}
+.wt-table select[aria-label='Studs'] {
+  min-width: 112px;
+}
+.wt-table select[aria-label='Insulation'] {
+  min-width: 118px;
+}
+.wt-table {
+  margin-bottom: 8px;
+}
+.wt-table + .tool {
+  margin-bottom: 18px;
+}
+.wt-table select {
+  min-width: 0;
+  padding: 6px 4px;
+}
+.wt-table select:disabled {
+  opacity: 0.45;
+}
+.wt-inches {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.wt-table .wt-inches input {
+  width: 56px;
+}
+.pb-board-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+}
+.pb-board-row .pb-field {
+  flex: 1;
+}
+.pb-board-row select {
+  margin-bottom: 4px;
+  padding: 5px 4px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-raised);
+  color: var(--text);
+  font: inherit;
+  font-size: 12.5px;
+}
+.walls-pricebook .pb-group .pb-group-title + .pb-field,
+.walls-pricebook .pb-group .pb-group-title {
+  margin-top: 0;
+}
+.walls-pricebook .pb-group .pb-field + .pb-group-title {
+  margin-top: 14px;
+}
+.walls-estimate .we-table {
+  margin-bottom: 6px;
+}
+.we-dim {
+  color: var(--text-dim);
+  font-size: 12px;
+}
+.we-table tfoot td {
+  border-top: 1px solid var(--border);
+}
+.we-sub td {
+  color: var(--text-dim);
+}
+.we-total td {
+  font-weight: 700;
+  font-size: 15px;
+}
+.we-note {
+  margin: 6px 0 12px;
+  color: var(--text-dim);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+.we-warn {
+  /* The estimate is a paper document (white in dark mode too), so the
+     note keeps the light theme's colours. */
+  padding: 8px 12px;
+  border: 1px solid rgba(168, 85, 10, 0.35);
+  border-radius: var(--radius-sm);
+  background: #fcefdc;
+  color: #3b2a12;
+}
+.we-table td.inv-right {
+  white-space: nowrap;
+}
+.walls-pricebook {
+  width: min(1060px, 96vw);
+}
+@media print {
+  .we-warn {
+    display: none !important;
+  }
+}

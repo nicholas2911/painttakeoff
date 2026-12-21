@@ -126,7 +126,9 @@ export default function Dashboard(props: {
   // not showing the card for a version that hasn't gotten its own entry yet.
   const notes = WHATS_NEW[pkg.version];
   const mine = toolsOn();
-  const coming = catalogue().filter((t) => !t.built);
+  // Not yours yet: built-but-off tools too (they can't be bought until
+  // accounts, phase 5), so a painter still sees Walls & Ceilings coming.
+  const coming = catalogue().filter((t) => !mine.some((m) => m.id === t.id));
 
   return (
     <div className="dashboard">

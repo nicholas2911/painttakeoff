@@ -62,6 +62,14 @@ interface ToolbarProps {
   onTogglePanel(): void;
   onOpenPriceBook(): void;
   onOpenQuote(): void;
+  /** The tab's tool: its main window's button ("Quote") and tooltips. */
+  mainLabel?: string;
+  mainTitle?: string;
+  settingsTitle?: string;
+  /** One tab per tool in use; left out with only one tool. */
+  toolTabs?: { id: string; name: string }[];
+  activeToolId?: string;
+  onToolTab?(id: string): void;
   onOpenPages(): void;
   onGoHome(): void;
   /** Whichever layer is active right now (real, or the scratch overlay). */
@@ -296,15 +304,36 @@ export default function Toolbar(props: ToolbarProps) {
           <span className="tb-label">Measurements</span>
           {plan && <span>{` (${props.measureCount})`}</span>}
         </button>
-        <button className="tool" disabled={!plan} onClick={props.onOpenQuote} title="See your quote">
+        {props.toolTabs && (
+          <span className="tool-tabs" role="tablist" aria-label="Tools">
+            {props.toolTabs.map((t) => (
+              <button
+                key={t.id}
+                role="tab"
+                aria-selected={t.id === props.activeToolId}
+                className={t.id === props.activeToolId ? 'active' : ''}
+                title={`Price this job with ${t.name}`}
+                onClick={() => props.onToolTab?.(t.id)}
+              >
+                {t.name}
+              </button>
+            ))}
+          </span>
+        )}
+        <button className="tool" disabled={!plan} onClick={props.onOpenQuote} title={props.mainTitle ?? 'See your quote'}>
           <QuoteIcon />
-          <span className="tb-label">Quote</span>
+          <span className="tb-label">{props.mainLabel ?? 'Quote'}</span>
         </button>
         <button className="tool" disabled={!plan} onClick={props.onOpenPages} title="Choose which pages to work on">
           <PagesIcon />
           <span className="tb-label">Pages</span>
         </button>
-        <button className="tool" onClick={props.onOpenPriceBook} title="Your rates — labour, paint, markup" aria-label="Price book">
+        <button
+          className="tool"
+          onClick={props.onOpenPriceBook}
+          title={props.settingsTitle ?? 'Your rates — labour, paint, markup'}
+          aria-label="Price book"
+        >
           <DollarIcon />
         </button>
       </div>

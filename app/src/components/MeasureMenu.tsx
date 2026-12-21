@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { CountAs, Measurement } from '../measure/measureStore';
 import { choiceName, choiceOf, choicesFor, type MeasureChoice } from '../measure/choices';
+import { activeTool } from '../tools/registry';
 
 interface Props {
   m: Measurement;
@@ -119,7 +120,13 @@ export default function MeasureMenu(props: Props) {
       )}
       {m.kind === 'length' && (m.purpose ?? 'wall') === 'wall' && (
         <button role="menuitem" onClick={act(() => props.onSetSides(m.sides === 2 ? 1 : 2))}>
-          {m.sides === 2 ? 'Paint one side only' : 'Paint both sides (× 2)'}
+          {activeTool().id === 'paint'
+            ? m.sides === 2
+              ? 'Paint one side only'
+              : 'Paint both sides (× 2)'
+            : m.sides === 2
+              ? 'One side only'
+              : 'Both sides (× 2)'}
         </button>
       )}
       {props.extra?.(act)}

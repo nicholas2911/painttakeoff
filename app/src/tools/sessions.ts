@@ -6,7 +6,9 @@
  */
 import type { ToolHost, ToolId, ToolSession } from './types';
 import { usePaintTool } from './paint/usePaintTool';
+import { useWallsTool } from './walls/useWallsTool';
 
 export const TOOL_SESSIONS: Record<ToolId, (host: ToolHost) => ToolSession> = {
   paint: usePaintTool,
+  walls: useWallsTool,
 };

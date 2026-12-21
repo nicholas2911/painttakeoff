@@ -13,6 +13,9 @@ export default function CountCard(props: {
   openingDoors: number;
   /** Price Book's Doors & frames switch. */
   pricingOn: boolean;
+  /** The tab's tool prices counts as doors and windows (Paint). When it
+   *  doesn't, the card leaves the pricing notes out. */
+  toolPricesCounts?: boolean;
   onRename(label: string): void;
   onCountAs(as: CountAs): void;
   onStricter(): void;
@@ -92,7 +95,7 @@ export default function CountCard(props: {
           <option value="window">Window casings</option>
         </select>
       </label>
-      {c.countAs === 'door' && props.openingDoors > 0 && (
+      {c.countAs === 'door' && props.openingDoors > 0 && props.toolPricesCounts !== false && (
         <div className="qa-printed off">
           <span>
             You also placed {props.openingDoors} door{props.openingDoors === 1 ? '' : 's'} with Openings on this page —
@@ -100,7 +103,7 @@ export default function CountCard(props: {
           </span>
         </div>
       )}
-      {c.countAs !== 'none' && !props.pricingOn && (
+      {c.countAs !== 'none' && !props.pricingOn && props.toolPricesCounts !== false && (
         <div className="qa-printed off">
           <span>Doors &amp; frames pricing is off — turn it on in the Price Book (or on the quote) to price these.</span>
         </div>

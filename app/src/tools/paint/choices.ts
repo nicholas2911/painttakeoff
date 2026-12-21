@@ -4,13 +4,14 @@
  * (walls blue, ceilings violet, trim amber, outside work brown).
  */
 import type { ChoiceGroup, DrawShape, ThemeColor } from '../types';
+import { CORE_CEILING, CORE_WALL } from '../coreChoices';
 
 const OUTSIDE: ThemeColor = { light: '#8a5a2b', dark: '#d29a5c' };
 
 export const PAINT_CHOICES = [
-  { id: 'wall', label: 'Wall', shape: 'wall', group: 'inside', color: { light: '#1a66cc', dark: '#5b9bff' } },
+  CORE_WALL,
   { id: 'trim', label: 'Trim', shape: 'trim', group: 'inside', color: { light: '#e18a00', dark: '#f0b04a' } },
-  { id: 'ceiling', label: 'Ceiling', shape: 'ceiling', group: 'inside', color: { light: '#8e44ad', dark: '#b284dc' } },
+  CORE_CEILING,
   { id: 'siding', label: 'Siding', shape: 'wall', group: 'outside', color: OUTSIDE },
   { id: 'fascia', label: 'Fascia', shape: 'trim', group: 'outside', color: OUTSIDE },
   { id: 'soffit', label: 'Soffit', shape: 'trim', group: 'outside', color: OUTSIDE },

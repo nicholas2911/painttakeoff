@@ -1,6 +1,7 @@
 import type { UnitSystem } from '../measure/units';
 
-/** What the running totals show: net walls, ceilings, trim and each-items. */
+/** Paint's running totals: net walls, ceilings, trim and each-items.
+ *  (Each tool words its own parts; totalsParts() words these.) */
 export interface TotalsBarNumbers {
   wallSF: number;
   ceilingSF: number;
@@ -12,13 +13,15 @@ export interface TotalsBarNumbers {
 }
 
 interface Props {
-  page: TotalsBarNumbers;
-  job: TotalsBarNumbers;
-  /** The quote's grand total (with add-ons), or null to leave $ off. */
+  /** The tab's parts for the page on screen and the job, already worded. */
+  page: string[];
+  job: string[];
+  /** The tool's price for the job, or null to leave $ off. */
   price: number | null;
-  units: UnitSystem;
   pageLabel: string;
+  /** Opens the tool's main window (Paint: the quote). */
   onOpenQuote(): void;
+  priceTitle?: string;
 }
 
 const SQFT_PER_M2 = 10.7639;
@@ -26,7 +29,7 @@ const FT_PER_M = 3.28084;
 
 const whole = (x: number) => Math.round(x).toLocaleString('en-CA');
 
-function parts(t: TotalsBarNumbers, units: UnitSystem): string[] {
+export function totalsParts(t: TotalsBarNumbers, units: UnitSystem): string[] {
   const area = (sf: number) => (units === 'metric' ? `${whole(sf / SQFT_PER_M2)} m²` : `${whole(sf)} sq ft`);
   const len = (lf: number) => (units === 'metric' ? `${whole(lf / FT_PER_M)} m` : `${whole(lf)} ft`);
   const out: string[] = [];
@@ -41,8 +44,7 @@ function parts(t: TotalsBarNumbers, units: UnitSystem): string[] {
 
 /** Running totals along the bottom of the window while you measure. */
 export default function TotalsBar(props: Props) {
-  const page = parts(props.page, props.units);
-  const job = parts(props.job, props.units);
+  const { page, job } = props;
   if (job.length === 0) {
     return <span className="totals-bar totals-empty">Nothing measured yet — totals show up here as you go.</span>;
   }
@@ -58,7 +60,7 @@ export default function TotalsBar(props: Props) {
         <strong>Job:</strong> {job.join(' · ')}
       </span>
       {props.price !== null && (
-        <button className="tb-price" title="Open the quote" onClick={props.onOpenQuote}>
+        <button className="tb-price" title={props.priceTitle ?? 'Open the quote'} onClick={props.onOpenQuote}>
           ≈ ${whole(props.price)}
         </button>
       )}

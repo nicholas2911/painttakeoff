@@ -1,4 +1,4 @@
-import { TOOLS } from '../tools/registry';
+import { toolsInUse } from '../tools/registry';
 import { useEscape } from '../useEscape';
 import { useEffect, useState, type ReactNode } from 'react';
 import {
@@ -427,7 +427,10 @@ export function ShortcutsModal(props: { onClose(): void }) {
       'Windows',
       [
         // the tool's own windows (Paint: Q for the quote)
-        ...TOOLS.flatMap((t) => t.shortcuts.map((r): [string, string] => [r.keys, r.what])),
+        // With two or more tools, each key says which tab it works on.
+        ...toolsInUse().flatMap((t, _i, all) =>
+          t.shortcuts.map((r): [string, string] => [r.keys, all.length > 1 ? `${r.what} (${t.name} tab)` : r.what]),
+        ),
         ['P', 'Show / hide the Measurements list'],
         ['N', 'Show names on the plan'],
         ['Ctrl + S', 'Nothing needed — everything saves as you go'],

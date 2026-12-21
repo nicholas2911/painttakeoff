@@ -19,7 +19,7 @@ export default function ToolsPage(props: { onBack(): void }) {
   const [dev, setDev] = useState(devToolsShown);
   const [clicks, setClicks] = useState(0);
   const mine = tools.filter((t) => onIds.has(t.id));
-  const coming = tools.filter((t) => !t.built);
+  const coming = tools.filter((t) => !onIds.has(t.id));
   const switchable = tools.filter((t) => t.built && !isAlwaysOn(t.id));
   const changed = [...onIds].sort().join() !== atStart;
 
@@ -67,6 +67,11 @@ export default function ToolsPage(props: { onBack(): void }) {
             <h2 className="dash-section-title">Developer switches</h2>
             <p className="tools-note">Turn built tools on or off on this computer, for testing.</p>
             {switchable.length === 0 && <p className="tools-note">Only Paint is built so far.</p>}
+            {switchable.length > 0 && (
+              <p className="tools-note">
+                Built so far: {tools.filter((t) => t.built).map((t) => t.name).join(', ')}.
+              </p>
+            )}
             {switchable.map((t) => (
               <label key={t.id} className="tools-dev-row">
                 <input

@@ -79,7 +79,7 @@ for (let i = 0; i < 4; i++) await version.click();
 check('…four clicks on the version do nothing', (await page.locator('[data-testid=tools-dev]').count()) === 0);
 await version.click();
 check('…the fifth shows the developer switches', await page.locator('[data-testid=tools-dev]').isVisible());
-check('…which say only Paint is built', /Only Paint is built so far/.test((await page.locator('[data-testid=tools-dev]').textContent()) ?? ''));
+check('…which list the built tools', /Built so far: Paint, Walls & Ceilings/.test((await page.locator('[data-testid=tools-dev]').textContent()) ?? ''));
 check('…and stay on after a restart', await page.evaluate(() => localStorage.getItem('pt:v1:dev-tools') === '1'));
 await page.getByRole('button', { name: 'Hide developer switches' }).click();
 check('Hide turns them off again', (await page.locator('[data-testid=tools-dev]').count()) === 0 && (await page.evaluate(() => localStorage.getItem('pt:v1:dev-tools'))) === null);
