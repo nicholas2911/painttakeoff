@@ -2908,6 +2908,15 @@ body {
 .mp-dot.masonry,
 .mp-dot.c-masonwall { background: #b91c1c; }
 .mp-dot.c-masonface { background: #c2410c; }
+.mp-dot.duct,
+.mp-dot.c-supplyduct { background: #2563eb; }
+.mp-dot.c-returnduct { background: #047857; }
+.mp-dot.c-exhaustduct { background: #b45309; }
+.mp-dot.c-flexduct { background: #9333ea; }
+.mp-dot.hvacpipe,
+.mp-dot.c-lineset { background: #0e7490; }
+.mp-dot.c-heatpipe { background: #be123c; }
+.mp-dot.c-condensate { background: #4d7c0f; }
 .mp-dot.c-gutter { background: #00695c; }
 .mp-dot.c-eave { background: #2e7d32; }
 .mp-dot.c-rake { background: #6a1b9a; }
@@ -2943,6 +2952,15 @@ body {
 [data-theme='dark'] .mp-dot.masonry,
 [data-theme='dark'] .mp-dot.c-masonwall { background: #fca5a5; }
 [data-theme='dark'] .mp-dot.c-masonface { background: #fdba74; }
+[data-theme='dark'] .mp-dot.duct,
+[data-theme='dark'] .mp-dot.c-supplyduct { background: #93c5fd; }
+[data-theme='dark'] .mp-dot.c-returnduct { background: #6ee7b7; }
+[data-theme='dark'] .mp-dot.c-exhaustduct { background: #fcd34d; }
+[data-theme='dark'] .mp-dot.c-flexduct { background: #d8b4fe; }
+[data-theme='dark'] .mp-dot.hvacpipe,
+[data-theme='dark'] .mp-dot.c-lineset { background: #67e8f9; }
+[data-theme='dark'] .mp-dot.c-heatpipe { background: #fda4af; }
+[data-theme='dark'] .mp-dot.c-condensate { background: #bef264; }
 [data-theme='dark'] .mp-dot.c-gutter { background: #4db6ac; }
 [data-theme='dark'] .mp-dot.c-eave { background: #81c784; }
 [data-theme='dark'] .mp-dot.c-rake { background: #ce93d8; }
@@ -5164,4 +5182,46 @@ input[type='range'] {
 }
 .cm-mixes .tool {
   margin-top: 6px;
+}
+
+/* ---------- HVAC (Tool Box phase 4) ---------- */
+input.mp-code.hv-size {
+  width: 104px;
+}
+.mp-code.hv-insul {
+  max-width: 96px;
+}
+.job-table input.hv-size,
+.pb-field input.hv-size {
+  width: 84px;
+}
+input.hv-size.hv-bad {
+  border-color: var(--danger);
+  outline: 1px solid var(--danger);
+}
+.hv-out {
+  font-size: 12.5px;
+  color: var(--text-dim);
+}
+.hv-table input[aria-label='Length each'],
+.hv-table input[aria-label='Pipe each'] {
+  width: 56px;
+}
+.hv-table input[aria-label='Price'] {
+  width: 76px;
+}
+.hv-table input.pc-code,
+.hv-table input[aria-label='Hours'] {
+  width: 62px;
+}
+.hv-risers select[aria-label='What'] {
+  width: 118px;
+}
+.hv-risers input[aria-label='Riser height'],
+.hv-risers input[aria-label='How many'] {
+  width: 46px;
+  min-width: 46px;
+}
+.hv-risers input.hv-size {
+  width: 78px;
 }

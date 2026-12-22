@@ -14,6 +14,7 @@ import type { ExteriorChoice } from './exterior/choices';
 import type { ElectricalChoice } from './electrical/choices';
 import type { PlumbingChoice } from './plumbing/choices';
 import type { ConcreteChoice } from './concrete/choices';
+import type { HvacChoice } from './hvac/choices';
 import type { CountMeasurement, Measurement } from '../measure/measureStore';
 import type { UnitSystem } from '../measure/units';
 import type { LoadedPlan } from '../pdf/pdfDocument';
@@ -21,7 +22,7 @@ import type { ProjectMeta } from '../pdf/projectStore';
 import type { BusinessProfile } from '../invoice/business';
 import type { InvoiceLine } from '../invoice/invoiceModel';
 
-export type ToolId = 'paint' | 'walls' | 'flooring' | 'gc' | 'exterior' | 'electrical' | 'plumbing' | 'concrete';
+export type ToolId = 'paint' | 'walls' | 'flooring' | 'gc' | 'exterior' | 'electrical' | 'plumbing' | 'concrete' | 'hvac';
 
 /** How a measure choice is drawn and measured by the core:
  *  'wall'    a run with a height (length × height = an area),
@@ -57,7 +58,7 @@ export interface ChoiceGroup {
 }
 
 /** Every tool's choice ids. The measurement's `purpose` holds one. */
-export type MeasureChoice = PaintChoice | FlooringChoice | GcChoice | ExteriorChoice | ElectricalChoice | PlumbingChoice | ConcreteChoice;
+export type MeasureChoice = PaintChoice | FlooringChoice | GcChoice | ExteriorChoice | ElectricalChoice | PlumbingChoice | ConcreteChoice | HvacChoice;
 
 /** Each tool's own fields on a measurement (`m.tools.paint`…), so tools
  *  never collide and a tool's data stays put if it is switched off. */
@@ -109,6 +110,21 @@ export interface ToolData {
     /** Type id from the job's schedules (footing, wall, slab, block…), or
      *  for a symbol count its pad or pier; 'none' leaves it out. */
     type?: string;
+  };
+  hvac?: {
+    /** What a symbol count is: an item id from the job; 'none' = not HVAC. */
+    item?: string;
+    /** A duct run's size in inches: [across] round, [width, height]
+     *  rectangular. Absent = the job's usual size for that kind. */
+    size?: readonly number[];
+    /** Its insulation ('none', 'wrap', 'liner'), when not the kind's own. */
+    insul?: string;
+    /** Pipe id on a pipe run. */
+    pipe?: string;
+    /** A heating or chilled water run traced once for supply and return. */
+    pair?: boolean;
+    /** Leaves a run out of the HVAC job. */
+    out?: boolean;
   };
 }
 
@@ -217,8 +233,9 @@ export interface TradeTool {
   /** Whether it prices symbol counts as doors and windows (the Count card
    *  only talks about pricing them when it does). */
   pricesCounts: boolean;
-  /** Prices symbol counts as its own things (Electrical: devices, Plumbing: fixtures, Concrete: pads), so the
-   *  Count card, the list and the menu show its picker, not doors and
+  /** Prices symbol counts as its own things (Electrical: devices,
+   *  Plumbing: fixtures, Concrete: pads, HVAC: equipment and diffusers), so
+   *  the Count card, the list and the menu show its picker, not doors and
    *  windows. */
   ownCounts?: boolean;
   /** Prices the job from the other tools' prices (General Contractor): its

@@ -30,7 +30,7 @@ export default function ToolsPage(props: { onBack(): void }) {
           ← Home
         </button>
         <h1 className="dash-greeting">Tools</h1>
-        <p className="dash-sub">The trade tools on this computer, and the ones on the way.</p>
+        <p className="dash-sub">{coming.length > 0 ? 'The trade tools on this computer, and the ones on the way.' : 'The trade tools on this computer.'}</p>
 
         <h2 className="dash-section-title">Your tools</h2>
         <div className="tool-cards">
@@ -48,15 +48,19 @@ export default function ToolsPage(props: { onBack(): void }) {
           ))}
         </div>
 
-        <h2 className="dash-section-title">Coming to the Tool Box</h2>
-        <div className="tool-more">
-          {coming.map((t) => (
-            <div key={t.id} className="tool-more-item">
-              <strong>{t.name}</strong>
-              <span>{t.blurb}</span>
+        {coming.length > 0 && (
+          <>
+            <h2 className="dash-section-title">Coming to the Tool Box</h2>
+            <div className="tool-more">
+              {coming.map((t) => (
+                <div key={t.id} className="tool-more-item">
+                  <strong>{t.name}</strong>
+                  <span>{t.blurb}</span>
+                </div>
+              ))}
             </div>
-          ))}
-        </div>
+          </>
+        )}
         <p className="tools-note">
           Each tool works on the plans you’ve already measured, so a wall measured once can be priced by every
           trade you have.

@@ -388,7 +388,7 @@ his friends test them on real jobs.
   guesses, not from a labour manual. Every fixture gets its own vent unless
   it's set to None.
 
-**Concrete & Masonry — done (branch `phase-4-concrete`, 2026-12-22):**
+**Concrete & Masonry — done, in main (2026-12-22):**
 - `tools/concrete/`: Footing, Concrete wall, Slab, Block or brick wall and
   Masonry face (traced on an elevation), and counts linked to a pad, pier or
   column. A Quick Area room is a slab once it's given a slab type.
@@ -419,6 +419,42 @@ his friends test them on real jobs.
 - To check with a concrete contractor and a mason: wages, and the prices of
   rebar, forms, block, brick, lintels, ties, gravel, foam and the pump, are
   guesses. The Navy hours are old and from another kind of site.
+
+**HVAC — done (branch `phase-4-hvac`, 2026-12-22). The last trade:**
+- `tools/hvac/`: Supply, Return, Exhaust or fresh air and Flex duct;
+  Refrigerant, Heating or chilled water and Condensate pipe; and counts linked
+  to equipment, diffusers and grilles, dampers and controls.
+- A duct run takes its size in the Measurements list, the way drawings write it
+  (24x12, or 10 for round), in inches or millimetres. A run without one uses
+  the job's usual size, and the estimate says how many do.
+- Sheet metal by the pound: distance around × length, gauge from the wider
+  side, plus a share for fittings, plus scrap. Bought ready-made, or steel and
+  shop hours for a company that makes its own. Lined duct is made bigger.
+- Per project (`pt:v1:hvac:`): items with price, hours and hookup (short flex
+  or round duct, pipe), usual sizes, wrap or liner, pipe, risers, balancing,
+  working conditions, costs. Rates and the gauge tables in
+  `pt:v1:hvac-pricebook`.
+- It never sizes a duct, works out a heating or cooling load, or says a gauge
+  meets code.
+- Home, Tools and the welcome screen no longer promise tools "on the way" once
+  every trade is on.
+- Where the starting numbers come from: steel weights and round-duct gauges
+  from Engineering Toolbox; scrap from ServiceTitan's duct weight sheet; pounds
+  per hour, the fittings share and flex time from contractor estimating blogs,
+  compared with U.S. Navy P-405 (1996), which also has round duct about 25%
+  slower to hang; hanger spacing from MEP Academy.
+- Tests: `.smoke/hvac-unit.mjs` (hand-worked, plus 500 random jobs against a
+  one-duct-at-a-time count) and `.smoke/hvac-app.mjs`.
+- Left for later: fitting-by-fitting takeoff and shop drawings, grease and
+  stainless duct, oval duct, duct sizing, reading the equipment and diffuser
+  schedules, Excel export.
+- To check with an HVAC contractor: the gauges for rectangular duct (no source
+  confirmed them), and the prices, wages, equipment and diffuser hours, and
+  insulating speeds, which are guesses.
+
+**Next, now that every trade is built:** test all of them on real public plans
+found online (Nicholas's idea), checking quantities against the drawings' own
+dimensions and schedules. Keep those PDFs out of the repo.
 
 ### Phase 5 — accounts and payments (only when Nicholas says go)
 Starts when the trade tools are good enough to beta test with other trades.

@@ -34,7 +34,7 @@ export default function Welcome(props: { projectCount: number; onStart(): void }
                 {t.name}
               </span>
             ))}
-            <span className="welcome-chip more">more coming</span>
+            {tools.some((t) => !on.has(t.id)) && <span className="welcome-chip more">more coming</span>}
           </div>
         </div>
       </div>

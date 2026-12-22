@@ -203,11 +203,13 @@ export default function Dashboard(props: {
                 <p>{t.blurb}</p>
               </div>
             ))}
-            <button type="button" className="tool-card tool-card-add" onClick={props.onOpenTools}>
-              <span className="tool-card-plus" aria-hidden="true">+</span>
-              <strong>More tools</strong>
-              <span>See the trades on the way</span>
-            </button>
+            {coming.length > 0 && (
+              <button type="button" className="tool-card tool-card-add" onClick={props.onOpenTools}>
+                <span className="tool-card-plus" aria-hidden="true">+</span>
+                <strong>More tools</strong>
+                <span>See the trades on the way</span>
+              </button>
+            )}
           </div>
         </section>
 
@@ -275,17 +277,21 @@ export default function Dashboard(props: {
         )}
 
         <section className="dash-more" aria-label="More tools">
-          <h2 className="dash-section-title">More tools for your Tool Box</h2>
-          <div className="tool-more">
-            {coming.slice(0, 4).map((t) => (
-              <div key={t.id} className="tool-more-item">
-                <strong>{t.name}</strong>
-                <span>{t.blurb}</span>
+          {coming.length > 0 && (
+            <>
+              <h2 className="dash-section-title">More tools for your Tool Box</h2>
+              <div className="tool-more">
+                {coming.slice(0, 4).map((t) => (
+                  <div key={t.id} className="tool-more-item">
+                    <strong>{t.name}</strong>
+                    <span>{t.blurb}</span>
+                  </div>
+                ))}
               </div>
-            ))}
-          </div>
+            </>
+          )}
           <button type="button" className="dash-more-link" onClick={props.onOpenTools}>
-            All {coming.length} coming tools
+            {coming.length > 0 ? `All ${coming.length} coming tools` : 'See your tools'}
           </button>
         </section>
 

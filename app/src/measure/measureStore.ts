@@ -15,7 +15,8 @@ export type RunPurpose =
   | 'gutter' | 'eave' | 'rake' | 'ridge' | 'hip' | 'valley'
   | 'circuit' | 'homerun' | 'feeder' | 'lowvolt'
   | 'coldwater' | 'hotwater' | 'drain' | 'vent' | 'underslab' | 'gaspipe'
-  | 'footing' | 'concwall' | 'masonwall';
+  | 'footing' | 'concwall' | 'masonwall'
+  | 'supplyduct' | 'returnduct' | 'exhaustduct' | 'flexduct' | 'lineset' | 'heatpipe' | 'condensate';
 /** What a closed shape is priced as. Absent = ceiling. */
 export type ShapePurpose = 'ceiling' | 'deck' | 'floor' | 'strip' | 'sidingarea' | 'roof' | 'slab' | 'masonface';
 
