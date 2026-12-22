@@ -1,21 +1,14 @@
 import type { PDFPageProxy } from 'pdfjs-dist';
 import { inkOf, type InkRaster } from '../measure/symbolMatch';
+import { isGrey } from './dimensionCheck';
 
 /** Pixels drawn at once: the page is drawn in strips, so a big sheet at a
  *  sharp scale never needs one huge canvas (4 bytes a pixel, twice). */
 const STRIP_PX = 8_000_000;
 
-/** Greys a trade sheet draws the building in, behind its own black work
- *  (luminance; anything lighter doesn't count as ink anyway). */
-const GREY_FROM = 70;
-const GREY_TO = 200;
-
-function isGrey(style: unknown): boolean {
+function isGreyStyle(style: unknown): boolean {
   const m = typeof style === 'string' && /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(style);
-  if (!m) return false;
-  const [r, g, b] = [parseInt(m[1], 16), parseInt(m[2], 16), parseInt(m[3], 16)];
-  const lum = r * 0.299 + g * 0.587 + b * 0.114;
-  return lum > GREY_FROM && lum < GREY_TO && Math.max(r, g, b) - Math.min(r, g, b) < 24;
+  return !!m && isGrey([parseInt(m[1], 16), parseInt(m[2], 16), parseInt(m[3], 16)]);
 }
 
 /** Make this canvas ignore anything drawn in grey. */
@@ -23,7 +16,7 @@ function skipGrey(ctx: CanvasRenderingContext2D) {
   const { stroke, fill, fillText, strokeText } = ctx;
   const unless = (which: 'strokeStyle' | 'fillStyle', draw: (...a: never[]) => void) =>
     function (this: CanvasRenderingContext2D, ...a: never[]) {
-      if (!isGrey(ctx[which])) draw.apply(ctx, a);
+      if (!isGreyStyle(ctx[which])) draw.apply(ctx, a);
     };
   ctx.stroke = unless('strokeStyle', stroke) as typeof stroke;
   ctx.fill = unless('fillStyle', fill) as typeof fill;

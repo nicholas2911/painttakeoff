@@ -36,6 +36,8 @@ const fixture = (cx, cy) => `${circle(cx, cy, 8)}\n${cx - 5.6} ${cy - 5.6} m ${c
 const tags = [[150, 420], [300, 470], [470, 400], [640, 450], [220, 180], [560, 160]];
 const hexes = [[380, 250], [700, 300], [120, 300]];
 const fixtures = [[260, 330], [520, 300], [690, 200]];
+// The same light with a bar through it (on the emergency circuit, say).
+const barred = [[330, 200], [600, 380]];
 const content = [
   '0 0 0 RG 3 w',
   '60 60 722 470 re S',
@@ -45,6 +47,7 @@ const content = [
   ...tags.map(([x, y]) => tag(x, y)),
   ...hexes.map(([x, y]) => hexTag(x, y)),
   ...fixtures.map(([x, y]) => fixture(x, y)),
+  ...barred.map(([x, y]) => `${fixture(x, y)}\n${x - 8} ${y} m ${x + 8} ${y} l S`),
   text(W - 200, 30, 'FLOOR PLAN  1:100', 8),
 ].join('\n');
 const objs = [
@@ -170,6 +173,25 @@ await page.waitForTimeout(200);
 check('clicking a saved marker reopens that count', ((await page.locator('.count-card').textContent()) ?? '').includes('6 found'));
 check('…without Stricter/Looser (no search to re-run)', (await page.getByRole('button', { name: 'Stricter' }).count()) === 0);
 if (shots) await page.screenshot({ path: path.join(here, '__count-card.png') });
+
+// Nearly the same symbol: not counted, but offered.
+await page.getByRole('button', { name: 'Delete count' }).click();
+const boxAt = async ([x, y]) => drag(toScreen(x - 13, y + 13), toScreen(x + 13, y - 13));
+await boxAt(fixtures[0]);
+await page.locator('.count-total').waitFor({ timeout: 30000 });
+const plain = await total();
+check('a light without the bar counts only its own kind', plain === 3, `${plain}`);
+const alike = page.locator('.count-alike');
+check('the lights with a bar are offered', (await alike.count()) === 1 && ((await alike.first().textContent()) ?? '').includes('+2'), `${await alike.allTextContents()}`);
+await page.waitForFunction(() => { const c = document.querySelector('.count-alike canvas'); return c && c.getContext('2d').getImageData(0, 0, c.width, c.height).data.some((v, i) => i % 4 < 3 && v < 100); }, null, { timeout: 10000 }).catch(() => errors.push('no picture on the look-alike'));
+if (shots) await page.screenshot({ path: path.join(here, '__count-alike.png') });
+await alike.first().click();
+const joined = await total();
+check('a click adds them', joined === 5 && (await alike.count()) === 0, `${joined}`);
+await page.keyboard.press('Control+z');
+await page.waitForTimeout(200);
+await page.mouse.click(...toScreen(...fixtures[0])); // undo lets go of it: pick it up again
+check('and undo takes them out again, back on offer', (await total()) === 3 && (await alike.count()) === 1, `${await total()}`);
 
 // An empty box finds nothing and says so.
 await page.getByRole('button', { name: 'Delete count' }).click();

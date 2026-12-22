@@ -463,9 +463,13 @@ The PDFs stay out of the repo.
   dimension lines, leaked through US doors and could fill the room behind a
   wall; a loose match of dimensions could confirm a wrong scale. Numbers in
   `.smoke/bench/FINDINGS.md`, round 4.
-- Still weak: Count depends on the copy you box (one crossed by ducts or lines
-  finds fewer); small closets with shelves come out short or not at all; a
-  wide opening is not a door, so open rooms fill as one.
+- Then worked on the weak spots (round 5 in the same file). Count goes by the
+  drawing's own strokes: near-identical symbols (plain, slashed, hatched
+  outlets) are told apart and offered to add, and clutter over a copy no longer
+  matters. Quick Area gets 144 of 223 rooms within 25% (98 before).
+- Still weak: Quick Area is a first guess to check, not a final number (one room
+  in three is more than 25% off); closets open to a corridor and kitchens with
+  counters most of all; a wide opening is not a door, so open rooms fill as one.
 - Not checked: prices, wages, hours, waste. A friend's past job with known
   quantities would test those.
 

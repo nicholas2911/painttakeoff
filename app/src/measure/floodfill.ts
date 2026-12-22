@@ -735,6 +735,50 @@ export function perimeterEdges(opts: {
 }
 
 /**
+ * Walls and columns standing inside a room, with the fill all round them:
+ * holes at least `least` px long that are mostly `ink`. An outline with floor
+ * inside (a table, an island counter) isn't one.
+ */
+export function wallIslands(fill: Uint8Array, ink: Uint8Array, w: number, h: number, least: number): Uint8Array {
+  const n = w * h;
+  const seen = new Uint8Array(n);
+  const out = new Uint8Array(n);
+  const stack = new Int32Array(n);
+  for (let s = 0; s < n; s++) {
+    if (fill[s] || seen[s]) continue;
+    let top = 0;
+    let len = 0;
+    let inked = 0;
+    let edge = false;
+    let [x0, y0, x1, y1] = [w, h, 0, 0];
+    const piece: number[] = [];
+    stack[top++] = s;
+    seen[s] = 1;
+    while (top > 0) {
+      const i = stack[--top];
+      const x = i % w;
+      const y = (i / w) | 0;
+      len++;
+      inked += ink[i];
+      if (x === 0 || y === 0 || x === w - 1 || y === h - 1) edge = true;
+      if (!edge) piece.push(i);
+      if (x < x0) x0 = x;
+      if (x > x1) x1 = x;
+      if (y < y0) y0 = y;
+      if (y > y1) y1 = y;
+      let j: number;
+      if (x > 0 && !fill[(j = i - 1)] && !seen[j]) { seen[j] = 1; stack[top++] = j; }
+      if (x < w - 1 && !fill[(j = i + 1)] && !seen[j]) { seen[j] = 1; stack[top++] = j; }
+      if (y > 0 && !fill[(j = i - w)] && !seen[j]) { seen[j] = 1; stack[top++] = j; }
+      if (y < h - 1 && !fill[(j = i + w)] && !seen[j]) { seen[j] = 1; stack[top++] = j; }
+    }
+    if (edge || Math.max(x1 - x0, y1 - y0) + 1 < least || inked < len / 2) continue;
+    for (const i of piece) out[i] = 1;
+  }
+  return out;
+}
+
+/**
  * Length (px) of a room's walls, read from its outline instead of counting
  * pixel edges. Counting edges overstates it: every notch around a text tag,
  * a symbol or a door swing adds its own sides, and a slanted wall counts as

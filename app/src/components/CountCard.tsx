@@ -1,5 +1,27 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { CountAs, CountMeasurement } from '../measure/measureStore';
+
+interface Spot {
+  x: number;
+  y: number;
+}
+
+/** One kind of look-alike: its picture and how many there are. */
+function Alike(props: { spots: Spot[]; busy: boolean; draw(at: Spot, canvas: HTMLCanvasElement): Promise<void>; onAdd(): void }) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const { spots, draw } = props;
+  useEffect(() => {
+    // A picture that can't be drawn leaves the number.
+    if (canvas.current) draw(spots[0], canvas.current).catch(() => {});
+  }, [spots, draw]);
+  const n = spots.length;
+  return (
+    <button className="tool count-alike" onClick={props.onAdd} disabled={props.busy} title={`Count ${n === 1 ? 'this one' : `these ${n}`} too`}>
+      <canvas ref={canvas} width={88} height={88} />
+      <span>+{n}</span>
+    </button>
+  );
+}
 
 /** Count mode's side card for the selected symbol count. */
 export default function CountCard(props: {
@@ -25,6 +47,10 @@ export default function CountCard(props: {
   /** "Looking on sheet 3 of 10…" while it does. */
   progress: string | null;
   onOtherSheets(): void;
+  /** Symbols nearly like this one, by kind (right after a search). */
+  alike: Spot[][];
+  drawAlike(at: Spot, canvas: HTMLCanvasElement): Promise<void>;
+  onAddAlike(i: number): void;
   onRename(label: string): void;
   onCountAs(as: CountAs): void;
   onStricter(): void;
@@ -90,6 +116,16 @@ export default function CountCard(props: {
           <button className="tool" onClick={props.onLooser} disabled={props.busy || props.atLoosest} title="More matches: allow copies with lines running through them">
             Looser
           </button>
+        </div>
+      )}
+      {props.alike.length > 0 && (
+        <div className="count-alikes">
+          <div className="count-help">Nearly the same, not counted. Click one to add it:</div>
+          <div className="count-alike-row">
+            {props.alike.map((spots, i) => (
+              <Alike key={`${spots[0].x},${spots[0].y}`} spots={spots} busy={props.busy} draw={props.drawAlike} onAdd={() => props.onAddAlike(i)} />
+            ))}
+          </div>
         </div>
       )}
       {props.picker ?? (<>

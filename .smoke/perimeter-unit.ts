@@ -1,7 +1,7 @@
 /* Quick Area perimeter: read from the room's outline, not by counting pixel
  * edges. Synthetic rooms with known wall lengths.
  *   node perimeter-unit.mjs */
-import { outlinePerimeterPx, perimeterEdges } from '../app/src/measure/floodfill';
+import { outlinePerimeterPx, perimeterEdges, wallIslands } from '../app/src/measure/floodfill';
 
 let fails = 0;
 const check = (name: string, got: number, want: number, tolPct: number) => {
@@ -72,6 +72,15 @@ for (let x = 100; x < 400; x += 3) ragged[(299 - (x % 2)) * W + x] = 0;
 check('ragged wall', outlinePerimeterPx(ragged, W, H, R, TOL), polyLen(rect), 3);
 
 // 7. Empty mask.
+// A wall standing in the room, and a table (an outline with floor inside).
+{
+  const room = polyMask(rect);
+  const ink = blank();
+  const [cx, cy] = [Math.round((rect[0][0] + rect[2][0]) / 2), Math.round((rect[0][1] + rect[2][1]) / 2)];
+  for (let y = cy - 4; y < cy + 4; y++) for (let x = cx - 40; x < cx + 40; x++) (room[y * W + x] = 0), (ink[y * W + x] = 1);
+  for (let y = cy + 20; y < cy + 50; y++) for (let x = cx - 20; x < cx + 20; x++) (room[y * W + x] = 0), (ink[y * W + x] = y === cy + 20 || x === cx - 20 ? 1 : 0);
+  check('a wall standing in the room, not the table', outlinePerimeterPx(wallIslands(room, ink, W, H, 20), W, H, 0, TOL), 176, 6);
+}
 check('empty is 0', outlinePerimeterPx(blank(), W, H, R, TOL) + 1, 1, 0);
 
 console.log(fails ? `\n${fails} FAIL` : '\nall pass');

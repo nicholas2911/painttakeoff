@@ -60,6 +60,15 @@ export function looksLikeRoomName(s: string): boolean {
   return ROOM_WORD.test(t);
 }
 
+/** Where the plan's room labels are, one mark each: a name, its number and
+ *  its area stand together. */
+export function roomMarks(lines: TextLine[], areas: { x: number; y: number; h: number }[]): { x: number; y: number }[] {
+  const all = [...lines.filter((l) => looksLikeRoomName(l.str)).map((l) => ({ x: l.x + l.w / 2, y: l.y + l.h / 2, h: l.h })), ...areas];
+  const out: typeof all = [];
+  for (const m of all) if (!out.some((o) => Math.hypot(o.x - m.x, o.y - m.y) < 5 * Math.max(o.h, m.h))) out.push(m);
+  return out;
+}
+
 /** "HOBBY ROOM" → "Hobby Room"; keeps short codes ("WC", "EX.") and mixed case as written. */
 export function niceRoomName(s: string): string {
   const t = cleanRoomText(s);

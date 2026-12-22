@@ -12,6 +12,7 @@ import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
 import http from 'node:http';
 import { chromium } from 'playwright-core';
+import { audited } from './audit.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(here, '../..');
@@ -40,7 +41,7 @@ execFileSync(process.execPath, [
 
 // ---- pick cases: each printed area + the scale that governs it ----
 const profile = JSON.parse(fs.readFileSync(path.join(CORPUS, 'profile.json'), 'utf8'));
-const cases = [];
+const found = [];
 const skipped = { noScale: 0, capped: 0, table: 0, total: 0 };
 for (const f of profile) {
   if (f.error) continue;
@@ -74,7 +75,7 @@ for (const f of profile) {
       // Click the label's centre, then just below / above it.
       const cx = a.x + a.w / 2;
       const cy = a.y + a.h / 2;
-      cases.push({
+      found.push({
         file: f.file, page: p.n, label: a.text, unit: a.unit, value: a.value, truthM2: a.m2, ratio, scaleSource,
         points: [{ x: cx, y: cy }, { x: cx, y: cy + 1.8 * a.h }, { x: cx, y: cy - 1.8 * a.h }],
       });
@@ -89,7 +90,9 @@ function mode(xs) {
   for (const [x, k] of c) if (k > bn) { best = x; bn = k; }
   return best;
 }
-console.log(`${cases.length} cases (skipped: ${skipped.table} in tables, ${skipped.total} totals, ${skipped.noScale} no scale, ${skipped.capped} over the per-file cap)`);
+// Wrong scales, and printed areas that aren't rooms: see audit.mjs.
+const { cases, dropped } = audited(found);
+console.log(`${cases.length} cases, ${dropped.length} dropped by the audit (skipped: ${skipped.table} in tables, ${skipped.total} totals, ${skipped.noScale} no scale, ${skipped.capped} over the per-file cap)`);
 
 // ---- run ----
 const browser = await chromium.launch({ executablePath: EXE });
@@ -160,45 +163,11 @@ async function runCase(c) {
 }
 
 const t0 = Date.now();
-// Pass 1: the scale written on the sheet.
-let results = [];
+// Each page's scale is the printed one, or the audit's.
+const results = [];
 for (const c of cases) {
-  if (results.length % 50 === 0) console.log(`  pass 1  ${results.length}/${cases.length}  ${c.file} p${c.page}`);
+  if (results.length % 50 === 0) console.log(`  ${results.length}/${cases.length}  ${c.file} p${c.page}`);
   results.push(await runCase(c));
-}
-
-// Pass 2: sheets whose written scale is wrong for the PDF (an "@ A1" sheet
-// saved at A3, a detail scale picked up) show every room off by the SAME
-// linear factor k. Where 3+ rooms on a page agree, snap scale/k to the
-// nearest standard scale (within 12%) and re-measure — i.e. assume the user
-// calibrated correctly, which is what the app's double-check is for. Pages
-// with no clean snap keep pass-1 numbers.
-const STANDARD = [16, 20, 24, 25, 32, 40, 48, 50, 64, 75, 96, 100, 125, 128, 150, 192, 200, 250, 384, 500, 1000];
-const byPage = new Map();
-for (const r of results) if (r.ok) (byPage.get(`${r.file}|${r.page}`) ?? byPage.set(`${r.file}|${r.page}`, []).get(`${r.file}|${r.page}`)).push(r);
-const corrected = new Map();
-for (const [key, rs] of byPage) {
-  if (rs.length < 3) continue;
-  const ks = rs.map((r) => Math.sqrt(r.floorAreaM2 / r.truthM2)).sort((a, b) => a - b);
-  const k = ks[(ks.length / 2) | 0];
-  if (Math.abs(k - 1) < 0.25) continue; // close enough — the written scale is right
-  // Only believable mix-ups (A1↔A3 is 2×; 1/4"↔1/8" is 2×), and only when the
-  // rooms really differ — identical fills are one leak, not N rooms.
-  if (k < 0.3 || k > 3.5) continue;
-  if (new Set(rs.map((r) => Math.round(r.floorAreaM2))).size < Math.ceil(rs.length / 2)) continue;
-  const want = rs[0].ratio / k;
-  const snap = STANDARD.reduce((b, s) => (Math.abs(s - want) < Math.abs(b - want) ? s : b));
-  if (Math.abs(snap - want) / want <= 0.12) corrected.set(key, snap);
-}
-if (corrected.size) {
-  console.log(`  pass 2: re-scaling ${corrected.size} page(s) — ${[...corrected].map(([k, s]) => `${k.replace('|', ' p')} → 1:${s}`).join(', ')}`);
-  const next = [];
-  for (const [i, r] of results.entries()) {
-    const snap = corrected.get(`${r.file}|${r.page}`);
-    if (!snap) { next.push(r); continue; }
-    next.push(await runCase({ ...cases[i], ratio: snap, scaleSource: `snapped from 1:${r.ratio}` }));
-  }
-  results = next;
 }
 const elapsed = (Date.now() - t0) / 1000;
 

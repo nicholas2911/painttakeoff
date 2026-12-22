@@ -173,3 +173,58 @@ with ducts across it.
 
 **Scale from dimensions.** A verdict now needs an exact fit or a clear
 majority. Lengths on seven sheets were within 0.3% of the drawings.
+
+## Round 5 (2026-12-22): the weak spots from round 4
+
+**The bench itself was wrong in places.** `run.mjs` guessed a scale from how the
+fills came out, and scored notes, schedules, key plans and labels outside their
+rooms as rooms. `audit.mjs` now corrects each of these from the drawing, with
+the reason. 223 cases are left of 307, and the scores of rounds 1-4 can't be
+compared with these.
+
+**Quick Area.** All three on the corrected 223:
+
+| engine | found | ≤10% | ≤25% | leaks >1.5× |
+|---|---|---|---|---|
+| before round 4 (main) | | 36 | 75 | 24 |
+| round 4 | | 48 | 98 | 5 |
+| now | 216 | 81 | 144 | 11 |
+
+- To the wall centres (how many plans print areas): 108 within 10%, 149 within
+  25%, median error −2.7%.
+- What did it: floor patterns left out; lone thin lines (a bed, a counter, a
+  tag's leader) crossed only into floor that has no other room's label and isn't
+  far bigger than the room; doors read from their swing and shut
+  (`pdf/wallPicture.ts`).
+- Leaks went from 5 to 11. On plans that print no areas the size limit is
+  tighter: 129 within 25%, 19 leaks (same cases, areas hidden).
+- Walls and columns standing in a room count towards its perimeter.
+- Still off: closets open to a corridor (fire station 129 fills the corridor,
+  132 gives no room), kitchens (counters are cut off), sheets with ducts or
+  pipes drawn over the plan (nebraska p33, p36).
+- The first click on a page takes 1-3 s, later ones about 0.1 s.
+
+**Count.** Round 4 checked tags and lights only. Outlets were badly wrong: one
+plain outlet boxed on the power sheet also counted some 90 slashed, crossed and
+hatched ones. Count now goes by the strokes themselves (`measure/strokeKinds.ts`),
+and by the picture only for scans and odd drawings. Up to 24 examples boxed of
+each kind, mean found and mean wrong (before: 8 examples):
+
+| symbol | on the sheet | before: found / wrong | now: found / wrong |
+|---|---|---|---|
+| outlet, plain | 73 | 73 / 92 | 72 / 0 |
+| outlet, slashed | 47 | 36 / 92 | 47 / 0 |
+| outlet, crossed | 14 | 14 / 130 | 14 / 0 |
+| outlet, hatched | 19 | 17 / 129 | 19 / 0 |
+| outlet, hatched and crossed | 7 | 7 / 151 | 7 / 0 |
+| diffuser | 33 | 14 / 0 | 31 / 0 |
+| occupancy sensor, round | 18 | 15 / 0 | 18 / 0 |
+| occupancy sensor, square | 7 | 7 / 6 | 6 / 0 |
+
+- The answer key was made by sorting the strokes and checked by eye on contact
+  sheets, not counted by hand on paper. Five diffusers mostly hidden under ducts
+  are left out of it.
+- Printed tags: 1,023 on five sheets, 16 missed, 1 extra (as in round 4).
+- 0.1 s a count instead of 2-7 s; 135 other sheets in 17 s.
+- Nearly the same symbols are shown on the card with their number, to add with a
+  click: whether a slashed outlet belongs is the estimator's call.

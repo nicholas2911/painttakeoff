@@ -3,8 +3,9 @@
  * background) and runs the app's own Quick Area engine at page-space points. */
 import * as pdfjs from '../../app/node_modules/pdfjs-dist/build/pdf.mjs';
 import { prepareRoomFinder, roomNumbers, wallBands, type RoomFinder } from '../../app/src/measure/quickArea';
-import { pageSegments, readDimensions } from '../../app/src/pdf/dimensionCheck';
+import { pageSegments } from '../../app/src/pdf/dimensionCheck';
 import { notWallLines } from '../../app/src/pdf/planLines';
+import { readRoomPlan } from '../../app/src/pdf/wallPicture';
 import { perimeterEdges } from '../../app/src/measure/floodfill';
 import { readPageLines } from '../../app/src/pdf/scaleNotes';
 import { roomNameInRoom } from '../../app/src/pdf/roomNames';
@@ -50,11 +51,8 @@ let finder: { key: string; f: RoomFinder } | null = null;
 async function finderFor(r: { img: ImageData; scale: number }, pageNum: number, ppm: number, lines: boolean) {
   const key = `${docUrl}|${pageNum}|${ppm}|${r.scale}|${lines}`;
   if (finder?.key !== key) {
-    const s = r.scale;
-    const off = lines
-      ? notWallLines(await pageSegments(await doc.getPage(pageNum)), ppm, 2 / s, await readDimensions(await doc.getPage(pageNum))).map((l) => ({ x0: l.x0 * s, y0: l.y0 * s, x1: l.x1 * s, y1: l.y1 * s }))
-      : [];
-    finder = { key, f: prepareRoomFinder(r.img, off) };
+    const plan = lines ? await readRoomPlan(await doc.getPage(pageNum), r.scale, ppm) : null;
+    finder = { key, f: prepareRoomFinder(plan?.walls ?? r.img, plan ?? undefined) };
   }
   return finder.f;
 }
@@ -85,6 +83,7 @@ async function measure(url: string, pageNum: number, points: { x: number; y: num
       composite: room.area.data,
       barrier: room.barrier,
       bigBarrier: room.bigBarrier,
+      cleaned: room.cleaned,
       pointsPerMeter,
     });
     // The pre-v0.8.9 perimeter (pixel edges) — for before/after comparison.
@@ -235,5 +234,18 @@ async function ignoredLines(url: string, pageNum: number, pointsPerMeter: number
   return { n: lines.length, png: c.toDataURL('image/png') };
 }
 
-(window as any).bench = { ignoredLines, measure, dumpRaster, printedCheck, symbolCount };
+/** The walls-only picture Quick Area works on, or part of it (points). */
+async function wallsOnly(url: string, pageNum: number, pointsPerMeter: number, scale: number, crop: { x: number; y: number; w: number; h: number }, withLone = true) {
+  await open(url);
+  const page = await doc.getPage(pageNum);
+  const plan = await readRoomPlan(page, scale, pointsPerMeter);
+  const img = withLone ? plan.walls : plan.open!;
+  const c = document.createElement('canvas');
+  c.width = crop.w * scale;
+  c.height = crop.h * scale;
+  c.getContext('2d')!.putImageData(img, -crop.x * scale, -crop.y * scale);
+  return c.toDataURL('image/png');
+}
+
+(window as any).bench = { wallsOnly, ignoredLines, measure, dumpRaster, printedCheck, symbolCount };
 (window as any).benchReady = true;

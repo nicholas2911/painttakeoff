@@ -3890,6 +3890,22 @@ input[type='range'] {
   gap: 8px;
 }
 .count-tune .tool { flex: 1; }
+.count-alikes { display: flex; flex-direction: column; gap: 6px; }
+.count-alike-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.count-alike {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  height: auto;
+  padding: 4px;
+}
+.count-alike canvas {
+  width: 44px;
+  height: 44px;
+  border-radius: 4px;
+  background: #fff;
+}
 
 .pb-starter {
   margin: 0 0 12px;

@@ -50,7 +50,7 @@ import { loadPresets, savePresets, MAX_PRESETS, type ToolPreset } from './measur
 import { findTextAt, plausibleDimension } from './pdf/dimensions';
 import { readPageLines, readSheetScale, scaleNotesWithPos, scaleRatiosOnSheet, type SheetScale, type TextLine } from './pdf/scaleNotes';
 import ScaleAreaCard, { type DraftDimCheck, type ScaleAreaDraft } from './components/ScaleAreaCard';
-import { judgeScale, pageSegments, readDimensions, type DimMeasure } from './pdf/dimensionCheck';
+import { judgeScale, readDimensions, type DimMeasure } from './pdf/dimensionCheck';
 import { LOW_DPI, readScanInfo, type ScanInfo } from './pdf/scanCheck';
 import { areaLabelsFromLines, printedAreaInRoom, type AreaLabel } from './pdf/areaLabels';
 import { roomNameInRoom } from './pdf/roomNames';
@@ -87,10 +87,8 @@ import {
 } from './pdf/projectStore';
 import QuickAreaCard, { conventionAreas, matchConvention, type AreaConvention, type QaValues } from './components/QuickAreaCard';
 import CountCard from './components/CountCard';
-import { findSymbols, countRasterScale, trimToInk, type InkRaster } from './measure/symbolMatch';
-import { exampleIsBlack, pageInk } from './pdf/pageInk';
-import { notWallLines } from './pdf/planLines';
-import { exampleText, isTypeText, keepSameText, pageWords, sameText, SAME_TEXT_THRESHOLD, type ExampleText, type PageWord } from './pdf/countText';
+import { COUNT_ALIKE_MAX, COUNT_DEFAULT_STEP, COUNT_STEPS, CountSheet, countSymbol, countSymbolOn, type CountExample } from './pdf/countSymbols';
+import { readRoomPlan } from './pdf/wallPicture';
 import { followCount } from './measure/foundCounts';
 import OpeningPopover from './components/OpeningPopover';
 import HistoryPanel from './components/HistoryPanel';
@@ -159,9 +157,6 @@ import {
 
 const AXIS_TOLERANCE = 0.02;
 const QA_KEEP_GOING_KEY = 'pt:v1:qa-keep-going';
-/** Count strictness rungs (symbolMatch threshold); Stricter / Looser step. */
-const COUNT_STEPS = [0.08, 0.12, 0.15, 0.2, 0.25];
-const COUNT_DEFAULT_STEP = 2;
 const THEME_KEY = 'pt:v1:theme';
 
 type Theme = 'light' | 'dark';
@@ -186,6 +181,7 @@ interface QaSession {
   base: FillMask;
   barrier: Uint8Array;
   bigBarrier: Uint8Array;
+  cleaned: Uint8Array;
   cutouts: QaCutoutEntry[];
   sub: 'fill' | 'cutout' | 'draw';
   /** Scale where the room was clicked (a drawing box's, else the page's). */
@@ -341,16 +337,14 @@ export default function App() {
   // ---- symbol counting ----
   /** The last search: its count, page, example box (page points) and the
    *  strictness rung — Stricter / Looser re-run it. */
-  const [countRun, setCountRun] = useState<{ id: string; page: number; box: { x: number; y: number; w: number; h: number }; step: number } | null>(null);
+  const [countRun, setCountRun] = useState<{ id: string; page: number; box: { x: number; y: number; w: number; h: number }; step: number; others: PagePoint[][] } | null>(null);
   const [countBusy, setCountBusy] = useState(false);
   /** Looking for the symbol on the other sheets: "Looking on sheet 3 of 10…".
    *  Leaving Count or the project bumps the stop number, which ends it. */
   const [countProgress, setCountProgress] = useState<string | null>(null);
   const countStop = useRef(0);
   /** Sharp page raster kept between re-runs (dropped on leaving Count). */
-  const countImgRef = useRef<{ plan: unknown; page: number; scale: number; noGrey: boolean; img: InkRaster; words: PageWord[] } | null>(null);
-  /** What the boxed example says, when its letters tell copies apart. */
-  const countTextRef = useRef<ExampleText | null>(null);
+  const countImgRef = useRef<{ plan: unknown; page: number; sheet: CountSheet; example?: CountExample } | null>(null);
   /** Same point in displayed (rotated) page space, for placing the popover. */
   const [pendingOpeningShown, setPendingOpeningShown] = useState<PagePoint | null>(null);
   const [openingSizes, setOpeningSizes] = useState<OpeningSizes>(() => loadOpeningSizes());
@@ -1298,6 +1292,8 @@ export default function App() {
   );
 
   // ---------- symbol counting ----------
+  const countBox = countRun?.box;
+  const countRunPage = countRun?.page;
   const runCount = useCallback(
     async (box: { x: number; y: number; w: number; h: number }, step: number, existingId: string | null) => {
       const viewer = viewerRef.current;
@@ -1308,35 +1304,14 @@ export default function App() {
       await new Promise((r) => setTimeout(r, 30));
       try {
         const pdfPage = await plan.doc.getPage(pageNum);
-        const { scanned } = await readScanInfo(pdfPage);
-        const scale = countRasterScale(box.w, box.h, size.w, size.h, scanned);
-        const rect = { x: box.x * scale, y: box.y * scale, w: box.w * scale, h: box.h * scale };
-        const noGrey = !scanned && (await exampleIsBlack(pdfPage, scale, rect));
         let cached = countImgRef.current;
-        if (!cached || cached.plan !== plan || cached.page !== pageNum || cached.scale !== scale || cached.noGrey !== noGrey) {
-          countImgRef.current = null; // let the old one go before drawing the next
-          cached = { plan, page: pageNum, scale, noGrey, img: await pageInk(pdfPage, scale, { noGrey }), words: await pageWords(pdfPage) };
+        if (!cached || cached.plan !== plan || cached.page !== pageNum) {
+          countImgRef.current = null; // let the old one go before reading the next
+          cached = { plan, page: pageNum, sheet: await CountSheet.read(pdfPage) };
           countImgRef.current = cached;
         }
-        // The plan's own letters settle look-alike tags ("FD", "WC"). Looser
-        // goes by the picture alone.
-        const { img, words } = cached;
-        const trimmed = step <= COUNT_DEFAULT_STEP ? trimToInk(img, rect) : null;
-        let text = trimmed && exampleText(words, { x: trimmed.x / scale, y: trimmed.y / scale, w: trimmed.w / scale, h: trimmed.h / scale });
-        let hits: PagePoint[];
-        if (text?.only) hits = sameText(words, text.only);
-        else {
-          const threshold = COUNT_STEPS[step];
-          const found = findSymbols(img, rect, { threshold: text ? SAME_TEXT_THRESHOLD : threshold }).map((h) => ({
-            score: h.score,
-            x: h.x / scale,
-            y: h.y / scale,
-          }));
-          if (text && !isTypeText(text, words, found)) text = null;
-          const kept = text ? keepSameText(text, words, found, threshold) : found.filter((h) => h.score <= threshold);
-          hits = kept.map(({ x, y }) => ({ x, y }));
-        }
-        countTextRef.current = text;
+        const { points: hits, others, example } = await countSymbol(cached.sheet, box, step);
+        cached.example = example;
         if (hits.length === 0) {
           showToast('Nothing to count in that box — drag it around one symbol.');
           return;
@@ -1357,13 +1332,26 @@ export default function App() {
         }
         persistActive(pageNum, next);
         setSelectedId(id);
-        setCountRun({ id, page: pageNum, box, step });
+        setCountRun({ id, page: pageNum, box, step, others: others.slice(0, COUNT_ALIKE_MAX) });
         if (hits.length >= 500) showToast('Stopped at 500 — box just one symbol, not a piece of wall.');
       } finally {
         setCountBusy(false);
       }
     },
     [plan, pageNum, activeMeasurements, persistActive, showToast],
+  );
+
+  /** A small picture of a look-alike, for the count card. */
+  const drawAlike = useCallback(
+    async (at: PagePoint, canvas: HTMLCanvasElement) => {
+      if (!plan || !countBox || !countRunPage) return;
+      const side = Math.max(countBox.w, countBox.h) * 1.5;
+      const scale = canvas.width / side;
+      const pdfPage = await plan.doc.getPage(countRunPage);
+      const viewport = pdfPage.getViewport({ scale, offsetX: canvas.width / 2 - at.x * scale, offsetY: canvas.height / 2 - at.y * scale });
+      await pdfPage.render({ canvasContext: canvas.getContext('2d')!, viewport, background: '#ffffff' }).promise;
+    },
+    [plan, countBox, countRunPage],
   );
 
   /** Look for the symbol just counted on the project's other sheets. Each
@@ -1373,12 +1361,11 @@ export default function App() {
     async (sheets: number[]) => {
       const run = countRun;
       const from = countImgRef.current;
-      if (!run || !plan || !from || from.plan !== plan || from.page !== run.page || countBusy || scratchActive) return;
+      if (!run || !plan || !from?.example || from.plan !== plan || from.page !== run.page || countBusy || scratchActive) return;
       const src = (measurementsRef.current[run.page] ?? []).find((m) => m.id === run.id);
       if (!src || src.kind !== 'count') return;
+      const { example } = from;
       const token = ++countStop.current;
-      const text = countTextRef.current;
-      const rect = { x: run.box.x * from.scale, y: run.box.y * from.scale, w: run.box.w * from.scale, h: run.box.h * from.scale };
       const found: string[] = [];
       let total = 0;
       let failed = 0;
@@ -1390,19 +1377,7 @@ export default function App() {
           let points: PagePoint[] = [];
           try {
             const pdfPage = await plan.doc.getPage(n);
-            const words = text ? await pageWords(pdfPage) : [];
-            if (text?.only) points = sameText(words, text.only);
-            else {
-              const img = await pageInk(pdfPage, from.scale, { noGrey: from.noGrey });
-              if (token !== countStop.current) return;
-              const threshold = COUNT_STEPS[run.step];
-              const hits = findSymbols(img, rect, { threshold: text ? SAME_TEXT_THRESHOLD : threshold }, from.img).map((h) => ({
-                score: h.score,
-                x: h.x / from.scale,
-                y: h.y / from.scale,
-              }));
-              points = (text ? keepSameText(text, words, hits, threshold) : hits).map(({ x, y }) => ({ x, y }));
-            }
+            points = await countSymbolOn(await CountSheet.read(pdfPage), example);
             // Free the sheet's drawing list: a big set would pile them up.
             pdfPage.cleanup();
           } catch {
@@ -1762,6 +1737,7 @@ export default function App() {
         composite: qaComposite(sess).data,
         barrier: sess.barrier,
         bigBarrier: sess.bigBarrier,
+        cleaned: sess.cleaned,
         holes: sess.cutouts.filter((c) => c.kind === 'flood').map((c) => c.mask),
         polys: sess.cutouts.filter((c) => c.kind === 'poly').map((c) => c.mask),
         pointsPerMeter: sess.ppm,
@@ -1807,13 +1783,10 @@ export default function App() {
           const ppm = pointsPerMeterAt(scale, p);
           let ready = roomFinderRef.current;
           if (ready?.raster !== raster || ready.ppm !== ppm) {
-            const img = ctx.getImageData(0, 0, raster.canvas.width, raster.canvas.height);
-            // Grid, section and dimension lines cross rooms; they aren't walls.
-            const px = 1 / raster.pointsPerPixel;
-            const sheet = await plan.doc.getPage(pageNum);
-            const lines = ppm ? notWallLines(await pageSegments(sheet), ppm, 2 / px, await readDimensions(sheet)) : [];
-            const notWalls = lines.map((l) => ({ x0: l.x0 * px, y0: l.y0 * px, x1: l.x1 * px, y1: l.y1 * px }));
-            ready = { raster, ppm, finder: prepareRoomFinder(img, notWalls) };
+            // Without a scale there is no telling a wall from other lines.
+            const rooms = ppm ? await readRoomPlan(await plan.doc.getPage(pageNum), 1 / raster.pointsPerPixel, ppm) : null;
+            const img = rooms?.walls ?? ctx.getImageData(0, 0, raster.canvas.width, raster.canvas.height);
+            ready = { raster, ppm, finder: prepareRoomFinder(img, rooms ?? undefined) };
             roomFinderRef.current = ready;
           }
           const room = ready.finder.fillAt(bx, by, raster.pointsPerPixel, ppm);
@@ -1854,6 +1827,7 @@ export default function App() {
             base: room.area,
             barrier: room.barrier,
             bigBarrier: room.bigBarrier,
+            cleaned: room.cleaned,
             cutouts: [],
             sub: qa?.sub === 'cutout' ? 'cutout' : 'fill',
             ppm,
@@ -3458,6 +3432,8 @@ export default function App() {
         {plan && mode === 'count' && (() => {
           const sel = activeMeasurements.find((m): m is CountMeasurement => m.id === selectedId && m.kind === 'count') ?? null;
           const run = countRun && sel && countRun.id === sel.id && countRun.page === pageNum ? countRun : null;
+          // Those already added drop off the card (and come back with undo).
+          const alike = run && sel ? run.others.filter((l) => !l.every((p) => sel.points.some((q) => pointDistance(p, q) < 0.01))) : [];
           return (
             <CountCard
               count={sel}
@@ -3472,6 +3448,9 @@ export default function App() {
               otherSheets={run && !scratchActive ? panelPages.length - 1 : 0}
               progress={countProgress}
               onOtherSheets={() => void countOtherSheets(panelPages.map((p) => p.pageNum).filter((n) => n !== pageNum))}
+              alike={alike}
+              drawAlike={drawAlike}
+              onAddAlike={(i) => sel && persistActive(pageNum, activeMeasurements.map((m) => (m === sel ? { ...sel, points: [...sel.points, ...alike[i]] } : m)))}
               onRename={(label) => sel && updateActiveCount(sel.id, { label })}
               onCountAs={(countAs) => sel && updateActiveCount(sel.id, { countAs })}
               onStricter={() => run && void runCount(run.box, run.step - 1, run.id)}

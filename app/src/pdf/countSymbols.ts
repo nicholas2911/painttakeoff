@@ -1,0 +1,179 @@
+import type { PDFPageProxy } from 'pdfjs-dist';
+import { StrokeIndex, strokeCount, strokeCountOn, strokesIn, type StrokeCount } from '../measure/strokeKinds';
+import { countRasterScale, findSymbols, trimToInk, type InkRaster } from '../measure/symbolMatch';
+import { exampleText, isTypeText, keepSameText, pageWords, sameText, SAME_TEXT_THRESHOLD, type ExampleText, type PageWord } from './countText';
+import { pageSegments, type Seg } from './dimensionCheck';
+import { exampleIsBlack, pageInk } from './pageInk';
+import { readScanInfo } from './scanCheck';
+
+/**
+ * Count: from the box round one symbol to every copy on a sheet. Three looks:
+ * the letters on the plan (a tag that is only text), its strokes (a CAD plan
+ * draws every copy alike), and for the rest, such as a scan, the picture.
+ *
+ * Everything is in page points.
+ */
+interface Rect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+interface Pt {
+  x: number;
+  y: number;
+}
+type Hit = Pt & { score: number };
+
+/** Tighter … looser (Count's two buttons), as the picture's threshold. */
+export const COUNT_STEPS = [0.08, 0.12, 0.15, 0.2, 0.25];
+export const COUNT_DEFAULT_STEP = 2;
+/** Most kinds of look-alike offered on the card. */
+export const COUNT_ALIKE_MAX = 6;
+
+/** Fewer copies by strokes than this and the picture has a look too. */
+const SURE = 3;
+
+/** One sheet, as read for counting. Drawn only when the picture is needed. */
+export class CountSheet {
+  private strokes: { black?: StrokeIndex; all?: StrokeIndex } = {};
+  private picture: { key: string; img: InkRaster } | null = null;
+  private constructor(
+    readonly page: PDFPageProxy,
+    readonly scanned: boolean,
+    readonly words: PageWord[],
+    readonly segs: Seg[],
+  ) {}
+
+  static async read(page: PDFPageProxy): Promise<CountSheet> {
+    const [{ scanned }, words, segs] = await Promise.all([readScanInfo(page), pageWords(page), pageSegments(page, true)]);
+    return new CountSheet(page, scanned, words, segs);
+  }
+
+  lines(noGrey: boolean): StrokeIndex {
+    return noGrey ? (this.strokes.black ??= new StrokeIndex(this.segs.filter((s) => !s.grey))) : (this.strokes.all ??= new StrokeIndex(this.segs));
+  }
+
+  async ink(scale: number, noGrey: boolean): Promise<InkRaster> {
+    const key = `${scale},${noGrey}`;
+    if (this.picture?.key !== key) {
+      this.picture = null; // let the old one go before drawing the next
+      this.picture = { key, img: await pageInk(this.page, scale, { noGrey }) };
+    }
+    return this.picture.img;
+  }
+}
+
+export interface CountResult {
+  points: Pt[];
+  /** Nearly the same, but with some strokes more or less: a group for each
+   *  kind, the commonest first. */
+  others: Pt[][];
+  /** What to look for on another sheet. */
+  example: CountExample;
+}
+
+export interface CountExample {
+  sheet: CountSheet;
+  box: Rect;
+  step: number;
+  text: ExampleText | null;
+  /** By strokes: what the copies are held against. */
+  model: StrokeCount['model'] | null;
+  noGrey: boolean;
+}
+
+const scaled = (r: Rect, k: number): Rect => ({ x: r.x * k, y: r.y * k, w: r.w * k, h: r.h * k });
+const near = (p: Pt, l: Pt[], d: number) => l.some((q) => Math.hypot(p.x - q.x, p.y - q.y) < d);
+
+export async function countSymbol(sheet: CountSheet, box: Rect, step: number): Promise<CountResult> {
+  const example: CountExample = { sheet, box, step, text: null, model: null, noGrey: false };
+  const strict = step <= COUNT_DEFAULT_STEP;
+  // The strokes say whether the symbol is black; else its picture does.
+  const boxed = sheet.scanned ? [] : strokesIn(sheet.segs, box);
+  const length = (l: Seg[]) => l.reduce((n, s) => n + Math.hypot(s.x1 - s.x0, s.y1 - s.y0), 0);
+  const { scale } = pictureOf(sheet, box);
+  example.noGrey =
+    !sheet.scanned && (boxed.length >= 3 ? length(boxed.filter((s) => !s.grey)) >= length(boxed) * 0.3 : await exampleIsBlack(sheet.page, scale, scaled(box, scale)));
+
+  // The plan's own letters settle look-alike tags ("FD", "WC"). Looser goes
+  // by the shape alone.
+  if (strict && sheet.words.length) {
+    const area = scaled(box, scale);
+    const [x, y] = [Math.floor(area.x), Math.floor(area.y)];
+    const ink = await pageInk(sheet.page, scale, { noGrey: example.noGrey, area });
+    const trimmed = trimToInk(ink, { x: 0, y: 0, w: ink.width, h: ink.height });
+    example.text = trimmed && exampleText(sheet.words, scaled({ ...trimmed, x: trimmed.x + x, y: trimmed.y + y }, 1 / scale));
+  }
+
+  const by = sheet.scanned ? null : strokeCount(sheet.lines(example.noGrey), box, step < COUNT_DEFAULT_STEP);
+  const text = example.text;
+  if (text) {
+    // Letters with a frame round them are a symbol when the other frames say
+    // the same; else the strokes in the box are just passing by the letters.
+    const word = text.only ?? (text.words.length === 1 ? text.words[0].s : null);
+    const saying = by ? keepSameText({ ...text, only: null }, sheet.words, by.mine.map((p) => ({ ...p, score: 1 })), 0).length : 0;
+    const framed = by && saying >= 2 && saying >= by.mine.length * 0.6;
+    const alone = word ? sameText(sheet.words, word) : [];
+    if (word && !framed && (text.only || (saying < 2 && alone.length >= SURE && alone.length > (by?.mine.length ?? Infinity)))) {
+      example.text = { ...text, only: word };
+      return { points: alone, others: [], example };
+    }
+    example.text = { ...text, only: null };
+  }
+  if (by) example.text = typeOnly(example.text, sheet.words, by.mine);
+  if (by && strict && by.mine.length >= SURE) {
+    example.model = by.model;
+    return { ...says(by, example, sheet), example };
+  }
+  const hits = await byPicture(sheet, example);
+  if (!by || by.mine.length < 2) example.text = typeOnly(example.text, sheet.words, hits);
+  return { ...both(by, hits, example, sheet), example };
+}
+
+/** The same symbol on another sheet. */
+export async function countSymbolOn(sheet: CountSheet, example: CountExample): Promise<Pt[]> {
+  if (example.text?.only) return sameText(sheet.words, example.text.only);
+  if (example.model) return says(strokeCountOn(sheet.lines(example.noGrey), example.model), example, sheet).points;
+  return both(null, await byPicture(sheet, example), example, sheet).points;
+}
+
+/** The letters that other copies have too: a type ("OC"), not this one's own
+ *  number or a note beside it. */
+function typeOnly(text: ExampleText | null, words: PageWord[], copies: Pt[]): ExampleText | null {
+  const same = text?.words.filter((w) => isTypeText({ ...text, words: [w] }, words, copies)) ?? [];
+  return text && same.length ? { ...text, words: same } : null;
+}
+
+type ByStrokes = Pick<StrokeCount, 'mine' | 'others'>;
+
+/** Copies by their strokes, less those that say something else. */
+function says(by: ByStrokes, { text }: CountExample, sheet: CountSheet) {
+  const same = (l: Pt[]) => (text ? keepSameText(text, sheet.words, l.map((p) => ({ ...p, score: 0 })), 1) : l).map(({ x, y }) => ({ x, y }));
+  return { points: same(by.mine), others: by.others.map(same).filter((l) => l.length) };
+}
+
+/** Copies by their picture, and any by their strokes. The strokes have the
+ *  last word on a look-alike, until the user asks for looser. */
+function both(by: ByStrokes | null, hits: Hit[], { text, step, box }: CountExample, sheet: CountSheet) {
+  const threshold = COUNT_STEPS[step];
+  let found: Pt[] = text ? keepSameText(text, sheet.words, hits, threshold) : hits.filter((h) => h.score <= threshold);
+  const others = by && step <= COUNT_DEFAULT_STEP ? says(by, { text } as CountExample, sheet).others : [];
+  const d = Math.min(box.w, box.h) / 2;
+  if (others.length) found = found.filter((h) => !near(h, others.flat(), d));
+  if (by) found = [...by.mine, ...found.filter((h) => !near(h, by.mine, d))];
+  return { points: found.map(({ x, y }) => ({ x, y })), others };
+}
+
+function pictureOf(sheet: CountSheet, box: Rect) {
+  const { width, height } = sheet.page.getViewport({ scale: 1 });
+  return { scale: countRasterScale(box.w, box.h, width, height, sheet.scanned) };
+}
+
+async function byPicture(sheet: CountSheet, { sheet: from, box, step, text, noGrey }: CountExample): Promise<Hit[]> {
+  const { scale } = pictureOf(from, box);
+  const threshold = text ? SAME_TEXT_THRESHOLD : COUNT_STEPS[step];
+  const img = await sheet.ink(scale, noGrey);
+  const example = sheet === from ? img : await from.ink(scale, noGrey);
+  return findSymbols(img, scaled(box, scale), { threshold }, example).map((h) => ({ score: h.score, x: h.x / scale, y: h.y / scale }));
+}

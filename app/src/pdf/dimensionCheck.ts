@@ -20,6 +20,10 @@ export interface Seg {
   y1: number;
   /** Drawn with a dash pattern. */
   dash?: boolean;
+  /** Pen width, page points (0 = the thinnest line the screen can show). */
+  pen?: number;
+  /** Drawn in a middle grey: on a trade sheet, the building behind the work. */
+  grey?: boolean;
 }
 
 export interface DimText {
@@ -48,10 +52,17 @@ export interface DimMeasure {
   at: number;
 }
 
+/** Greys a trade sheet draws the building in, behind its own black work
+ *  (0–255; anything lighter doesn't count as ink anyway). */
+export function isGrey(c: ArrayLike<number>): boolean {
+  const lum = c[0] * 0.299 + c[1] * 0.587 + c[2] * 0.114;
+  return lum > 70 && lum < 200 && Math.max(c[0], c[1], c[2]) - Math.min(c[0], c[1], c[2]) < 24;
+}
+
 /** Straight segments of the page's vector drawing (curves skipped). Only what
  *  shows: clip boxes and white patches (CAD puts one behind each dimension's
  *  text) have edges, but no lines. */
-export async function pageSegments(page: PDFPageProxy): Promise<Seg[]> {
+export async function pageSegments(page: PDFPageProxy, curves = false): Promise<Seg[]> {
   let ops;
   try {
     ops = await page.getOperatorList();
@@ -61,31 +72,35 @@ export async function pageSegments(page: PDFPageProxy): Promise<Seg[]> {
   const vp = page.getViewport({ scale: 1 });
   const segs: Seg[] = [];
   let ctm: number[] = vp.transform.slice();
-  const stack: { ctm: number[]; dash: boolean; white: boolean }[] = [];
+  const stack: { ctm: number[]; dash: boolean; white: boolean; pen: number; grey: boolean }[] = [];
+  let pen = 1;
   let dash = false;
   let white = false; // fill colour
+  let grey = false; // stroke colour
   let path = 0; // where the path being drawn starts in segs
   const pt = (x: number, y: number) => {
     const p = Util.applyTransform([x, y], ctm);
     return p as [number, number];
   };
   const push = (a: [number, number], b: [number, number]) => {
-    if (a[0] !== b[0] || a[1] !== b[1]) segs.push({ x0: a[0], y0: a[1], x1: b[0], y1: b[1], ...(dash && { dash }) });
+    if (a[0] !== b[0] || a[1] !== b[1]) segs.push({ x0: a[0], y0: a[1], x1: b[0], y1: b[1], pen: pen * Math.sqrt(Math.abs(ctm[0] * ctm[3] - ctm[1] * ctm[2])), ...(dash && { dash }), ...(grey && { grey }) });
   };
   const { fnArray, argsArray } = ops;
   for (let i = 0; i < fnArray.length; i++) {
     const fn = fnArray[i];
     const args = argsArray[i];
-    if (fn === OPS.save) stack.push({ ctm: ctm.slice(), dash, white });
-    else if (fn === OPS.restore) ({ ctm, dash, white } = stack.pop() ?? { ctm, dash, white });
+    if (fn === OPS.save) stack.push({ ctm: ctm.slice(), dash, white, pen, grey });
+    else if (fn === OPS.restore) ({ ctm, dash, white, pen, grey } = stack.pop() ?? { ctm, dash, white, pen, grey });
+    else if (fn === OPS.setLineWidth) pen = Number(args?.[0]) || 0;
     else if (fn === OPS.setFillRGBColor) white = Array.from(args as ArrayLike<number>).every((c) => c >= 250);
+    else if (fn === OPS.setStrokeRGBColor) grey = isGrey(args as ArrayLike<number>);
     else if (fn === OPS.endPath || (white && (fn === OPS.fill || fn === OPS.eoFill))) segs.length = Math.min(segs.length, path);
     else if (fn === OPS.setDash) dash = (args?.[0] as number[] | undefined)?.some((d) => d > 0) ?? false;
     else if (fn === OPS.transform) ctm = Util.transform(ctm, args);
     else if (fn === OPS.paintFormXObjectBegin) {
-      stack.push({ ctm: ctm.slice(), dash, white });
+      stack.push({ ctm: ctm.slice(), dash, white, pen, grey });
       if (Array.isArray(args?.[0]) && args[0].length === 6) ctm = Util.transform(ctm, args[0]);
-    } else if (fn === OPS.paintFormXObjectEnd) ({ ctm, dash, white } = stack.pop() ?? { ctm, dash, white });
+    } else if (fn === OPS.paintFormXObjectEnd) ({ ctm, dash, white, pen, grey } = stack.pop() ?? { ctm, dash, white, pen, grey });
     else if (fn === OPS.constructPath) {
       path = segs.length;
       const pops: number[] = args?.[0] ?? [];
@@ -103,10 +118,14 @@ export async function pageSegments(page: PDFPageProxy): Promise<Seg[]> {
           if (cur) push(cur, p);
           cur = p;
         } else if (op === OPS.curveTo) {
-          cur = pt(coords[j + 4], coords[j + 5]);
+          const p = pt(coords[j + 4], coords[j + 5]);
+          if (curves && cur) push(cur, p);
+          cur = p;
           j += 6;
         } else if (op === OPS.curveTo2 || op === OPS.curveTo3) {
-          cur = pt(coords[j + 2], coords[j + 3]);
+          const p = pt(coords[j + 2], coords[j + 3]);
+          if (curves && cur) push(cur, p);
+          cur = p;
           j += 4;
         } else if (op === OPS.rectangle) {
           const [x, y, w, h] = [coords[j], coords[j + 1], coords[j + 2], coords[j + 3]];

@@ -70,7 +70,7 @@ const paint = (segs: Seg[], thick = 2) => {
   const img = paint([...box(100, 100, 500, 400), grid]);
   const px = (f: { area: { data: Uint8Array } } | null) => (f ? f.area.data.reduce((n, q) => n + q, 0) : 0);
   const cut = px(prepareRoomFinder(img).fillAt(200, 250, 1, 20));
-  const whole = px(prepareRoomFinder(img, [grid]).fillAt(200, 250, 1, 20));
+  const whole = px(prepareRoomFinder(img, { notWalls: [grid] }).fillAt(200, 250, 1, 20));
   check('the grid line cut the room in two before', cut < 65000, `${cut}`);
   check('…and the fill now runs through it', whole > 115000 && whole <= 120000, `${whole} of 119,000`);
   const map = new Uint8Array(W * H);
