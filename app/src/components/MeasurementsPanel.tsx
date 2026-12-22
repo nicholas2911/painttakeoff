@@ -320,7 +320,7 @@ export default function MeasurementsPanel(props: PanelProps) {
   /** One-line size for compact (cross-page) rows. */
   const sizeOf = (m: Measurement): string => {
     if (m.kind === 'length')
-      return (m.purpose ?? 'wall') === 'trim' || m.purpose === 'fascia' || m.purpose === 'soffit'
+      return shapeOf(choiceOf(m)!) === 'trim'
         ? formatLength(m.totalMeters, units)
         : formatArea(m.totalMeters * (m.wallHeightM ?? props.defaultHeightM) * wallSides(m), units);
     if (m.kind === 'ceiling') return formatArea(m.areaM2, units);
@@ -574,7 +574,7 @@ export default function MeasurementsPanel(props: PanelProps) {
                           {labelOf(m)}
                           <span className="mp-value">{formatLength(m.totalMeters, units)}</span>
                         </div>
-                        <span className="mp-sub">{m.purpose} · priced per length</span>
+                        <span className="mp-sub">{choiceName(choiceOf(m)!).toLowerCase()} · priced per length</span>
                       </>
                     ))
                   : m.kind === 'ceiling'
@@ -584,7 +584,7 @@ export default function MeasurementsPanel(props: PanelProps) {
                             {labelOf(m)}
                             <span className="mp-value">{formatArea(m.areaM2, units)}</span>
                           </div>
-                          <span className="mp-sub">{m.purpose} · {formatLength(m.perimeterM, units)} around</span>
+                          <span className="mp-sub">{choiceName(choiceOf(m)!).toLowerCase()} · {formatLength(m.perimeterM, units)} around</span>
                         </>
                       ))
                     : null,

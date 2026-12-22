@@ -11,9 +11,10 @@ import type { MeasureChoice, MeasureChoiceDef, ToolId, TradeTool } from './types
 import { paintTool } from './paint';
 import { wallsTool } from './walls';
 import { flooringTool } from './flooring';
+import { gcTool } from './gc';
 
 /** Every built tool, in build order. */
-export const TOOLS: readonly TradeTool[] = [paintTool, wallsTool, flooringTool];
+export const TOOLS: readonly TradeTool[] = [paintTool, wallsTool, flooringTool, gcTool];
 
 export function hasTool(id: ToolId): boolean {
   return TOOLS.some((t) => t.id === id);

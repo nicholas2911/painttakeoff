@@ -21,3 +21,14 @@ export const CORE_CEILING = {
   group: 'inside',
   color: { light: '#8e44ad', dark: '#b284dc' },
 } as const satisfies { id: string; label: string; shape: DrawShape; group: string; color: ThemeColor };
+
+/** A floor drawn as a shape: Flooring & Tile's finish, and the General
+ *  Contractor's floor area. (Quick Area rooms count as floors too.) */
+export const CORE_FLOOR = {
+  id: 'floor',
+  label: 'Floor',
+  shape: 'ceiling',
+  group: 'floors',
+  color: { light: '#00838f', dark: '#4dd0e1' },
+  hint: 'Click the corners of the floor area, double-click to close it — or Alt+drag a quick box. Rooms filled with Quick Area count as floors too.',
+} as const satisfies { id: string; label: string; shape: DrawShape; group: string; color: ThemeColor; hint: string };

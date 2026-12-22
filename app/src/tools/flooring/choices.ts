@@ -4,16 +4,10 @@
  * surrounds, backsplashes). Rooms from Quick Area count as floors too.
  */
 import type { ChoiceGroup, DrawShape, ThemeColor } from '../types';
+import { CORE_FLOOR } from '../coreChoices';
 
 export const FLOORING_CHOICES = [
-  {
-    id: 'floor',
-    label: 'Floor',
-    shape: 'ceiling',
-    group: 'floors',
-    color: { light: '#00838f', dark: '#4dd0e1' },
-    hint: 'Click the corners of the floor area, double-click to close it — or Alt+drag a quick box. Rooms filled with Quick Area count as floors too.',
-  },
+  CORE_FLOOR,
   {
     id: 'tilewall',
     label: 'Tile wall',

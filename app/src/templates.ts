@@ -8,6 +8,12 @@ import { TOOLS, toolsInUse } from './tools/registry';
 
 const KEY = 'pt:v1:templates';
 
+/** A saved row as a template keeps it (its tool may drop job-only parts). */
+function forTemplate(prefix: string, value: string): string {
+  const tool = TOOLS.find((t) => t.projectKeyPrefixes.includes(prefix));
+  return tool?.forTemplate ? tool.forTemplate(prefix, value) : value;
+}
+
 /** Per-project rows a template carries (key = prefix + project id). */
 function templatePrefixes(): string[] {
   return TOOLS.flatMap((t) => t.projectKeyPrefixes);
@@ -44,7 +50,7 @@ export function saveTemplateFrom(projectId: string, name: string): JobTemplate {
   const data: Record<string, string> = {};
   for (const prefix of templatePrefixes()) {
     const v = localStorage.getItem(prefix + projectId);
-    if (v !== null) data[prefix] = v;
+    if (v !== null) data[prefix] = forTemplate(prefix, v);
   }
   const list = loadTemplates();
   const same = list.find((t) => t.name.toLowerCase() === name.toLowerCase());

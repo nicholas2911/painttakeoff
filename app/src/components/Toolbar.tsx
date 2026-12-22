@@ -67,7 +67,7 @@ interface ToolbarProps {
   mainTitle?: string;
   settingsTitle?: string;
   /** One tab per tool in use; left out with only one tool. */
-  toolTabs?: { id: string; name: string }[];
+  toolTabs?: { id: string; name: string; short?: string }[];
   activeToolId?: string;
   onToolTab?(id: string): void;
   onOpenPages(): void;
@@ -311,11 +311,12 @@ export default function Toolbar(props: ToolbarProps) {
                 key={t.id}
                 role="tab"
                 aria-selected={t.id === props.activeToolId}
+                aria-label={t.short ? t.name : undefined}
                 className={t.id === props.activeToolId ? 'active' : ''}
                 title={`Price this job with ${t.name}`}
                 onClick={() => props.onToolTab?.(t.id)}
               >
-                {t.name}
+                {t.short ?? t.name}
               </button>
             ))}
           </span>

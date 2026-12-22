@@ -9,6 +9,7 @@
 import type { ReactNode } from 'react';
 import type { PaintChoice } from './paint/choices';
 import type { FlooringChoice } from './flooring/choices';
+import type { GcChoice } from './gc/choices';
 import type { Measurement } from '../measure/measureStore';
 import type { UnitSystem } from '../measure/units';
 import type { LoadedPlan } from '../pdf/pdfDocument';
@@ -16,7 +17,7 @@ import type { ProjectMeta } from '../pdf/projectStore';
 import type { BusinessProfile } from '../invoice/business';
 import type { InvoiceLine } from '../invoice/invoiceModel';
 
-export type ToolId = 'paint' | 'walls' | 'flooring';
+export type ToolId = 'paint' | 'walls' | 'flooring' | 'gc';
 
 /** How a measure choice is drawn and measured by the core:
  *  'wall'    a run with a height (length × height = an area),
@@ -49,7 +50,7 @@ export interface ChoiceGroup {
 }
 
 /** Every tool's choice ids. The measurement's `purpose` holds one. */
-export type MeasureChoice = PaintChoice | FlooringChoice;
+export type MeasureChoice = PaintChoice | FlooringChoice | GcChoice;
 
 /** Each tool's own fields on a measurement (`m.tools.paint`…), so tools
  *  never collide and a tool's data stays put if it is switched off. */
@@ -86,8 +87,21 @@ export interface ToolPage {
   deduct: boolean;
 }
 
+/** Another tool's price for the open job, as a roll-up tool sees it. */
+export interface TradePrice {
+  id: ToolId;
+  name: string;
+  /** Before tax, that tool's own markup included. */
+  price: number;
+  /** What the price covers, in the words its invoice uses. */
+  parts(): string[];
+}
+
 /** What the core gives a tool while a project is open. */
 export interface ToolHost {
+  /** The other tools in use and their live prices; empty unless the tool
+   *  rolls them up (TradeTool.rollsUp). */
+  trades: readonly TradePrice[];
   plan: LoadedPlan | null;
   currentProject: ProjectMeta | null;
   /** The project's measured pages (removed pages left out). */
@@ -148,6 +162,8 @@ export interface CardPage {
 export interface TradeTool {
   id: ToolId;
   name: string;
+  /** For its tab when many tools are on. */
+  shortName?: string;
   /** One line on what it does (Home, the Tools page, the welcome screen). */
   blurb: string;
   /** Its main window's toolbar button and tooltip (Paint: "Quote"). */
@@ -158,6 +174,9 @@ export interface TradeTool {
   /** Whether it prices symbol counts as doors and windows (the Count card
    *  only talks about pricing them when it does). */
   pricesCounts: boolean;
+  /** Prices the job from the other tools' prices (General Contractor): its
+   *  session runs after theirs and gets them in ToolHost.trades. */
+  rollsUp?: boolean;
   /** In display order. Each id is unique across all tools. */
   measureChoices: readonly MeasureChoiceDef<MeasureChoice>[];
   choiceGroups: readonly ChoiceGroup[];
@@ -169,6 +188,9 @@ export interface TradeTool {
   /** A short line for a project's card on the dashboard ("1,234 sq ft
    *  net walls"), from its counted pages; null when there's nothing yet. */
   projectCardLine?(pages: readonly CardPage[], defaultHeightM: number, units: UnitSystem): string | null;
+  /** A per-project row as a job template should keep it, when part of it
+   *  belongs to the one job only (a sub's quoted price). */
+  forTemplate?(prefix: string, value: string): string;
   /** Its parts of a saved job template, in words (keys are the prefixes). */
   describeTemplate?(data: Record<string, string>): string[];
   /** One sentence on what a template keeps for this tool. */

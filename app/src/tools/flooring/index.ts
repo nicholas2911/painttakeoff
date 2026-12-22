@@ -11,6 +11,7 @@ import { describeFloorCodes, FLOOR_CODES_PREFIX } from './floorCodes';
 export const flooringTool: TradeTool = {
   id: 'flooring',
   name: 'Flooring & Tile',
+  shortName: 'Flooring',
   blurb: 'Uses the rooms you already measured: cartons, carpet off the roll, tile and setting materials, base and transitions.',
   mainLabel: 'Estimate',
   mainTitle: 'See the Flooring & Tile estimate',

@@ -10,9 +10,9 @@ import { migrateMeasurements } from '../tools/migrate';
 
 /** What a run is priced as: a measure choice drawn as a run (see each
  *  tool's choices). Absent = wall. */
-export type RunPurpose = 'wall' | 'trim' | 'siding' | 'fascia' | 'soffit' | 'tilewall';
+export type RunPurpose = 'wall' | 'trim' | 'siding' | 'fascia' | 'soffit' | 'tilewall' | 'demowall' | 'cabinets';
 /** What a closed shape is priced as. Absent = ceiling. */
-export type ShapePurpose = 'ceiling' | 'deck' | 'floor';
+export type ShapePurpose = 'ceiling' | 'deck' | 'floor' | 'strip';
 
 export interface LengthMeasurement {
   id: string;

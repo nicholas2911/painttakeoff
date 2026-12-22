@@ -109,7 +109,7 @@ import TemplateModal from './components/TemplateModal';
 import { applyTemplate, saveTemplateFrom } from './templates';
 import { choiceName, measureChoices, shapeOf, toolKnows, type MeasureChoice } from './measure/choices';
 import { activeTool, choiceDef, setActiveTool, setToolsInUse, toolsInUse } from './tools/registry';
-import type { CardPage, ToolHost } from './tools/types';
+import type { CardPage, ToolHost, ToolSession, TradePrice } from './tools/types';
 import { TOOL_SESSIONS } from './tools/sessions';
 import { toolsOn } from './tools/switches';
 
@@ -119,6 +119,10 @@ import { toolsOn } from './tools/switches';
 const ON_TOOLS = toolsOn();
 setToolsInUse(ON_TOOLS);
 const TOOL_HOOKS = ON_TOOLS.map((t) => TOOL_SESSIONS[t.id]);
+/** The order the sessions run in: a tool that rolls up the others' prices
+ *  (General Contractor) runs after them. Fixed, like the list itself. */
+const SESSION_ORDER = ON_TOOLS.map((_, i) => i).sort((a, b) => Number(!!ON_TOOLS[a].rollsUp) - Number(!!ON_TOOLS[b].rollsUp) || a - b);
+const NO_TRADES: readonly TradePrice[] = [];
 /** The tool tab last shown, so a restart comes back to it. */
 const TOOL_TAB_KEY = 'pt:v1:tool-tab';
 function savedToolTab(): string {
@@ -2055,7 +2059,7 @@ export default function App() {
     setBusiness(b);
     saveBusiness(b);
   }, []);
-  const toolHost: ToolHost = {
+  const toolHost: Omit<ToolHost, 'trades'> = {
     plan,
     currentProject,
     quotePages,
@@ -2085,8 +2089,24 @@ export default function App() {
   );
   // Every tool in use runs (its prices and windows stay live); the tab
   // decides which one the toolbar, totals bar and list talk to.
-  // eslint-disable-next-line react-hooks/rules-of-hooks -- fixed list for the app's life
-  const sessions = TOOL_HOOKS.map((useSession, i) => useSession({ ...toolHost, ...toolViews[i] }));
+  const sessions: ToolSession[] = [];
+  for (const i of SESSION_ORDER) {
+    const trades = ON_TOOLS[i].rollsUp
+      ? ON_TOOLS.flatMap((t, j): TradePrice[] =>
+          t.rollsUp ? [] : [
+                {
+                  id: t.id,
+                  name: t.name,
+                  price: sessions[j].jobPrice,
+                  parts: () => sessions[j].buildInvoiceLines().map((l) => l.description),
+                },
+              ],
+        )
+      : NO_TRADES;
+    const useSession = TOOL_HOOKS[i];
+    // eslint-disable-next-line react-hooks/rules-of-hooks -- fixed list and order for the app's life
+    sessions[i] = useSession({ ...toolHost, ...toolViews[i], trades });
+  }
   const tabIndex = Math.max(0, ON_TOOLS.findIndex((t) => t.id === toolTab));
   const trade = sessions[tabIndex];
   const tradeTool = ON_TOOLS[tabIndex];
@@ -3096,7 +3116,7 @@ export default function App() {
         mainLabel={tradeTool.mainLabel}
         mainTitle={tradeTool.mainTitle}
         settingsTitle={tradeTool.settingsTitle}
-        toolTabs={ON_TOOLS.length > 1 ? ON_TOOLS.map((t) => ({ id: t.id, name: t.name })) : undefined}
+        toolTabs={ON_TOOLS.length > 1 ? ON_TOOLS.map((t) => ({ id: t.id, name: t.name, short: ON_TOOLS.length > 3 ? t.shortName : undefined })) : undefined}
         activeToolId={tradeTool.id}
         onToolTab={switchToolTab}
         onOpenPages={() => setShowPagePicker('edit')}

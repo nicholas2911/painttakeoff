@@ -205,7 +205,7 @@ const scope = (e: ReturnType<typeof estimate>, s: string) => e.scopes.find((x) =
 
 // ---- 9. three tools in use: each prices only its own choices ----
 {
-  check('registry has Paint, Walls & Ceilings, Flooring & Tile', TOOLS.map((t) => t.id).join() === 'paint,walls,flooring');
+  check('registry has Paint, Walls & Ceilings, Flooring & Tile first', TOOLS.map((t) => t.id).slice(0, 3).join() === 'paint,walls,flooring');
   const f = floor(10, 10) as never;
   const tw = tileWall(5, 5) as never;
   const r = room(10, 10) as never;

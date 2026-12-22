@@ -275,6 +275,35 @@ his friends test them on real jobs.
   the strip fill (rooms are flood fills with no outline), transitions only
   where finishes change, stair treads, and a proposal/Excel export.
 
+**General Contractor — done (branch `phase-4-gc`, 2026-12-21):**
+- Core first: a tool can roll up the others (`TradeTool.rollsUp`). Its
+  session runs after theirs and gets their live prices and what they cover
+  (`ToolHost.trades`), so any wall, floor or rate change moves the bid.
+  Floor moved to `tools/coreChoices.ts`, shared with Flooring. A tool can
+  clean what a job template keeps (`forTemplate`). With four or more tools
+  on, tabs use short names (Paint · Walls · Flooring · GC), so the toolbar
+  stays on two rows at 1500 px.
+- `tools/gc/`: own-work choices no other tool prices (Wall to remove, Area
+  to strip, Cabinets). One bid per project (`pt:v1:gcbid:`) of lines in 13
+  plain building phases (no CSI numbers: their list is licensed): trade
+  tools' prices, subs, own work and site costs (quantity typed, from the
+  job length or read off the plan), allowances, and options priced beside
+  the bid. Subs compare quotes side by side with our figure for what each
+  left out; the lowest like-for-like total is used until one is picked; a
+  budget stands in until then. Subs with no price are named, and a sub plus
+  our own tool on the same work warns.
+- Markup: contingency, then overhead, then profit, as markup or margin.
+  Decided: a trade tool's price already has its own markup, so it goes in
+  as is unless ticked; allowances too, so the client sees one number.
+- Client bid: price by phase (can be hidden), tax, allowances, options, not
+  included, terms, signature; never costs, markup or sub names. Invoice has
+  one line per phase. Templates never keep sub quotes or budgets.
+- Tests: `.smoke/gc-unit.mjs` (hand-worked, plus 2,000 random bids to the
+  cent) and `.smoke/gc-app.mjs`.
+- Left for later: change orders, progress billing against the schedule of
+  values, credits (deduct options), room-by-room view, Excel export, PST
+  buried in material costs, cost codes of the user's own.
+
 ### Phase 5 — accounts and payments (only when Nicholas says go)
 Starts when the trade tools are good enough to beta test with other trades.
 - Website: sign-up, company, users/seats, add/cancel tools, trials, invoices.

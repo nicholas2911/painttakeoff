@@ -10,6 +10,7 @@ import { describeWallTypes, WALL_TYPES_PREFIX } from './wallTypes';
 export const wallsTool: TradeTool = {
   id: 'walls',
   name: 'Walls & Ceilings',
+  shortName: 'Walls',
   blurb: 'Uses the walls you already measured: studs, board, mud and tape, insulation and ceiling grid.',
   mainLabel: 'Estimate',
   mainTitle: 'See the Walls & Ceilings estimate',
