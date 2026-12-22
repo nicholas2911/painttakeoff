@@ -11,6 +11,7 @@ export const concreteTool: TradeTool = {
   name: 'Concrete & Masonry',
   shortName: 'Concrete',
   blurb: 'Footings, walls, slabs and pads into concrete, forms and rebar; block and brick into units and mortar.',
+  startHint: 'Trace footings and walls, outline slabs, and count pads and piers.',
   mainLabel: 'Estimate',
   mainTitle: 'See the Concrete & Masonry estimate',
   settingsTitle: 'Concrete & Masonry rates — forms, steel, placing, finishing, mortar, markup',

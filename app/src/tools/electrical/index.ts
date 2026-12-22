@@ -9,6 +9,7 @@ export const electricalTool: TradeTool = {
   id: 'electrical',
   name: 'Electrical',
   blurb: 'Outlets, switches, lights and panels from symbol counts, with circuits, home runs and breakers.',
+  startHint: 'Count the outlets, switches and lights, then trace the wiring between them.',
   mainLabel: 'Estimate',
   mainTitle: 'See the Electrical estimate',
   settingsTitle: 'Electrical rates — boxes, slack, waste, production, markup',

@@ -62,7 +62,7 @@ await page.locator('.unit-toggle button', { hasText: 'ft & in' }).click();
 const tabs = page.locator('.tool-tabs [role=tab]');
 check('two tools on: the tool tabs show', (await tabs.allTextContents()).join() === 'Paint,Walls & Ceilings');
 check('…Paint first and active', (await page.locator('.tool-tabs .active').textContent()) === 'Paint');
-check('…the toolbar button says Quote', (await page.locator('.tb-label', { hasText: /^Quote$/ }).count()) === 1);
+check('…the toolbar button says Quote', (await page.locator('.tb-main-label', { hasText: /^Quote$/ }).count()) === 1);
 
 // ---------- one wall, measured on the Paint tab ----------
 await page.keyboard.press('m');
@@ -90,7 +90,7 @@ await tabs.filter({ hasText: 'Walls & Ceilings' }).click();
 await page.waitForTimeout(300);
 check('Walls tab is active', (await page.locator('.tool-tabs .active').textContent()) === 'Walls & Ceilings');
 check('…and remembered', (await page.evaluate(() => localStorage.getItem('pt:v1:tool-tab'))) === 'walls');
-check('…the toolbar button says Estimate', (await page.locator('.tb-label', { hasText: /^Estimate$/ }).count()) === 1);
+check('…the toolbar button says Estimate', (await page.locator('.tb-main-label', { hasText: /^Estimate$/ }).count()) === 1);
 const wallsBar = await text(bar);
 console.log('  Walls bar:', wallsBar);
 check('…the bar counts sheets and studs for the same wall', /walls [\d,]+ sq ft/.test(wallsBar) && /\d+ sheets?/.test(wallsBar) && /\d+ studs?/.test(wallsBar));
@@ -188,7 +188,7 @@ await page.waitForTimeout(300);
 // ---------- back to Paint: its numbers didn't move ----------
 await tabs.filter({ hasText: 'Paint' }).click();
 await page.waitForTimeout(300);
-check('Paint tab again: Quote button back', (await page.locator('.tb-label', { hasText: /^Quote$/ }).count()) === 1);
+check('Paint tab again: Quote button back', (await page.locator('.tb-main-label', { hasText: /^Quote$/ }).count()) === 1);
 check('…the paint price is unchanged by wall types', money(await text(bar)) === paintPrice, `${money(await text(bar))} vs ${paintPrice}`);
 check('…Paint\'s list rows have no wall type picker', (await typeSel.count()) === 0);
 await page.keyboard.press('q');

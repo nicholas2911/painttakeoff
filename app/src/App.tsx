@@ -126,6 +126,8 @@ const TOOL_HOOKS = ON_TOOLS.map((t) => TOOL_SESSIONS[t.id]);
  *  (General Contractor) runs after them. Fixed, like the list itself. */
 const SESSION_ORDER = ON_TOOLS.map((_, i) => i).sort((a, b) => Number(!!ON_TOOLS[a].rollsUp) - Number(!!ON_TOOLS[b].rollsUp) || a - b);
 const NO_TRADES: readonly TradePrice[] = [];
+/** Tabs and trade names only show with a choice of trades. */
+const MANY_TOOLS = ON_TOOLS.length > 1;
 /** The tool tab last shown, so a restart comes back to it. */
 const TOOL_TAB_KEY = 'pt:v1:tool-tab';
 function savedToolTab(): string {
@@ -296,6 +298,9 @@ export default function App() {
   // Set on the registry before anything below asks for the active tool.
   const [toolTab, setToolTab] = useState<string>(savedToolTab);
   setActiveTool(toolTab);
+  // The tab's own bar: what this trade measures, one click away. Shown from
+  // the first click on a tab (or card on Home) until it is closed.
+  const [tradeBarOpen, setTradeBarOpen] = useState(() => MANY_TOOLS && localStorage.getItem(TOOL_TAB_KEY) !== null);
   const switchToolTab = useCallback((id: string) => {
     setToolTab(id);
     setActiveTool(id);
@@ -307,6 +312,7 @@ export default function App() {
     // A choice the new tab doesn't have (Trim on Walls & Ceilings) falls
     // back to the tab's first one.
     setMeasureKind((k) => (activeTool().measureChoices.some((c) => c.id === k) ? k : firstChoiceOf(id)));
+    setTradeBarOpen(MANY_TOOLS);
   }, []);
   // New wall runs painted on both sides (interior partitions).
   const [bothSides, setBothSides] = useState(() => localStorage.getItem(BOTH_SIDES_KEY) === '1');
@@ -2852,6 +2858,47 @@ export default function App() {
     return list;
   }, [pageMeasurements, scratchActive, pageScratch, scratchOpacity, qa, theme, getImage, qaComposite]);
 
+  // The active tool's choices, one row per group (Paint: inside, then
+  // Outside).
+  const choiceButtons = (current: MeasureChoice | null, onPick: (id: MeasureChoice) => void) =>
+    activeTool().choiceGroups.map((g) => (
+      <span key={g.id} className={`kind-picker ${g.label ? `kind-picker-${g.id}` : ''}`} title={g.title}>
+        {g.label && <span className="kind-picker-label">{g.label}</span>}
+        {measureChoices()
+          .filter((c) => c.group === g.id)
+          .map((c) => (
+            <button key={c.id} className={current === c.id ? 'active' : ''} onClick={() => onPick(c.id)}>
+              {c.label}
+            </button>
+          ))}
+      </span>
+    ));
+  /** "Measuring", with the trade in front when there is more than one. */
+  const forTrade = (title: string) => (MANY_TOOLS ? `${tradeTool.name} · ${title}` : title);
+  const showTradeBar = MANY_TOOLS && tradeBarOpen && !!plan && !loading && mode === 'pan';
+  const tradeBar = showTradeBar && (
+    <div className="step-bar info trade-bar" role="region" aria-label={`${tradeTool.name} tools`}>
+      <span className="step-bar-title">{tradeTool.name}</span>
+      <span className="step-bar-text">
+        {tradeTool.ownCounts && (
+          <button className="tool step-bar-action trade-bar-count" onClick={() => changeMode('count')}>
+            Count symbols
+          </button>
+        )}
+        {choiceButtons(null, (id) => {
+          setMeasureKind(id);
+          // Same answer as the Measure button on a sheet with no scale.
+          if (scale) changeMode('measure');
+          else setToolHint('measure');
+        })}
+        {tradeTool.startHint}
+      </span>
+      <button className="trade-bar-close" aria-label="Close this bar" title="Close (click the trade’s tab to bring it back)" onClick={() => setTradeBarOpen(false)}>
+        ✕
+      </button>
+    </div>
+  );
+
   // ---------- the guidance bar ----------
   let stepBar = null;
   if (plan && !loading) {
@@ -2873,28 +2920,15 @@ export default function App() {
       );
     } else if (mode === 'measure') {
       stepBar = liveMeasure ? (
-        <StepBar kind="info" title="Measuring">
+        <StepBar kind="info" title={forTrade('Measuring')}>
           This segment <strong>{liveMeasure.segmentMeters !== null ? formatLength(liveMeasure.segmentMeters, units) : '—'}</strong>
           {' · '}total so far <strong>{formatLength(liveMeasure.totalMeters, units)}</strong>.
           Click to add a point (it snaps to other lines), double-click to finish, Ctrl+Z undoes a
           point, Esc cancels.
         </StepBar>
       ) : (
-        <StepBar kind="info" title="Measuring">
-          {/* The active tool's choices, one row per group (Paint: inside,
-              then Outside). */}
-          {activeTool().choiceGroups.map((g) => (
-            <span key={g.id} className={`kind-picker ${g.label ? `kind-picker-${g.id}` : ''}`} title={g.title}>
-              {g.label && <span className="kind-picker-label">{g.label}</span>}
-              {measureChoices()
-                .filter((c) => c.group === g.id)
-                .map((c) => (
-                  <button key={c.id} className={measureKind === c.id ? 'active' : ''} onClick={() => setMeasureKind(c.id)}>
-                    {c.label}
-                  </button>
-                ))}
-            </span>
-          ))}
+        <StepBar kind="info" title={forTrade('Measuring')}>
+          {choiceButtons(measureKind, setMeasureKind)}
           {measureKind === 'wall' && (
             <label
               className="both-sides"
@@ -2975,7 +3009,7 @@ export default function App() {
       );
     } else if (mode === 'count') {
       stepBar = (
-        <StepBar kind="info" title="Count">
+        <StepBar kind="info" title={forTrade('Count')}>
           Drag a box around one symbol to find every copy on this page. Click markers to fix the count. Space-drag
           moves the plan. Done when finished.
         </StepBar>
@@ -2995,7 +3029,7 @@ export default function App() {
       );
     } else if (mode === 'quickArea') {
       stepBar = (
-        <StepBar kind="info" title={qa?.sub === 'cutout' ? 'Cutting out' : qa?.sub === 'draw' ? 'Drawing a cut-out' : 'Quick Area'}>
+        <StepBar kind="info" title={qa?.sub === 'cutout' ? 'Cutting out' : qa?.sub === 'draw' ? 'Drawing a cut-out' : forTrade('Quick Area')}>
           {qa?.sub === 'cutout'
             ? 'Click inside an obstacle (island, cabinets, stairs) to subtract it. Esc stops cutting out.'
             : qa?.sub === 'draw'
@@ -3122,9 +3156,10 @@ export default function App() {
           <StepBar kind="info" title="Step 3 of 3 · Measure (scanned sheet)">
             {scanWords}: sizes taken off it are less exact. Check a few against dimensions written on the plan.
           </StepBar>
-        ) : (
+        ) : showTradeBar ? null : (
           <StepBar kind="success" title="Step 3 of 3 · Measure">
-            Scale set! Use <strong>Measure</strong> for lengths or <strong>Quick Area</strong> for a
+            Scale set! {MANY_TOOLS ? 'Click your trade in the tabs above to see what it measures. Or use' : 'Use'}{' '}
+            <strong>Measure</strong> for lengths or <strong>Quick Area</strong> for a
             rough room square footage.
           </StepBar>
         )
@@ -3279,6 +3314,7 @@ export default function App() {
         </div>
       )}
       {plan && stepBar}
+      {tradeBar}
       {plan && (
       <div className="viewer-wrap">
         <Viewer
@@ -3533,6 +3569,12 @@ export default function App() {
       {!plan && !welcomeOpen && homePage === 'home' && (
         <Dashboard
           onOpenTools={() => setHomePage('tools')}
+          activeToolId={tradeTool.id}
+          onStartInTool={(id) => {
+            switchToolTab(id);
+            setNewProjectFile(null);
+            setShowNewProject(true);
+          }}
           account={account}
           onSignOut={() => {
             signOut();
@@ -3706,6 +3748,7 @@ export default function App() {
       {showNewProject && (
         <NewProjectModal
           file={newProjectFile}
+          trade={MANY_TOOLS ? tradeTool.name : undefined}
           onPickFile={() => fileInputRef.current?.click()}
           onCancel={() => {
             setShowNewProject(false);

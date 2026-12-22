@@ -11,6 +11,7 @@ export const gcTool: TradeTool = {
   name: 'General Contractor',
   shortName: 'GC',
   blurb: 'One bid from your trade tools, sub quotes, own work and site costs, with overhead and profit on top.',
+  startHint: 'The bid adds up your other trades. Measure here only what you tear out or build yourself.',
   mainLabel: 'Bid',
   mainTitle: 'See the bid',
   settingsTitle: 'General Contractor rates — markup, site costs, own work',

@@ -7,6 +7,8 @@ import { describeTemplate, loadTemplates } from '../templates';
  *  In edit mode (existing project), the PDF section is hidden. */
 export default function NewProjectModal(props: {
   file: File | null;
+  /** The trade it opens in, when there is more than one. */
+  trade?: string;
   edit?: { name: string; company: string; notes: string };
   onPickFile(): void;
   onCancel(): void;
@@ -27,6 +29,11 @@ export default function NewProjectModal(props: {
     <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && props.onCancel()}>
       <div className="modal">
         <div className="modal-title">{editing ? 'Edit project' : 'New project'}</div>
+        {!editing && props.trade && (
+          <p className="modal-text np-trade">
+            Opens in <strong>{props.trade}</strong>. The tabs at the top of the plan switch trades any time.
+          </p>
+        )}
         <form
           onSubmit={(e) => {
             e.preventDefault();

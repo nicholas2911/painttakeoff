@@ -13,6 +13,7 @@ export const flooringTool: TradeTool = {
   name: 'Flooring & Tile',
   shortName: 'Flooring',
   blurb: 'Uses the rooms you already measured: cartons, carpet off the roll, tile and setting materials, base and transitions.',
+  startHint: 'Quick Area fills a room’s floor in one click. Or pick one of these and draw it.',
   mainLabel: 'Estimate',
   mainTitle: 'See the Flooring & Tile estimate',
   settingsTitle: 'Flooring & Tile rates — setting materials, base, production, markup',

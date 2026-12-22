@@ -323,7 +323,7 @@ export default function Toolbar(props: ToolbarProps) {
         )}
         <button className="tool" disabled={!plan} onClick={props.onOpenQuote} title={props.mainTitle ?? 'See your quote'}>
           <QuoteIcon />
-          <span className="tb-label">{props.mainLabel ?? 'Quote'}</span>
+          <span className="tb-main-label">{props.mainLabel ?? 'Quote'}</span>
         </button>
         <button className="tool" disabled={!plan} onClick={props.onOpenPages} title="Choose which pages to work on">
           <PagesIcon />

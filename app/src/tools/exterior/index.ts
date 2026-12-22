@@ -10,6 +10,7 @@ export const exteriorTool: TradeTool = {
   id: 'exterior',
   name: 'Exterior',
   blurb: 'Siding with its trims and corners, soffit and fascia, gutters, and roofing by pitch.',
+  startHint: 'Pick what to measure, then trace it on an elevation or the roof plan.',
   mainLabel: 'Estimate',
   mainTitle: 'See the Exterior estimate',
   settingsTitle: 'Exterior rates — trims, membranes, gutters, production, markup',

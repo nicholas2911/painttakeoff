@@ -9,6 +9,7 @@ export const plumbingTool: TradeTool = {
   id: 'plumbing',
   name: 'Plumbing',
   blurb: 'Fixtures from symbol counts, with water, drain, vent and gas pipe by size.',
+  startHint: 'Count the fixtures, then trace the pipe between them.',
   mainLabel: 'Estimate',
   mainTitle: 'See the Plumbing estimate',
   settingsTitle: 'Plumbing rates — hangers, waste, insulation, digging, markup',

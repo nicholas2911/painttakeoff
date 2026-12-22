@@ -225,6 +225,9 @@ export interface TradeTool {
   shortName?: string;
   /** One line on what it does (Home, the Tools page, the welcome screen). */
   blurb: string;
+  /** How to start measuring for it, shown beside its choices when its tab
+   *  is clicked. */
+  startHint: string;
   /** Its main window's toolbar button and tooltip (Paint: "Quote"). */
   mainLabel: string;
   mainTitle: string;

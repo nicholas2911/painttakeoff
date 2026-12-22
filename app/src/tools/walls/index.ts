@@ -12,6 +12,7 @@ export const wallsTool: TradeTool = {
   name: 'Walls & Ceilings',
   shortName: 'Walls',
   blurb: 'Uses the walls you already measured: studs, board, mud and tape, insulation and ceiling grid.',
+  startHint: 'Uses the same walls, ceilings and rooms as Paint, so measure them only once.',
   mainLabel: 'Estimate',
   mainTitle: 'See the Walls & Ceilings estimate',
   settingsTitle: 'Walls & Ceilings rates — materials, production, markup',

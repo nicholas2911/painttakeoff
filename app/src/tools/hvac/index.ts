@@ -9,6 +9,7 @@ export const hvacTool: TradeTool = {
   id: 'hvac',
   name: 'HVAC',
   blurb: 'Equipment and diffusers from symbol counts, duct by size and weight, flex and pipe.',
+  startHint: 'Count the diffusers and equipment, then trace the duct and pipe.',
   mainLabel: 'Estimate',
   mainTitle: 'See the HVAC estimate',
   settingsTitle: 'HVAC rates — duct by the pound, gauges, insulation, hangers, markup',

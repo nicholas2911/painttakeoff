@@ -90,7 +90,7 @@ check('Paint and Walls price the wall', paintPrice > 0 && wallsPrice > 0, `${pai
 // ---------- the Flooring tab ----------
 await tab('Flooring & Tile');
 check('Flooring tab is active and remembered', (await page.evaluate(() => localStorage.getItem('pt:v1:tool-tab'))) === 'flooring');
-check('…the toolbar button says Estimate', (await page.locator('.tb-label', { hasText: /^Estimate$/ }).count()) === 1);
+check('…the toolbar button says Estimate', (await page.locator('.tb-main-label', { hasText: /^Estimate$/ }).count()) === 1);
 check('…the wall adds nothing to its bar', !/\$/.test(await text(bar)) || money(await text(bar)) === 0, await text(bar));
 await page.keyboard.press('m');
 await page.waitForTimeout(300);

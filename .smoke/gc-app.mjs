@@ -89,7 +89,7 @@ const wallsPrice = money(await text(bar));
 
 // ---------- own work on the General Contractor tab ----------
 await tab('General Contractor');
-check('the toolbar button says Bid', (await page.locator('.tb-label', { hasText: /^Bid$/ }).count()) === 1);
+check('the toolbar button says Bid', (await page.locator('.tb-main-label', { hasText: /^Bid$/ }).count()) === 1);
 const barPrice0 = money(await text(bar));
 check('the bid holds both trades already', barPrice0 > paintPrice + wallsPrice, `${barPrice0} vs ${paintPrice} + ${wallsPrice}`);
 await page.keyboard.press('m');

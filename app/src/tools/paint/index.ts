@@ -11,6 +11,7 @@ export const paintTool: TradeTool = {
   id: 'paint',
   name: 'Paint',
   blurb: 'Walls, trim, ceilings and outside work. Quotes, proposals and work orders.',
+  startHint: 'Pick what to measure, or use Quick Area to fill a whole room.',
   mainLabel: 'Quote',
   mainTitle: 'See your quote',
   settingsTitle: 'Your rates — labour, paint, markup',

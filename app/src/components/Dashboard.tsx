@@ -3,6 +3,7 @@ import type { ProjectMeta } from '../pdf/projectStore';
 import type { Account } from '../account';
 import { FolderIcon, MeasureIcon, RollerIcon, RulerIcon, ToolBoxIcon } from './icons';
 import { catalogue } from '../tools/catalogue';
+import { toolsInUse } from '../tools/registry';
 import { toolsOn } from '../tools/switches';
 import pkg from '../../package.json';
 
@@ -117,6 +118,9 @@ export default function Dashboard(props: {
   onDeleteProject(id: string): void;
   /** The Tools page: what's on, what's coming. */
   onOpenTools(): void;
+  /** The trade plans open in, and starting a project in another. */
+  activeToolId: string;
+  onStartInTool(id: string): void;
   account: Account | null;
   onSignOut(): void;
 }) {
@@ -268,18 +272,32 @@ export default function Dashboard(props: {
         <section className="dash-tools" aria-label="Your tools">
           <h2 className="dash-section-title">Your tools</h2>
           <div className="tool-cards">
-            {mine.map((t) => (
-              <div key={t.id} className="tool-card">
-                <div className="tool-card-head">
-                  <span className="tool-card-icon">{t.id === 'paint' ? <RollerIcon size={22} /> : <ToolBoxIcon size={22} />}</span>
-                  <div>
-                    <strong>{t.name}</strong>
-                    <span className="tool-card-status">On this computer</span>
-                  </div>
-                </div>
-                <p>{t.blurb}</p>
-              </div>
-            ))}
+            {mine.map((t) => {
+              // One just shown on the Tools page waits for the restart.
+              const ready = toolsInUse().some((x) => x.id === t.id);
+              const current = mine.length > 1 && t.id === props.activeToolId;
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  className={`tool-card tool-card-start ${current ? 'current' : ''}`}
+                  disabled={!ready}
+                  title={ready ? `Start a new project in ${t.name}` : 'Restart the app to use it'}
+                  onClick={() => props.onStartInTool(t.id)}
+                >
+                  <span className="tool-card-head">
+                    <span className="tool-card-icon">{t.id === 'paint' ? <RollerIcon size={22} /> : <ToolBoxIcon size={22} />}</span>
+                    <span className="tool-card-name">
+                      <strong>{t.name}</strong>
+                      <span className="tool-card-status">
+                        {!ready ? 'Restart to use it' : current ? 'Plans open in this trade' : 'Start a project'}
+                      </span>
+                    </span>
+                  </span>
+                  <span className="tool-card-blurb">{t.blurb}</span>
+                </button>
+              );
+            })}
             {hidden.length > 0 && (
               <button type="button" className="tool-card tool-card-add" onClick={props.onOpenTools}>
                 <span className="tool-card-plus" aria-hidden="true">+</span>
