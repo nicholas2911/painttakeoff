@@ -10,6 +10,7 @@ import type { ReactNode } from 'react';
 import type { PaintChoice } from './paint/choices';
 import type { FlooringChoice } from './flooring/choices';
 import type { GcChoice } from './gc/choices';
+import type { ExteriorChoice } from './exterior/choices';
 import type { Measurement } from '../measure/measureStore';
 import type { UnitSystem } from '../measure/units';
 import type { LoadedPlan } from '../pdf/pdfDocument';
@@ -17,7 +18,7 @@ import type { ProjectMeta } from '../pdf/projectStore';
 import type { BusinessProfile } from '../invoice/business';
 import type { InvoiceLine } from '../invoice/invoiceModel';
 
-export type ToolId = 'paint' | 'walls' | 'flooring' | 'gc';
+export type ToolId = 'paint' | 'walls' | 'flooring' | 'gc' | 'exterior';
 
 /** How a measure choice is drawn and measured by the core:
  *  'wall'    a run with a height (length × height = an area),
@@ -38,6 +39,9 @@ export interface MeasureChoiceDef<Id extends string = string> {
   /** Which row of the step bar it sits in (see TradeTool.choiceGroups). */
   group: string;
   color: ThemeColor;
+  /** A closed shape that is a wall face (a gable): doors and windows can
+   *  come off it. Runs with a height always take them. */
+  openings?: boolean;
   /** How to draw it, for the step bar (the core has words for its own). */
   hint?: string;
 }
@@ -50,7 +54,7 @@ export interface ChoiceGroup {
 }
 
 /** Every tool's choice ids. The measurement's `purpose` holds one. */
-export type MeasureChoice = PaintChoice | FlooringChoice | GcChoice;
+export type MeasureChoice = PaintChoice | FlooringChoice | GcChoice | ExteriorChoice;
 
 /** Each tool's own fields on a measurement (`m.tools.paint`…), so tools
  *  never collide and a tool's data stays put if it is switched off. */
@@ -70,6 +74,13 @@ export interface ToolData {
     /** Floor finish code id (LVP-1, T-1…) for a room, floor or tile wall;
      *  'none' leaves a room out of the flooring job. */
     code?: string;
+  };
+  exterior?: {
+    /** Siding or roofing product id (S-1, R-1…); 'none' leaves it out. */
+    product?: string;
+    /** Roof pitch, inches of rise per 12 of run, on a slope or a roof edge.
+     *  Absent = the job's usual pitch (an edge: the slope it touches). */
+    pitch?: number;
   };
 }
 

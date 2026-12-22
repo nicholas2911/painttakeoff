@@ -6,7 +6,7 @@ import { getDocument } from '../app/node_modules/pdfjs-dist/legacy/build/pdf.mjs
 
 const EXE =
   (await import('./chrome.mjs')).chromePath();
-const APP = 'http://localhost:5199/';
+const APP = process.env.PT_URL ?? 'http://localhost:5199/';
 const PDF =
   'C:/Users/Nicholas/Desktop/coding/paint-takeoff/friend-examples/2 Drawings - Architectural.pdf';
 
@@ -291,6 +291,9 @@ await page.waitForTimeout(200);
 const rescan = await scanWall(); // panel closed -> canvas may have resized
 const lineY = rescan.y2 - 2; // the line itself (label floats above)
 await page.mouse.click(rescan.x1 + 2, lineY);
+// The bar above the plan changes when a line starts, which can move the
+// plan a little: let it settle, as a person would.
+await page.waitForTimeout(250);
 await page.mouse.click(rescan.x2 - 2, lineY);
 await page.mouse.dblclick(rescan.x2 - 2, lineY);
 await page.waitForTimeout(500);

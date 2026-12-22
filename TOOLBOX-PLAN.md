@@ -304,6 +304,37 @@ his friends test them on real jobs.
   values, credits (deduct options), room-by-room view, Excel export, PST
   buried in material costs, cost codes of the user's own.
 
+**Exterior — done (branch `phase-4-exterior`, 2026-12-22):**
+- Core first: siding, soffit and fascia moved to `tools/coreChoices.ts`,
+  shared by Paint and Exterior. A shape can take doors and windows
+  (`MeasureChoiceDef.openings`, for gables). Each tool's view of a page now
+  comes from `itemsFor` (`measure/choices.ts`): a door placed on something
+  the tool doesn't price still counts as a door but takes nothing off its
+  walls. Before, a window on siding came off Walls & Ceilings' inside walls.
+- `tools/exterior/`: Outside (Siding, Siding area for gables on elevations,
+  Soffit, Fascia, Gutter) and Roof (Roof slope, Eave, Rake, Ridge, Hip,
+  Valley). `geometry.ts` holds the slope maths: slopes and rakes × √(1 +
+  (pitch/12)²), hips and valleys × √(1 + pitch²/288). Edges take the pitch
+  of the slope they touch, piece by piece; a slope takes the job's usual
+  pitch until it has its own.
+- Per project (`pt:v1:exterior:`): products (S-1, S-2, ST-1, R-1, R-2),
+  which parts the job includes, pitch, overhang, ice-and-water rule
+  (Canada, US, none), storeys, tear-off, vents and boots, and typed corner,
+  downspout and waste overrides. Templates keep the products and pitch, not
+  the house's counts. Rates in `pt:v1:exterior-pricebook`.
+- Estimate: boxes, bundles, starter, J-channel, corner posts per corner,
+  wrap, drip edge, caps, membranes, valley metal, gutters with corners, end
+  caps and downspouts; labour slowed by storeys and roof pitch. Warns about
+  shingles under 4/12, missing edges, unplaced windows and no gutters.
+- Tests: `.smoke/exterior-tool-unit.mjs` (hand-worked, plus 500 random
+  houses) and `.smoke/exterior-tool-app.mjs`. (`exterior-unit` is Paint's
+  outside work.)
+- Left for later: Paint pricing gables drawn as Siding area, flat roofs
+  (membrane, tapered insulation), finding edges from the slopes by itself,
+  good-better-best options, wall flashing traced on the plan, French.
+- To check with a roofer: the ice-and-water rule. It follows the 2012
+  Ontario wording; the 2024 code wasn't confirmed.
+
 ### Phase 5 — accounts and payments (only when Nicholas says go)
 Starts when the trade tools are good enough to beta test with other trades.
 - Website: sign-up, company, users/seats, add/cancel tools, trials, invoices.

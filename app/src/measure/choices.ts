@@ -26,6 +26,25 @@ export function toolKnows(tool: { measureChoices: readonly { id: string }[] }, m
   return c === null || tool.measureChoices.some((x) => x.id === c);
 }
 
+/** Whether doors and windows can come off this measurement: walls, rooms,
+ *  and wall faces traced as shapes. */
+export function takesOpenings(m: Measurement): boolean {
+  if (m.kind === 'area') return true;
+  const c = choiceOf(m);
+  return c !== null && (shapeOf(c) === 'wall' || !!choiceDef(c)?.openings);
+}
+
+/** A page's measurements as one tool sees them: what it prices, plus every
+ *  opening. A door placed on something the tool doesn't price (siding, for
+ *  Walls & Ceilings) is still a door, but takes nothing off its walls. */
+export function itemsFor(tool: { measureChoices: readonly { id: string }[] }, items: readonly Measurement[]): Measurement[] {
+  const others = new Set(items.filter((m) => !toolKnows(tool, m)).map((m) => m.id));
+  if (!others.size) return [...items];
+  return items
+    .filter((m) => !others.has(m.id))
+    .map((m) => (m.kind === 'opening' && m.assignedTo && others.has(m.assignedTo) ? { ...m, sfM2: 0 } : m));
+}
+
 export function choiceName(id: MeasureChoice): string {
   return choiceDef(id)?.label ?? id;
 }

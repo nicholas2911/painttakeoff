@@ -1,6 +1,6 @@
 import { parseNumber } from './NumberBox';
 import { useState } from 'react';
-import { choiceName, choiceOf, listSections, sectionOf, shapeOf } from '../measure/choices';
+import { choiceName, choiceOf, listSections, sectionOf, shapeOf, takesOpenings } from '../measure/choices';
 import type {
   CountAs,
   CountMeasurement,
@@ -237,7 +237,10 @@ export default function MeasurementsPanel(props: PanelProps) {
   const outside = toolSections.flatMap((t) => t.rows);
   /** Wall-like runs in a tool section (Paint: siding): openings can come off them. */
   const isSectionWall = (m: Measurement) => m.kind === 'length' && !!sectionOf(m) && shapeOf(choiceOf(m)!) === 'wall';
-  const sidingRuns = items.filter(isSectionWall);
+  const sidingRuns = items.filter((m) => !!sectionOf(m) && takesOpenings(m));
+  /** Doors and windows taken off a wall face traced as a shape. */
+  const openingsOff = (m: Measurement) =>
+    deduct && takesOpenings(m) ? openingsFor(items, m.id).reduce((s, o) => s + o.sfM2, 0) : 0;
   const rooms = items.filter((m) => m.kind === 'area').filter(matches);
   const openings = items.filter(
     (m): m is OpeningMeasurement => m.kind === 'opening',
@@ -310,7 +313,7 @@ export default function MeasurementsPanel(props: PanelProps) {
   const dotClass = (m: Measurement): string => {
     if (m.kind === 'opening') return ''; // openings already have a typed dot
     const sec = sectionOf(m);
-    if (sec) return sec.id;
+    if (sec) return `${sec.id} c-${choiceOf(m)}`;
     if (m.kind === 'count') return 'count';
     if (m.kind === 'ceiling') return 'ceiling';
     if (m.kind === 'area') return 'room';
@@ -582,7 +585,10 @@ export default function MeasurementsPanel(props: PanelProps) {
                         <>
                           <div className="mp-row-top">
                             {labelOf(m)}
-                            <span className="mp-value">{formatArea(m.areaM2, units)}</span>
+                            <span className="mp-value">
+                              {openingsOff(m) > 0 && <em className="mp-net-note">−{formatArea(openingsOff(m), units)}</em>}{' '}
+                              {formatArea(Math.max(0, m.areaM2 - openingsOff(m)), units)}
+                            </span>
                           </div>
                           <span className="mp-sub">{choiceName(choiceOf(m)!).toLowerCase()} · {formatLength(m.perimeterM, units)} around</span>
                         </>

@@ -945,7 +945,8 @@ body {
 .mp-label {
   font-weight: 600;
   color: var(--text);
-  max-width: 90px;
+  min-width: 48px;
+  max-width: 140px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1255,6 +1256,7 @@ body {
 }
 
 .mp-main {
+  flex: 1;
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -2887,6 +2889,13 @@ body {
 .mp-dot.outside { background: #8a5a2b; }
 .mp-dot.floors { background: #00838f; }
 .mp-dot.gc { background: #6b7a00; }
+.mp-dot.roof { background: #546e7a; }
+.mp-dot.c-gutter { background: #00695c; }
+.mp-dot.c-eave { background: #2e7d32; }
+.mp-dot.c-rake { background: #6a1b9a; }
+.mp-dot.c-ridge { background: #c62828; }
+.mp-dot.c-hip { background: #ad1457; }
+.mp-dot.c-valley { background: #1565c0; }
 .mp-dot.room { background: #0d8a4f; }
 .mp-dot.opening { background: #d64541; }
 .mp-dot.count { background: #0e8f8f; border-radius: 2px; }
@@ -2897,6 +2906,13 @@ body {
 [data-theme='dark'] .mp-dot.outside { background: #d29a5c; }
 [data-theme='dark'] .mp-dot.floors { background: #4dd0e1; }
 [data-theme='dark'] .mp-dot.gc { background: #c6d63a; }
+[data-theme='dark'] .mp-dot.roof { background: #90a4ae; }
+[data-theme='dark'] .mp-dot.c-gutter { background: #4db6ac; }
+[data-theme='dark'] .mp-dot.c-eave { background: #81c784; }
+[data-theme='dark'] .mp-dot.c-rake { background: #ce93d8; }
+[data-theme='dark'] .mp-dot.c-ridge { background: #ef9a9a; }
+[data-theme='dark'] .mp-dot.c-hip { background: #f48fb1; }
+[data-theme='dark'] .mp-dot.c-valley { background: #64b5f6; }
 [data-theme='dark'] .mp-dot.room { background: #3ecf7a; }
 [data-theme='dark'] .mp-dot.opening { background: #ff7a70; }
 [data-theme='dark'] .mp-dot.count { background: #3cc9c9; }
@@ -4200,6 +4216,7 @@ input[type='range'] {
 }
 
 .kind-picker-outside,
+.kind-picker-roof,
 .kind-picker-gc {
   margin-left: 6px;
 }
@@ -4937,4 +4954,69 @@ input[type='range'] {
 }
 .gc-totals tfoot .we-dim {
   font-weight: 400;
+}
+
+/* ---------- Exterior (Tool Box phase 4) ---------- */
+.ex-row {
+  flex-wrap: wrap;
+  gap: 4px 10px;
+}
+.ex-row label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.ex-sloped {
+  white-space: nowrap;
+}
+.ex-job-modal {
+  width: min(1120px, 97vw);
+}
+.ex-parts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 18px;
+  margin: 2px 0 12px;
+  font-size: 13px;
+}
+.ex-parts > span {
+  color: var(--text-dim);
+}
+.ex-table select[aria-label='Kind'] {
+  min-width: 200px;
+}
+.ex-grid {
+  margin-top: 4px;
+}
+.ex-grid .ex-gap {
+  margin-top: 14px;
+}
+.pb-field.ex-pick select {
+  width: auto;
+  min-width: 100px;
+  max-width: 200px;
+  text-align: left;
+}
+.ex-auto {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 34px;
+  font-size: 13px;
+}
+.ex-auto .we-dim {
+  text-align: right;
+}
+.ex-auto > input {
+  width: 84px;
+  padding: 4px 7px;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  background: var(--bg-panel);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  text-align: right;
 }

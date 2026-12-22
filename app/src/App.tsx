@@ -107,7 +107,7 @@ import JumpToSheet from './components/JumpToSheet';
 import SavedIndicator from './components/SavedIndicator';
 import TemplateModal from './components/TemplateModal';
 import { applyTemplate, saveTemplateFrom } from './templates';
-import { choiceName, measureChoices, shapeOf, toolKnows, type MeasureChoice } from './measure/choices';
+import { choiceName, itemsFor, measureChoices, shapeOf, takesOpenings, toolKnows, type MeasureChoice } from './measure/choices';
 import { activeTool, choiceDef, setActiveTool, setToolsInUse, toolsInUse } from './tools/registry';
 import type { CardPage, ToolHost, ToolSession, TradePrice } from './tools/types';
 import { TOOL_SESSIONS } from './tools/sessions';
@@ -2081,9 +2081,9 @@ export default function App() {
     () =>
       ON_TOOLS.map((t) => ({
         quotePages: quotePages
-          .map((pg) => ({ ...pg, items: pg.items.filter((m) => toolKnows(t, m)) }))
+          .map((pg) => ({ ...pg, items: itemsFor(t, pg.items) }))
           .filter((pg) => pg.items.length > 0),
-        pageMeasurements: pageMeasurements.filter((m) => toolKnows(t, m)),
+        pageMeasurements: itemsFor(t, pageMeasurements),
       })),
     [quotePages, pageMeasurements],
   );
@@ -2385,7 +2385,7 @@ export default function App() {
       const lines = tools
         .map((t) =>
           t.projectCardLine?.(
-            pages.map((pg) => ({ ...pg, items: pg.items.filter((m) => toolKnows(t, m)) })),
+            pages.map((pg) => ({ ...pg, items: itemsFor(t, pg.items) })),
             defaultHeightM,
             units,
           ),
@@ -3432,7 +3432,7 @@ export default function App() {
             x={measureMenu.x}
             y={measureMenu.y}
             rooms={pageMeasurements
-              .filter((x) => (x.kind === 'length' && ['wall', 'siding'].includes(x.purpose ?? 'wall')) || x.kind === 'area')
+              .filter(takesOpenings)
               .map((x) => ({ id: x.id, label: x.label }))}
             onRename={(label) => renameMeasurement(m.id, label)}
             extra={(act) => (toolKnows(tradeTool, m) ? trade.menuExtra(m, act) : null)}
