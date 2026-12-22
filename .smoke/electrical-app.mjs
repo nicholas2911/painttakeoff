@@ -8,11 +8,11 @@
  *    General Contractor's bid picks up the price
  *  - six tabs fit, shortcuts, restart, project card
  *   node electrical-app.mjs [--shots] */
-import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { chromium } from 'playwright-core';
 import { openPdf, reopenProject, skipDoubleCheck } from './helpers.mjs';
+import { H, SYMBOL_A as PLUGS, SYMBOL_B as LIGHTS, W, writeSymbolPlan } from './symbol-plan.mjs';
 
 const EXE = (await import('./chrome.mjs')).chromePath();
 const errors = [];
@@ -20,29 +20,8 @@ const check = (n, ok, d = '') => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${n}${d
 const SHOTS = process.argv.includes('--shots');
 const shot = async (name) => { if (SHOTS) { await page.waitForTimeout(500); await page.screenshot({ path: `electrical-${name}.png` }); } };
 
-// ---------- a hand-written plan, three sheets ----------
-const W = 842, H = 595, K = 0.5523;
-const circle = (x, y, r) =>
-  `${x + r} ${y} m ${x + r} ${y + r * K} ${x + r * K} ${y + r} ${x} ${y + r} c ${x - r * K} ${y + r} ${x - r} ${y + r * K} ${x - r} ${y} c ` +
-  `${x - r} ${y - r * K} ${x - r * K} ${y - r} ${x} ${y - r} c ${x + r * K} ${y - r} ${x + r} ${y - r * K} ${x + r} ${y} c S`;
-const plug = ([x, y]) => `${circle(x, y, 7)}\n${x - 2.5} ${y - 11} m ${x - 2.5} ${y + 11} l S\n${x + 2.5} ${y - 11} m ${x + 2.5} ${y + 11} l S`;
-const light = ([x, y]) => `${circle(x, y, 8)}\n${x - 5.6} ${y - 5.6} m ${x + 5.6} ${y + 5.6} l S\n${x - 5.6} ${y + 5.6} m ${x + 5.6} ${y - 5.6} l S`;
-const label = (x, y, s) => `BT /F1 8 Tf ${x} ${y} Td (${s}) Tj ET`;
-const PLUGS = [[[120, 480], [240, 480], [360, 480], [120, 330], [520, 480], [640, 330]], [[150, 440], [300, 440], [450, 200], [600, 200]], []];
-const LIGHTS = [[[200, 400], [320, 400], [560, 400]], [[220, 330], [500, 330]], [[300, 300]]];
-const sheet = (i) => ['0 0 0 RG 3 w', '60 60 722 470 re S', '420 60 m 420 530 l S', '0.8 w', ...PLUGS[i].map(plug), ...LIGHTS[i].map(light), label(W - 200, 30, `E-${i + 1} POWER PLAN  1:100`)].join('\n');
-const objs = ['<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [4 0 R 6 0 R 8 0 R] /Count 3 >>', '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>'];
-for (let i = 0; i < 3; i++) {
-  const c = sheet(i);
-  objs.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /Font << /F1 3 0 R >> >> /Contents ${5 + 2 * i} 0 R >>`, `<< /Length ${c.length} >>\nstream\n${c}\nendstream`);
-}
-let pdf = '%PDF-1.4\n';
-const offs = [];
-objs.forEach((o, i) => { offs.push(pdf.length); pdf += `${i + 1} 0 obj\n${o}\nendobj\n`; });
-const xref = pdf.length;
-pdf += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n${offs.map((o) => `${String(o).padStart(10, '0')} 00000 n \n`).join('')}trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
 const PDF = path.join(os.tmpdir(), 'pt-electrical.pdf');
-fs.writeFileSync(PDF, pdf, 'latin1');
+writeSymbolPlan(PDF, 'POWER PLAN');
 
 const browser = await chromium.launch({ executablePath: EXE });
 const page = await browser.newPage({ viewport: { width: 1500, height: 950 } });
@@ -237,7 +216,7 @@ if (SHOTS) { await est.locator('.invoice-doc').evaluate((el) => { el.scrollTo(0,
 
 await est.getByRole('button', { name: 'This job…' }).click();
 await jobWin.waitFor({ timeout: 3000 }).catch(() => {});
-const fit = await jobWin.evaluate((el) => ({ modal: el.scrollWidth - el.clientWidth, tables: [...el.querySelectorAll('.el-scroll, .el-breakers')].map((x) => x.scrollWidth - x.clientWidth) }));
+const fit = await jobWin.evaluate((el) => ({ modal: el.scrollWidth - el.clientWidth, tables: [...el.querySelectorAll('.job-scroll, .el-breakers')].map((x) => x.scrollWidth - x.clientWidth) }));
 check('This job… fits, nothing cut off sideways', fit.modal <= 1 && fit.tables.every((x) => x <= 1), JSON.stringify(fit));
 await shot('job');
 const rowOf = async (table, name) => {

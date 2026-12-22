@@ -13,7 +13,8 @@ import { migrateMeasurements } from '../tools/migrate';
 export type RunPurpose =
   | 'wall' | 'trim' | 'siding' | 'fascia' | 'soffit' | 'tilewall' | 'demowall' | 'cabinets'
   | 'gutter' | 'eave' | 'rake' | 'ridge' | 'hip' | 'valley'
-  | 'circuit' | 'homerun' | 'feeder' | 'lowvolt';
+  | 'circuit' | 'homerun' | 'feeder' | 'lowvolt'
+  | 'coldwater' | 'hotwater' | 'drain' | 'vent' | 'underslab' | 'gaspipe';
 /** What a closed shape is priced as. Absent = ceiling. */
 export type ShapePurpose = 'ceiling' | 'deck' | 'floor' | 'strip' | 'sidingarea' | 'roof';
 

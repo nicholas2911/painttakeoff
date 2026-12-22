@@ -335,7 +335,7 @@ his friends test them on real jobs.
 - To check with a roofer: the ice-and-water rule. It follows the 2012
   Ontario wording; the 2024 code wasn't confirmed.
 
-**Electrical — done (branch `phase-4-electrical`, 2026-12-22):**
+**Electrical — done (in main, 2026-12-22):**
 - Core first: Count can look for the same symbol on the project's other
   sheets (every tool has it). Each sheet gets its own count, linked by
   `foundFrom`; it follows the original's name and tags until it is changed
@@ -363,6 +363,30 @@ his friends test them on real jobs.
 - To check with an electrician: labour hours and prices are starting
   guesses, not from a labour manual. The sheet search was tested on a
   generated plan, not yet on a real electrical set.
+
+**Plumbing — done (branch `phase-4-plumbing`, 2026-12-22):**
+- `tools/shared/` grew: `CountPicker`, `JobFields` (the This job tables),
+  `counts.ts`. A count linked in one trade isn't asked about in another.
+- `tools/plumbing/`: Cold water (with hot beside it), Hot water, Drain, Vent,
+  Under slab and Gas runs, and counts linked to a fixture. Per project
+  (`pt:v1:plumbing:`): fixtures (price, small parts, rough-in and finish
+  hours, hookups with heights), pipe (price, piece length, fittings as a
+  share, or an average length per hookup), the usual pipe for each kind,
+  stacks and risers, water from above or below, insulation, digging, permit.
+  Rates in `pt:v1:plumbing-pricebook`.
+- Lengths: the plan's runs, plus water, drain, vent and gas pipe up and down
+  at each fixture, plus typed risers. The estimate shows each part, and the
+  hours by stage (underground, rough-in, finish).
+- It never says a pipe size, slope or vent meets code.
+- Tests: `.smoke/plumbing-unit.mjs` (hand-worked, plus 500 random jobs) and
+  `.smoke/plumbing-app.mjs`; the plan both count trades use is
+  `.smoke/symbol-plan.mjs`.
+- Left for later: fixture units and sizing, fittings counted one by one,
+  reading the fixture schedule, storm drains, shared vents worked out by
+  itself, trench depth, Excel export.
+- To check with a plumber: hours, prices and fitting shares are starting
+  guesses, not from a labour manual. Every fixture gets its own vent unless
+  it's set to None.
 
 ### Phase 5 — accounts and payments (only when Nicholas says go)
 Starts when the trade tools are good enough to beta test with other trades.

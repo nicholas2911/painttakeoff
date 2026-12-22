@@ -14,7 +14,9 @@ import {
   asDevice, deviceOf, loadJob, newDevice, saveJob, starterJob, SYSTEM_COLORS, withElectrical, withoutTyped, wireOf, wireUseOf,
   type ElectricalJob, type TagPatch,
 } from './job';
-import { DevicePicker, ElectricalMenu, ElectricalRow, JobBar, NEW_DEVICE } from './views/ElectricalBits';
+import { NEW_ITEM } from '../shared/CountPicker';
+import { countedElsewhere } from '../shared/counts';
+import { DevicePicker, ElectricalMenu, ElectricalRow, JobBar } from './views/ElectricalBits';
 import ElectricalJobModal from './views/ElectricalJobModal';
 import ElectricalRatesModal from './views/ElectricalRatesModal';
 import ElectricalEstimateView from './views/ElectricalEstimateView';
@@ -76,7 +78,7 @@ export function useElectricalTool(host: ToolHost): ToolSession {
     (m: CountMeasurement, id: string | null) => {
       let devices = jobInfo.devices;
       let pick = id;
-      if (id === NEW_DEVICE) {
+      if (id === NEW_ITEM) {
         const d = newDevice(devices, /^Count \d+$/.test(m.label) ? '' : m.label);
         devices = [...devices, d];
         setJob({ ...jobInfo, devices });
@@ -104,7 +106,7 @@ export function useElectricalTool(host: ToolHost): ToolSession {
         <span>Device</span>
         <DevicePicker className="qa-name" m={m} devices={jobInfo.devices} onPick={(id) => pickDevice(m, id)} />
       </label>
-      {!deviceOf(m, jobInfo.devices) && <div className="count-help">Pick what this symbol is, so its box, parts and labour are priced.</div>}
+      {!deviceOf(m, jobInfo.devices) && !countedElsewhere(m, 'electrical') && <div className="count-help">Pick what this symbol is, so its box, parts and labour are priced.</div>}
     </>
   );
 

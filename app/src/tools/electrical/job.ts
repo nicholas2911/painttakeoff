@@ -7,6 +7,7 @@
 import type { CountMeasurement, Measurement } from '../../measure/measureStore';
 import { newId } from '../../measure/measureStore';
 import type { ThemeColor } from '../types';
+import { linkedLabel } from '../shared/counts';
 
 export type SystemId = 'power' | 'lighting' | 'safety' | 'low' | 'gear';
 /** In the order the estimate lists them. */
@@ -293,8 +294,7 @@ export function withElectrical<M extends Measurement>(m: M, patch: TagPatch): M 
 export function asDevice(m: CountMeasurement, id: string | null, devices: readonly Device[]): CountMeasurement {
   const was = deviceOf(m, devices);
   const now = devices.find((d) => d.id === id);
-  const auto = /^Count \d+$/.test(m.label) || (was !== null && m.label === was.name);
-  return { ...withElectrical(m, { device: id }), label: auto && now?.name ? now.name : m.label };
+  return { ...withElectrical(m, { device: id }), label: linkedLabel(m.label, was?.name, now?.name) };
 }
 
 /** The device a count is tagged as; null when untagged, left out or gone. */

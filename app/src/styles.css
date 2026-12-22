@@ -2894,6 +2894,13 @@ body {
 .mp-dot.c-homerun { background: #b91c1c; }
 .mp-dot.c-feeder { background: #7e22ce; }
 .mp-dot.c-lowvolt { background: #0369a1; }
+.mp-dot.piping,
+.mp-dot.c-coldwater { background: #1d4ed8; }
+.mp-dot.c-hotwater { background: #dc2626; }
+.mp-dot.c-drain { background: #4d7c0f; }
+.mp-dot.c-vent { background: #0f766e; }
+.mp-dot.c-underslab { background: #78350f; }
+.mp-dot.c-gaspipe { background: #a16207; }
 .mp-dot.c-gutter { background: #00695c; }
 .mp-dot.c-eave { background: #2e7d32; }
 .mp-dot.c-rake { background: #6a1b9a; }
@@ -2915,6 +2922,13 @@ body {
 [data-theme='dark'] .mp-dot.c-homerun { background: #f87171; }
 [data-theme='dark'] .mp-dot.c-feeder { background: #c084fc; }
 [data-theme='dark'] .mp-dot.c-lowvolt { background: #38bdf8; }
+[data-theme='dark'] .mp-dot.piping,
+[data-theme='dark'] .mp-dot.c-coldwater { background: #60a5fa; }
+[data-theme='dark'] .mp-dot.c-hotwater { background: #f87171; }
+[data-theme='dark'] .mp-dot.c-drain { background: #a3e635; }
+[data-theme='dark'] .mp-dot.c-vent { background: #2dd4bf; }
+[data-theme='dark'] .mp-dot.c-underslab { background: #d6a77a; }
+[data-theme='dark'] .mp-dot.c-gaspipe { background: #facc15; }
 [data-theme='dark'] .mp-dot.c-gutter { background: #4db6ac; }
 [data-theme='dark'] .mp-dot.c-eave { background: #81c784; }
 [data-theme='dark'] .mp-dot.c-rake { background: #ce93d8; }
@@ -5030,43 +5044,45 @@ input[type='range'] {
 }
 
 /* ---------- Electrical (Tool Box phase 4) ---------- */
-.mp-code.el-device {
+.mp-code.el-device,
+.mp-code.pl-fixture {
   max-width: 190px;
 }
-.el-todo {
+.job-todo {
   color: var(--warn);
   font-style: normal;
 }
 .count-card .count-sheets {
   width: 100%;
 }
-.el-job-modal {
+.el-job-modal,
+.pl-job-modal {
   width: min(1240px, 97vw);
 }
-.el-scroll {
+.job-scroll {
   overflow-x: auto;
 }
-.el-table select,
-.el-table input:not([type='checkbox']) {
+.job-table select,
+.job-table input:not([type='checkbox']) {
   min-width: 0;
 }
-.el-table input[aria-label='Name'] {
+.job-table input[aria-label='Name'] {
   width: 100%;
   min-width: 130px;
 }
-.el-table input.pc-code {
+.job-table input.pc-code {
   width: 56px;
 }
-.el-table select[aria-label='Drop wire'] {
+.job-table select[aria-label='Drop wire'] {
   width: 118px;
 }
-.el-table .wt-inches input,
-.el-table input[aria-label='Hours'],
-.el-table input[aria-label='Add'] {
+.job-table .wt-inches input,
+.job-table input[aria-label='Hours'],
+.job-table input[aria-label='Add'] {
   width: 56px;
 }
-.el-table input[aria-label='Average per device'],
-.el-table input[aria-label='Height'] {
+.job-table input[aria-label='Average per device'],
+.job-table input[aria-label='Height'] {
   width: 62px;
 }
 .el-grid .el-breakers {
@@ -5074,4 +5090,24 @@ input[type='range'] {
 }
 .el-breakers .tool {
   margin-top: 6px;
+}
+
+/* ---------- Plumbing (Tool Box phase 4) ---------- */
+.pl-hookups .pl-hook-name {
+  white-space: nowrap;
+}
+.pl-hookups select {
+  max-width: 170px;
+}
+.job-table input[aria-label='Finish hours'],
+.job-table input[aria-label='How many'] {
+  width: 56px;
+}
+.job-table input[aria-label='Average per hookup'] {
+  width: 62px;
+}
+.pl-help {
+  margin: 0 0 8px;
+  font-size: 12.5px;
+  color: var(--text-dim);
 }

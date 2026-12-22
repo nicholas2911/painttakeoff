@@ -12,6 +12,7 @@ import type { FlooringChoice } from './flooring/choices';
 import type { GcChoice } from './gc/choices';
 import type { ExteriorChoice } from './exterior/choices';
 import type { ElectricalChoice } from './electrical/choices';
+import type { PlumbingChoice } from './plumbing/choices';
 import type { CountMeasurement, Measurement } from '../measure/measureStore';
 import type { UnitSystem } from '../measure/units';
 import type { LoadedPlan } from '../pdf/pdfDocument';
@@ -19,7 +20,7 @@ import type { ProjectMeta } from '../pdf/projectStore';
 import type { BusinessProfile } from '../invoice/business';
 import type { InvoiceLine } from '../invoice/invoiceModel';
 
-export type ToolId = 'paint' | 'walls' | 'flooring' | 'gc' | 'exterior' | 'electrical';
+export type ToolId = 'paint' | 'walls' | 'flooring' | 'gc' | 'exterior' | 'electrical' | 'plumbing';
 
 /** How a measure choice is drawn and measured by the core:
  *  'wall'    a run with a height (length × height = an area),
@@ -55,7 +56,7 @@ export interface ChoiceGroup {
 }
 
 /** Every tool's choice ids. The measurement's `purpose` holds one. */
-export type MeasureChoice = PaintChoice | FlooringChoice | GcChoice | ExteriorChoice | ElectricalChoice;
+export type MeasureChoice = PaintChoice | FlooringChoice | GcChoice | ExteriorChoice | ElectricalChoice | PlumbingChoice;
 
 /** Each tool's own fields on a measurement (`m.tools.paint`…), so tools
  *  never collide and a tool's data stays put if it is switched off. */
@@ -93,6 +94,15 @@ export interface ToolData {
     breaker?: string;
     /** Circuits sharing one home run line (absent = 1). */
     circuits?: number;
+  };
+  plumbing?: {
+    /** What a symbol count is: a fixture id from the job; 'none' = not
+     *  plumbing. */
+    fixture?: string;
+    /** Pipe id on a run (P-1…); 'none' leaves it out. */
+    pipe?: string;
+    /** A cold water run with a hot line beside it. */
+    hot?: boolean;
   };
 }
 
@@ -201,7 +211,7 @@ export interface TradeTool {
   /** Whether it prices symbol counts as doors and windows (the Count card
    *  only talks about pricing them when it does). */
   pricesCounts: boolean;
-  /** Prices symbol counts as its own things (Electrical: devices), so the
+  /** Prices symbol counts as its own things (Electrical: devices, Plumbing: fixtures), so the
    *  Count card, the list and the menu show its picker, not doors and
    *  windows. */
   ownCounts?: boolean;

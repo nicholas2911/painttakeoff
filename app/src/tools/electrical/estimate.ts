@@ -23,6 +23,7 @@
  */
 import type { ToolPage } from '../types';
 import { mat, per, priceScope, round2, totalScopes, up, whole, type LabourLine, type MaterialLine, type Scope as AnyScope, type Totals } from '../shared/lines';
+import { countedElsewhere } from '../shared/counts';
 import type { ElectricalPriceBook } from './priceBook';
 import {
   breakerOf, circuitsOf, deviceOf, dropWireOf, tagsOf, wireOf, wireUseOf,
@@ -131,8 +132,7 @@ export function takeoff(pages: readonly ToolPage[], job: ElectricalJob, book: El
       if (m.kind === 'count') {
         const d = deviceOf(m, job.devices);
         if (!d) {
-          // Doors and windows counted for another tool aren't a question.
-          if (tagsOf(m).device !== 'none' && m.countAs === 'none') {
+          if (tagsOf(m).device !== 'none' && !countedElsewhere(m, 'electrical')) {
             t.untagged.counts++;
             t.untagged.symbols += m.points.length;
           }

@@ -2,43 +2,26 @@
  *  the device a count stands for, the wire on a run, and a home run's
  *  breaker and circuits. */
 import type { CountMeasurement, Measurement } from '../../../measure/measureStore';
+import CountPicker from '../../shared/CountPicker';
 import {
   breakerOf, circuitsOf, deviceOf, landsOnBreaker, SYSTEMS, tagsOf, wireOf, wireUseOf,
   type Device, type ElectricalJob, type TagPatch,
 } from '../job';
 
-/** Picked in the device list: make a new device for this count. */
-export const NEW_DEVICE = '+new';
-
 /** Every device by system, for a count. */
 export function DevicePicker(props: { m: CountMeasurement; devices: readonly Device[]; onPick(id: string | null): void; className?: string }) {
   const { m, devices } = props;
-  const value = tagsOf(m).device === 'none' ? 'none' : (deviceOf(m, devices)?.id ?? '');
   return (
-    <select
+    <CountPicker
+      m={m}
+      what="Device"
+      notOurs="Not electrical"
+      items={devices.map((d) => ({ ...d, group: d.system }))}
+      groups={SYSTEMS}
+      value={tagsOf(m).device === 'none' ? 'none' : (deviceOf(m, devices)?.id ?? '')}
+      onPick={props.onPick}
       className={props.className}
-      aria-label={`Device for ${m.label}`}
-      value={value}
-      onChange={(e) => props.onPick(e.target.value || null)}
-    >
-      <option value="">Pick a device…</option>
-      {SYSTEMS.map(([id, name]) => {
-        const list = devices.filter((d) => d.system === id);
-        return (
-          list.length > 0 && (
-            <optgroup key={id} label={name}>
-              {list.map((d) => (
-                <option key={d.id} value={d.id}>
-                  {d.code} — {d.name || 'no name'}
-                </option>
-              ))}
-            </optgroup>
-          )
-        );
-      })}
-      <option value={NEW_DEVICE}>+ New device…</option>
-      <option value="none">Not electrical</option>
-    </select>
+    />
   );
 }
 
@@ -130,7 +113,7 @@ export function JobBar(props: { job: ElectricalJob; untagged: number; onOpen(): 
     <div className="mp-codes">
       <span>
         {props.job.devices.length} devices · {props.job.wires.length} wire types
-        {props.untagged > 0 && <em className="el-todo"> · {props.untagged} to link</em>}
+        {props.untagged > 0 && <em className="job-todo"> · {props.untagged} to link</em>}
       </span>
       <button className="tool mp-codes-button" onClick={props.onOpen}>
         This job…

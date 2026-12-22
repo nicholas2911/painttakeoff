@@ -1,69 +1,11 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useRef } from 'react';
 import NumberBox from '../../../components/NumberBox';
 import { useEscape } from '../../../useEscape';
+import { Heading, MaybeNumber, Select, two, Unit } from '../../shared/JobFields';
 import {
   BOXES, CONDITIONS, newBreaker, newDevice, newWire, SYSTEMS, WIRE_USES,
   type Breaker, type Condition, type Device, type ElectricalJob, type WireType,
 } from '../job';
-
-const two = (v: number) => String(Math.round(v * 100) / 100);
-const heading = (cols: readonly (readonly [string, string?])[]) => (
-  <thead>
-    <tr>
-      {cols.map(([text, title], i) => (
-        <th key={text || i} title={title} aria-label={text || 'Delete'}>
-          {text}
-        </th>
-      ))}
-    </tr>
-  </thead>
-);
-
-function Select<T extends string>(props: { label: string; value: T; options: readonly (readonly [T, string])[]; onChange(v: T): void }) {
-  return (
-    <select aria-label={props.label} value={props.value} onChange={(e) => props.onChange(e.target.value as T)}>
-      {props.options.map(([v, text]) => (
-        <option key={v} value={v}>
-          {text}
-        </option>
-      ))}
-    </select>
-  );
-}
-
-function Unit(props: { before?: string; after?: string; children: ReactNode }) {
-  return (
-    <div className="wt-inches">
-      {props.before && <span>{props.before}</span>}
-      {props.children}
-      {props.after && <span>{props.after}</span>}
-    </div>
-  );
-}
-
-/** A number that may be left empty, which means something else. */
-function MaybeNumber(props: { label: string; value: number | null; empty: string; onChange(v: number | null): void }) {
-  return (
-    <input
-      key={String(props.value)}
-      type="text"
-      inputMode="decimal"
-      aria-label={props.label}
-      placeholder={props.empty}
-      defaultValue={props.value === null ? '' : two(props.value)}
-      onBlur={(e) => {
-        const s = e.target.value.trim().replace(',', '.');
-        const x = Number(s);
-        if (s === '') props.onChange(null);
-        else if (Number.isFinite(x) && x >= 0) props.onChange(x);
-        else e.target.value = props.value === null ? '' : two(props.value);
-      }}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
-      }}
-    />
-  );
-}
 
 /**
  * This job's devices, wire and breakers, and what the plan can't say: how
@@ -112,13 +54,13 @@ export default function ElectricalJobModal(props: {
         </div>
 
         <div className="fc-sub">Devices — one line per symbol; link counts to them in the Measurements list</div>
-        <div className="el-scroll">
-          <table className="pc-table wt-table fc-table el-table" aria-label="Devices">
-            {heading([
+        <div className="job-scroll">
+          <table className="pc-table wt-table fc-table job-table" aria-label="Devices">
+            <Heading cols={[
               ['Code'], ['Name'], ['System'], ['Price', 'Each, with its plate'], ['Others buy', 'Someone else supplies it: only the box, parts and labour are priced'],
               ['Box'], ['Hours', 'To rough in and finish one, without the wiring runs'], ['Height', 'Off the floor, in inches. Empty = on the ceiling'],
               ['Drops', 'Cables down to it: 2 = in and on to the next, 1 = end of its run'], ['Drop wire'], ['Add', 'Ones that aren’t symbols on the plan'], ['On plan'], [''],
-            ])}
+            ]} />
             <tbody>
               {job.devices.map((d, i) => (
                 <tr key={d.id}>
@@ -181,13 +123,13 @@ export default function ElectricalJobModal(props: {
         </button>
 
         <div className="fc-sub">Wire — runs with none picked in the list use the first one for their kind of run</div>
-        <div className="el-scroll">
-          <table className="pc-table wt-table fc-table el-table" aria-label="Wire">
-            {heading([
+        <div className="job-scroll">
+          <table className="pc-table wt-table fc-table job-table" aria-label="Wire">
+            <Heading cols={[
               ['Code'], ['Name'], ['For'], ['Type'], ['Price', 'Per ft of cable, or of empty pipe'], ['Wires in pipe', 'For one circuit, ground included, and the price of each per ft'],
               ['Per hour', 'Feet installed by one worker (pipe: without the wire)'], ['Average per device', 'Ft of this wire per device, drops and home run included, instead of tracing it. Empty = as traced'],
               ['Breaker', 'What its home runs land on'], ['Runs'], [''],
-            ])}
+            ]} />
             <tbody>
               {job.wires.map((w, i) => (
                 <tr key={w.id}>
@@ -242,8 +184,8 @@ export default function ElectricalJobModal(props: {
         <div className="pb-grid ex-grid el-grid">
           <div className="pb-group el-breakers">
             <div className="pb-group-title">Breakers</div>
-            <table className="pc-table wt-table fc-table el-table" aria-label="Breakers">
-              {heading([['Name'], ['Price'], ['Spaces', 'Spaces it takes in the panel'], ['Add', 'Besides the ones on home runs: spares, or circuits you didn’t trace'], ['']])}
+            <table className="pc-table wt-table fc-table job-table" aria-label="Breakers">
+              <Heading cols={[['Name'], ['Price'], ['Spaces', 'Spaces it takes in the panel'], ['Add', 'Besides the ones on home runs: spares, or circuits you didn’t trace'], ['']]} />
               <tbody>
                 {job.breakers.map((b) => (
                   <tr key={b.id}>
