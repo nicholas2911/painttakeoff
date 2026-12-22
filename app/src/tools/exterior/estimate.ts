@@ -36,6 +36,7 @@ import {
   type SidingKind,
 } from './job';
 import { mat, per, priceScope, round2, totalScopes, up, whole, type LabourLine, type MaterialLine, type Scope as AnyScope, type Totals } from '../shared/lines';
+import { openingSizeFt } from '../shared/openings';
 import { cornersOf, distanceTo, hipFactor, legsOf, slopeFactor, slopingSidesFt } from './geometry';
 
 const FT_PER_M = 1 / 0.3048; // exact
@@ -128,13 +129,9 @@ export function iceCourses(job: ExteriorJob, pitch: number): number {
 }
 
 /** Feet of trim around an opening of this size: a window all round, a door
- *  or slider on three sides. Its shape is the usual one for its type. */
+ *  or slider on three sides. */
 export function aroundFt(o: Pick<OpeningMeasurement, 'openType' | 'sfM2'>): number {
-  const sf = o.sfM2 * SF_PER_M2;
-  if (sf <= 0) return 0;
-  const wide = o.openType === 'window' ? 3 / 5 : o.openType === 'door' ? 3 / 7 : 6 / (40 / 6);
-  const w = Math.sqrt(sf * wide);
-  const h = sf / w;
+  const { w, h } = openingSizeFt(o);
   return 2 * h + (o.openType === 'window' ? 2 : 1) * w;
 }
 

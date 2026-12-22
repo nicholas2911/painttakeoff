@@ -2901,6 +2901,13 @@ body {
 .mp-dot.c-vent { background: #0f766e; }
 .mp-dot.c-underslab { background: #78350f; }
 .mp-dot.c-gaspipe { background: #a16207; }
+.mp-dot.concrete,
+.mp-dot.c-footing { background: #57534e; }
+.mp-dot.c-concwall { background: #0f766e; }
+.mp-dot.c-slab { background: #4338ca; }
+.mp-dot.masonry,
+.mp-dot.c-masonwall { background: #b91c1c; }
+.mp-dot.c-masonface { background: #c2410c; }
 .mp-dot.c-gutter { background: #00695c; }
 .mp-dot.c-eave { background: #2e7d32; }
 .mp-dot.c-rake { background: #6a1b9a; }
@@ -2929,6 +2936,13 @@ body {
 [data-theme='dark'] .mp-dot.c-vent { background: #2dd4bf; }
 [data-theme='dark'] .mp-dot.c-underslab { background: #d6a77a; }
 [data-theme='dark'] .mp-dot.c-gaspipe { background: #facc15; }
+[data-theme='dark'] .mp-dot.concrete,
+[data-theme='dark'] .mp-dot.c-footing { background: #a8a29e; }
+[data-theme='dark'] .mp-dot.c-concwall { background: #2dd4bf; }
+[data-theme='dark'] .mp-dot.c-slab { background: #a5b4fc; }
+[data-theme='dark'] .mp-dot.masonry,
+[data-theme='dark'] .mp-dot.c-masonwall { background: #fca5a5; }
+[data-theme='dark'] .mp-dot.c-masonface { background: #fdba74; }
 [data-theme='dark'] .mp-dot.c-gutter { background: #4db6ac; }
 [data-theme='dark'] .mp-dot.c-eave { background: #81c784; }
 [data-theme='dark'] .mp-dot.c-rake { background: #ce93d8; }
@@ -5110,4 +5124,44 @@ input[type='range'] {
   margin: 0 0 8px;
   font-size: 12.5px;
   color: var(--text-dim);
+}
+
+/* ---------- Concrete & Masonry (Tool Box phase 4) ---------- */
+.mp-code.cm-type {
+  max-width: 200px;
+}
+.cm-table input[aria-label='Name'] {
+  min-width: 190px;
+}
+.cm-table > tbody > tr > td > input[type='text']:not(.pc-code):not([aria-label='Name']) {
+  width: 56px;
+}
+.cm-table select[aria-label='Bar'],
+.cm-table select[aria-label='Mix'] {
+  min-width: 57px;
+}
+.cm-table select[aria-label='Footing under it'] {
+  min-width: 66px;
+}
+.cm-table select[aria-label='Shape'] {
+  min-width: 72px;
+}
+.cm-table select[aria-label='Forms'] {
+  min-width: 100px;
+}
+.cm-table select[aria-label='Kind'] {
+  min-width: 118px;
+}
+.cm-table[aria-label='Masonry'] input[aria-label='Name'] {
+  min-width: 165px;
+}
+.cm-table .fc-check {
+  display: block;
+  text-align: center;
+}
+.cm-mixes .cm-table input[aria-label='Name'] {
+  min-width: 150px;
+}
+.cm-mixes .tool {
+  margin-top: 6px;
 }

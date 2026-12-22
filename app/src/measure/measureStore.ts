@@ -14,9 +14,10 @@ export type RunPurpose =
   | 'wall' | 'trim' | 'siding' | 'fascia' | 'soffit' | 'tilewall' | 'demowall' | 'cabinets'
   | 'gutter' | 'eave' | 'rake' | 'ridge' | 'hip' | 'valley'
   | 'circuit' | 'homerun' | 'feeder' | 'lowvolt'
-  | 'coldwater' | 'hotwater' | 'drain' | 'vent' | 'underslab' | 'gaspipe';
+  | 'coldwater' | 'hotwater' | 'drain' | 'vent' | 'underslab' | 'gaspipe'
+  | 'footing' | 'concwall' | 'masonwall';
 /** What a closed shape is priced as. Absent = ceiling. */
-export type ShapePurpose = 'ceiling' | 'deck' | 'floor' | 'strip' | 'sidingarea' | 'roof';
+export type ShapePurpose = 'ceiling' | 'deck' | 'floor' | 'strip' | 'sidingarea' | 'roof' | 'slab' | 'masonface';
 
 export interface LengthMeasurement {
   id: string;

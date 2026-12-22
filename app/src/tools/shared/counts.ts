@@ -6,6 +6,7 @@ import type { ToolId } from '../types';
 const LINKS: Partial<Record<ToolId, (m: CountMeasurement) => string | undefined>> = {
   electrical: (m) => m.tools?.electrical?.device,
   plumbing: (m) => m.tools?.plumbing?.fixture,
+  concrete: (m) => m.tools?.concrete?.type,
 };
 
 /** A count that is another trade's, or doors and windows: nothing for this

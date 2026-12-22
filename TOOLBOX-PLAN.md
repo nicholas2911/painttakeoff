@@ -364,7 +364,7 @@ his friends test them on real jobs.
   guesses, not from a labour manual. The sheet search was tested on a
   generated plan, not yet on a real electrical set.
 
-**Plumbing — done (branch `phase-4-plumbing`, 2026-12-22):**
+**Plumbing — done (in `main`, 2026-12-22):**
 - `tools/shared/` grew: `CountPicker`, `JobFields` (the This job tables),
   `counts.ts`. A count linked in one trade isn't asked about in another.
 - `tools/plumbing/`: Cold water (with hot beside it), Hot water, Drain, Vent,
@@ -387,6 +387,38 @@ his friends test them on real jobs.
 - To check with a plumber: hours, prices and fitting shares are starting
   guesses, not from a labour manual. Every fixture gets its own vent unless
   it's set to None.
+
+**Concrete & Masonry — done (branch `phase-4-concrete`, 2026-12-22):**
+- `tools/concrete/`: Footing, Concrete wall, Slab, Block or brick wall and
+  Masonry face (traced on an elevation), and counts linked to a pad, pier or
+  column. A Quick Area room is a slab once it's given a slab type.
+- Per project (`pt:v1:concrete:`): the drawings' schedules, typed in This
+  job: footings and grade beams, walls, slabs, pads, block and brick, and
+  concrete mixes with their prices. Also usual types, m³ or yd³, winter
+  concrete, pump visits, working conditions, costs. Rates in
+  `pt:v1:concrete-pricebook`.
+- Works out concrete by mix with the supplier's small-load charge, forms,
+  rebar by size with overlaps, gravel, vapour barrier, mesh, finishing, saw
+  cuts, block and brick, mortar, core fill, joint wire, ties, lintels.
+- Openings come off concrete and units, not off forms, rebar or filled cores.
+  A wall type can bring its own footing, so it isn't traced twice.
+- An opening's width and height from its area is now shared with Exterior
+  (`tools/shared/openings.ts`).
+- It never says a size or a bar spacing meets code or the drawings.
+- Where the starting numbers come from: concrete prices, small-load and winter
+  charges from one Markham, Ontario supplier's 2026 list; forming, rebar,
+  placing and laying hours from U.S. Navy P-405 (1996); block, mortar and core
+  fill from the block association's TEK 04-02A; brick from the Brick Industry
+  Association's Technical Note 10.
+- Tests: `.smoke/concrete-unit.mjs` (hand-worked, plus 500 random jobs
+  against a bar-by-bar count) and `.smoke/concrete-app.mjs`.
+- Left for later: digging and backfill (the estimate says it isn't in the
+  price), keyways, stepped footings, thickened slab edges as one shape (trace
+  them as a Footing), stairs, reading the schedules from the drawings, Excel
+  export.
+- To check with a concrete contractor and a mason: wages, and the prices of
+  rebar, forms, block, brick, lintels, ties, gravel, foam and the pump, are
+  guesses. The Navy hours are old and from another kind of site.
 
 ### Phase 5 — accounts and payments (only when Nicholas says go)
 Starts when the trade tools are good enough to beta test with other trades.
