@@ -2,8 +2,8 @@
  * Symbol counting: find every copy of one symbol on a page raster.
  *
  * The user boxes one example. Both the page and the example are reduced to
- * ink / no-ink, downsampled so the example fits in 32×32 (OR-pooled, so thin
- * lines survive), and bit-packed one 32-bit word per row. Every position is
+ * ink / no-ink, downsampled so the example fits about 32×32 cells (OR-pooled,
+ * so thin lines survive), and bit-packed in 32-bit words. Every position is
  * then scored with XOR-style popcounts in 8 orientations (door swings face
  * every way). Tolerant to ±1 downsampled pixel of misalignment: a template
  * pixel counts as matched if the page has ink within 1 px, and vice versa.
@@ -16,6 +16,14 @@
 
 export interface RasterLike {
   data: Uint8ClampedArray;
+  width: number;
+  height: number;
+}
+
+/** A page already reduced to ink (1) / no ink (0): a quarter of the memory,
+ *  so a big sheet can be searched at a sharper scale. */
+export interface InkRaster {
+  ink: Uint8Array;
   width: number;
   height: number;
 }
@@ -41,6 +49,9 @@ export interface FindOptions {
 
 const INK = 160;
 const MAX_T = 32;
+/** …and no side longer than this: a strip light shrunk to fit 32 is two cells
+ *  wide, and every line on the sheet looks like it. */
+const MAX_SIDE = 128;
 
 function popcount(v: number): number {
   v = v - ((v >>> 1) & 0x55555555);
@@ -49,8 +60,15 @@ function popcount(v: number): number {
 }
 
 /** Ink map of a raster region (luminance below INK, ignoring transparent). */
-function inkOf(img: RasterLike, x0: number, y0: number, w: number, h: number): Uint8Array {
+export function inkOf(img: RasterLike | InkRaster, x0: number, y0: number, w: number, h: number): Uint8Array {
   const out = new Uint8Array(w * h);
+  if ('ink' in img) {
+    for (let y = 0; y < h; y++) {
+      const o = (y0 + y) * img.width + x0;
+      out.set(img.ink.subarray(o, o + w), y * w);
+    }
+    return out;
+  }
   const d = img.data;
   for (let y = 0; y < h; y++) {
     const row = (y0 + y) * img.width;
@@ -105,7 +123,9 @@ function packRows(m: Uint8Array, w: number, h: number): { words: Uint32Array; st
 interface Coarse {
   w: number;
   h: number;
-  rows: Uint32Array; // ink
+  /** 32-bit words per row. */
+  n: number;
+  rows: Uint32Array; // ink, n words a row
   dil: Uint32Array; // dilated ink
   ink: number;
 }
@@ -127,18 +147,19 @@ const cellAt = (x: number, y: number, w: number, h: number) => ((y * 3) / h | 0)
 
 function coarseFrom(m: Uint8Array, w: number, h: number): Coarse {
   const d = dilate(m, w, h);
-  const rows = new Uint32Array(h);
-  const dil = new Uint32Array(h);
+  const n = Math.ceil(w / 32);
+  const rows = new Uint32Array(h * n);
+  const dil = new Uint32Array(h * n);
   let ink = 0;
   for (let y = 0; y < h; y++)
     for (let x = 0; x < w; x++) {
       if (m[y * w + x]) {
-        rows[y] |= 1 << x;
+        rows[y * n + (x >>> 5)] |= 1 << (x & 31);
         ink++;
       }
-      if (d[y * w + x]) dil[y] |= 1 << x;
+      if (d[y * w + x]) dil[y * n + (x >>> 5)] |= 1 << (x & 31);
     }
-  return { w, h, rows, dil, ink };
+  return { w, h, n, rows, dil, ink };
 }
 
 function fineFrom(m: Uint8Array, w: number, h: number): Fine {
@@ -190,6 +211,32 @@ function orientations(src: Map2): Map2[] {
   return out;
 }
 
+/** The boxed area trimmed to its ink (raster pixels), or null when there's
+ *  next to nothing in it. */
+export function trimToInk(
+  from: RasterLike | InkRaster,
+  rect: { x: number; y: number; w: number; h: number },
+): { x: number; y: number; w: number; h: number } | null {
+  const rx = Math.max(0, Math.floor(rect.x));
+  const ry = Math.max(0, Math.floor(rect.y));
+  const rw = Math.min(from.width - rx, Math.ceil(rect.w));
+  const rh = Math.min(from.height - ry, Math.ceil(rect.h));
+  if (rw < 3 || rh < 3) return null;
+  const box = inkOf(from, rx, ry, rw, rh);
+  let minX = rw, minY = rh, maxX = -1, maxY = -1, total = 0;
+  for (let y = 0; y < rh; y++)
+    for (let x = 0; x < rw; x++)
+      if (box[y * rw + x]) {
+        total++;
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+      }
+  if (total < 6) return null;
+  return { x: rx + minX, y: ry + minY, w: maxX - minX + 1, h: maxY - minY + 1 };
+}
+
 /** Most coarse candidates re-scored at full resolution. */
 const MAX_CANDIDATES = 4000;
 
@@ -206,41 +253,22 @@ const MAX_CANDIDATES = 4000;
  * (both drawn at the same scale); the example is then not in the results.
  */
 export function findSymbols(
-  img: RasterLike,
+  img: RasterLike | InkRaster,
   rect: { x: number; y: number; w: number; h: number },
   opts: FindOptions = {},
-  from: RasterLike = img,
+  from: RasterLike | InkRaster = img,
 ): SymbolMatch[] {
   const threshold = opts.threshold ?? 0.15;
   const maxMatches = opts.maxMatches ?? 500;
   const W = img.width;
   const H = img.height;
-  // Clamp the box, then trim it to the example's ink.
-  const rx = Math.max(0, Math.floor(rect.x));
-  const ry = Math.max(0, Math.floor(rect.y));
-  const rw = Math.min(from.width - rx, Math.ceil(rect.w));
-  const rh = Math.min(from.height - ry, Math.ceil(rect.h));
-  if (rw < 3 || rh < 3) return [];
-  const box = inkOf(from, rx, ry, rw, rh);
-  let minX = rw, minY = rh, maxX = -1, maxY = -1, total = 0;
-  for (let y = 0; y < rh; y++)
-    for (let x = 0; x < rw; x++)
-      if (box[y * rw + x]) {
-        total++;
-        if (x < minX) minX = x;
-        if (x > maxX) maxX = x;
-        if (y < minY) minY = y;
-        if (y > maxY) maxY = y;
-      }
-  if (total < 6) return [];
-  const tx = rx + minX;
-  const ty = ry + minY;
-  const tw = maxX - minX + 1;
-  const th = maxY - minY + 1;
-  const f = Math.max(1, Math.ceil(Math.max(tw, th) / MAX_T));
+  const trimmed = trimToInk(from, rect);
+  if (!trimmed) return [];
+  const { x: tx, y: ty, w: tw, h: th } = trimmed;
+  const f = Math.max(1, Math.ceil(Math.sqrt(tw * th) / MAX_T), Math.ceil(Math.max(tw, th) / MAX_SIDE));
 
   // Full-resolution page ink (+ its dilation) for the fine pass.
-  const full = inkOf(img, 0, 0, W, H);
+  const full = 'ink' in img ? img.ink : inkOf(img, 0, 0, W, H);
   const fullDil = dilate(full, W, H);
 
   // Downsampled page, aligned to the example's corner so the example's own
@@ -285,7 +313,7 @@ export function findSymbols(
   const loose = Math.min(0.45, threshold * 1.75 + 0.05);
   const cands: { k: number; x: number; y: number; score: number }[] = [];
   temps.forEach(({ coarse: t }, k) => {
-    const mask = t.w === 32 ? 0xffffffff : (1 << t.w) - 1;
+    const last = t.w % 32 === 0 ? 0xffffffff : (1 << t.w % 32) - 1;
     const lo = t.ink * 0.5;
     const hi = t.ink * 2;
     for (let y = 0; y + t.h <= PH; y++) {
@@ -297,10 +325,13 @@ export function findSymbols(
         let missT = 0;
         let missP = 0;
         for (let r = 0; r < t.h && missT <= budgetT && missP <= budgetP; r++) {
-          const pRow = read(P.words, P.stride, x, y + r, mask);
-          const pdRow = read(PD.words, PD.stride, x, y + r, mask);
-          missT += popcount(t.rows[r] & ~pdRow);
-          missP += popcount(pRow & ~t.dil[r]);
+          for (let q = 0; q < t.n; q++) {
+            const mask = q === t.n - 1 ? last : 0xffffffff;
+            const pRow = read(P.words, P.stride, x + q * 32, y + r, mask);
+            const pdRow = read(PD.words, PD.stride, x + q * 32, y + r, mask);
+            missT += popcount(t.rows[r * t.n + q] & ~pdRow);
+            missP += popcount(pRow & ~t.dil[r * t.n + q]);
+          }
         }
         if (missT > budgetT || missP > budgetP) continue;
         cands.push({ k, x, y, score: Math.max(missT / t.ink, missP / pInk) });
@@ -309,6 +340,8 @@ export function findSymbols(
   });
   cands.sort((a, b) => a.score - b.score);
   if (cands.length > MAX_CANDIDATES) cands.length = MAX_CANDIDATES;
+  // The example itself always counts, however crowded the page.
+  if (from === img) cands.push({ k: 0, x: (tx - ox) / f, y: (ty - oy) / f, score: 0 });
 
   // ---- pass 2: full-resolution score, best offset within ±f px ----
   const cellWeight = opts.cellWeight ?? 0.6;
@@ -362,7 +395,7 @@ export function findSymbols(
     }
     return s <= threshold ? s : Infinity;
   };
-  const found: { x: number; y: number; score: number }[] = [];
+  const found: { x: number; y: number; score: number; w: number; h: number }[] = [];
   const seen = new Set<number>();
   for (const c of cands) {
     const t = temps[c.k].fine;
@@ -383,28 +416,37 @@ export function findSymbols(
           by = Y0 + dy;
         }
       }
-    if (best !== Infinity) found.push({ x: bx + t.w / 2, y: by + t.h / 2, score: best });
+    if (best !== Infinity) found.push({ x: bx + t.w / 2, y: by + t.h / 2, score: best, w: t.w, h: t.h });
   }
 
-  // Best first; keep one per symbol (no other kept centre within 3/4 of a size).
+  // Best first; keep one per symbol: a match lying mostly on a better one is
+  // the same symbol. (Long symbols can stand side by side.)
   found.sort((a, b) => a.score - b.score);
-  const kept: SymbolMatch[] = [];
-  const minD = Math.max(tw, th) * 0.75;
+  const kept: typeof found = [];
   for (const c of found) {
-    if (kept.some((k) => Math.hypot(k.x - c.x, k.y - c.y) < minD)) continue;
+    if (kept.some((k) => Math.abs(k.x - c.x) < (k.w + c.w) * 0.375 && Math.abs(k.y - c.y) < (k.h + c.h) * 0.375)) continue;
     kept.push(c);
     if (kept.length >= maxMatches) break;
   }
-  return kept;
+  return kept.map(({ x, y, score }) => ({ x, y, score }));
 }
+
+/** Most pixels in a page raster for counting (a 42×30 in. sheet at 3 px per
+ *  point), and the longest side when the sheet is a scan. */
+const MAX_PAGE_PX = 60_000_000;
+const MAX_SCAN_SIDE = 5000;
 
 /**
  * Raster scale (pixels per page point) to count a symbol at: sharp enough
- * that the example spans ~48 px (a ±1 px tolerance on a 10 px symbol accepts
- * any dense hatching), capped so the page stays ≤ 5000 px on its long side.
+ * that the example spans ~96 px. Tags on real sheets are 10–15 points; at
+ * half this sharpness the ±1 px tolerance took "FD" for "WC". A scan has no
+ * more detail than its pixels and its copies differ by a pixel or two, so it
+ * is searched at half that.
  */
-export function countRasterScale(boxW: number, boxH: number, pageW: number, pageH: number): number {
-  const want = 48 / Math.max(4, Math.max(boxW, boxH));
-  const cap = 5000 / Math.max(pageW, pageH);
+export function countRasterScale(boxW: number, boxH: number, pageW: number, pageH: number, scanned = false): number {
+  const side = Math.max(4, Math.max(boxW, boxH));
+  const cap = scanned ? MAX_SCAN_SIDE / Math.max(pageW, pageH) : Math.sqrt(MAX_PAGE_PX / (pageW * pageH));
+  // A long, thin symbol (a strip light) still needs its line weight to show.
+  const want = scanned ? 48 / side : Math.max(96 / side, side <= 200 ? 2.5 : 0);
   return Math.max(0.5, Math.min(want, cap, 4));
 }

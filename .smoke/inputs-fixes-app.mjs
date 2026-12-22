@@ -113,7 +113,7 @@ await blurAll();
 // ---------- Quick Area ----------
 await page.keyboard.press('a');
 await sleep(300);
-await clickAt(0.5, 0.35);
+await clickAt(0.375, 0.267); // the hobby room
 await page.waitForSelector('.qa-card', { timeout: 15000 });
 await sleep(400);
 const floor = page.locator('.qa-card input.qa-num').first();

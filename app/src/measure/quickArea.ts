@@ -11,6 +11,7 @@ import {
   dilateMask,
   dilationDepth,
   erodeMask,
+  fillFromPixel,
   floodFillFromBarrier,
   growWithin,
   interiorPockets,
@@ -140,9 +141,22 @@ export function wallBands(
  *  In m² when the scale is known, else raster pixels. */
 const MIN_ROOM_M2 = 0.3;
 const MIN_ROOM_PX = 200;
+/** …and for a closet looked at with a thinner seal, where less than this is
+ *  just the space beside a shelf. */
+const MIN_CLOSET_M2 = 0.8;
+/** How far past the seal a click looks for its room (raster pixels). */
+const NEAR_PX = 6;
+/** A click this close to open floor (raster pixels) is on a line beside it… */
+const ON_LINE_PX = 3;
+/** …and open floor this small, shut in by lines, is part of the line. */
+const SPECK_PX = 60;
+/** A fill this small (raster pixels) is a corner the seal left over, not the
+ *  room. */
+const SMALL_FILL_PX = 200;
 /** Doorways up to this wide (m) get sealed, so a fill stays in its room.
- *  Typical doors are 0.8–0.9 m; corridors (1.1 m+) stay open. */
-const DOOR_SEAL_M = 0.9;
+ *  House doors are 0.8–0.9 m, a US 3'-0" door with its frame is 0.98 m;
+ *  corridors (1.1 m+) stay open. */
+const DOOR_SEAL_M = 1;
 
 /** Seal radii (px) to try, smallest first. With a known scale the first try
  *  closes a real doorway at this page's zoom; without one, fixed steps. */
@@ -182,12 +196,47 @@ export interface RoomFinder {
   fillAt(bx: number, by: number, pointsPerPixel: number, pointsPerMeter?: number): RoomFill | null;
 }
 
-export function prepareRoomFinder(img: ImageData): RoomFinder {
+/** A straight horizontal or vertical line, raster pixels. */
+export interface PixelLine {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+}
+
+/** Take lines that aren't walls off the wall map, but only where they cross
+ *  open floor: a grid line often runs along a wall or inside it, and there
+ *  its pixels are the wall's too. */
+export function eraseLines(map: Uint8Array, w: number, h: number, lines: PixelLine[]): void {
+  const src = map.slice();
+  for (const l of lines) {
+    const horiz = Math.abs(l.x1 - l.x0) >= Math.abs(l.y1 - l.y0);
+    const along = horiz ? 1 : w; // step along the line
+    const across = horiz ? w : 1;
+    const c = Math.floor(horiz ? l.y0 : l.x0);
+    const n = horiz ? w : h;
+    const m = horiz ? h : w;
+    const from = Math.max(0, Math.floor(Math.min(horiz ? l.x0 : l.y0, horiz ? l.x1 : l.y1)) - 1);
+    const to = Math.min(n - 1, Math.ceil(Math.max(horiz ? l.x0 : l.y0, horiz ? l.x1 : l.y1)) + 1);
+    if (c < 4 || c > m - 5) continue;
+    for (let k = from; k <= to; k++) {
+      const o = k * along + c * across;
+      if (src[o - 3 * across] || src[o - 2 * across] || src[o + 2 * across] || src[o + 3 * across]) continue;
+      for (let d = -1; d <= 1; d++) map[o + d * across] = 0;
+    }
+  }
+}
+
+/** `notWalls`: lines on the raster that aren't walls (grid and section
+ *  lines), so a fill runs straight through them. */
+export function prepareRoomFinder(img: ImageData, notWalls: PixelLine[] = []): RoomFinder {
   const w = img.width;
   const h = img.height;
   // Clean the barrier map first: text, tags, fixture outlines and dashes
   // must not act as walls, or the fill splits around them.
-  const { cleaned } = cleanBarrierMap(barrierMap(img, 0), w, h);
+  const walls = barrierMap(img, 0);
+  if (notWalls.length) eraseLines(walls, w, h, notWalls);
+  const { cleaned } = cleanBarrierMap(walls, w, h);
   // How many dilation passes reach each pixel from a wall: every seal width
   // (and the 2 px barrier) is a threshold of this one map.
   const wallDepth = dilationDepth(cleaned, w, h, SEAL_MAX);
@@ -217,16 +266,38 @@ export function prepareRoomFinder(img: ImageData): RoomFinder {
       // back below. Escalate only if the result looks like a leak (a huge
       // fraction of the sheet).
       const rasterPx = w * h;
-      let mask: FillMask | null = null;
-      let sealPx = 0;
-      for (const D of sealSteps(pointsPerPixel, pointsPerMeter)) {
-        sealPx = D;
-        mask = floodFillFromBarrier(sealedAt(D), w, h, bx, by);
-        if (!mask || maskPixelCount(mask.data) < rasterPx * 0.25) break;
+      const steps = sealSteps(pointsPerPixel, pointsPerMeter);
+      const fillWith = (D: number, min: number) => fillNear(cleaned, sealedAt(D), w, h, bx, by, D * 1.5 + NEAR_PX, min);
+      let sealPx = steps[0];
+      let data = fillWith(sealPx, SMALL_FILL_PX);
+      let closet = false;
+      if (!data) {
+        // A closet narrower than a doorway is all "doorway" to the full seal.
+        // Look with thinner ones and keep the most that stays in the closet
+        // (reaching real open floor means it went out through the door).
+        closet = true;
+        const open = sealedAt(steps[0]);
+        let most = 0;
+        for (const part of [0.75, 0.5, 0.35]) {
+          const D = Math.max(3, Math.round(steps[0] * part));
+          const m = fillWith(D, 1);
+          if (!m) continue;
+          let n = 0;
+          let out = 0;
+          for (let i = 0; i < m.length; i++) if (m[i]) n++, (out += open[i] ? 0 : 1);
+          if (out < SMALL_FILL_PX && n > most) [data, most, sealPx] = [m, n, D];
+        }
+      } else {
+        for (const D of steps.slice(1)) {
+          if (data && maskPixelCount(data) < rasterPx * 0.25) break;
+          sealPx = D;
+          data = fillWith(D, SMALL_FILL_PX);
+        }
       }
-      if (!mask) return null;
-      if (isSheetLeak({ ...mask, pointsPerPixel })) return null;
-      mask = { ...mask, data: absorbThinLinePockets(mask.data, thickSealedAt(sealPx), w, h, bx, by) };
+      if (!data) return null;
+      let mask: FillMask = { data, width: w, height: h, pointsPerPixel };
+      if (isSheetLeak(mask)) return null;
+      mask = { ...mask, data: absorbThinLinePockets(mask.data, thickSealedAt(sealPx), w, h, bx, by, sealPx) };
       // The fill stopped D px short of every wall (the barrier was thickened
       // to seal doors). Grow it back D px, never across a drawn line, so the
       // area reaches the true wall faces. At a door it can only bulge D px
@@ -235,7 +306,7 @@ export function prepareRoomFinder(img: ImageData): RoomFinder {
       // Judge "is this a room" AFTER growing back: a strong seal shrinks a
       // small room (a 2 m² office) to a sliver first.
       const minPx =
-        pointsPerMeter && pointsPerMeter > 0 ? Math.max(30, MIN_ROOM_M2 * (pointsPerMeter / pointsPerPixel) ** 2) : MIN_ROOM_PX;
+        pointsPerMeter && pointsPerMeter > 0 ? Math.max(30, (closet ? MIN_CLOSET_M2 : MIN_ROOM_M2) * (pointsPerMeter / pointsPerPixel) ** 2) : MIN_ROOM_PX;
       if (maskPixelCount(grown) < minPx) return null;
       // The room's solid region: the fill plus its interior pockets (text
       // counters, fixture interiors). No wall pixels are added — area stays
@@ -256,6 +327,66 @@ export function prepareRoomFinder(img: ImageData): RoomFinder {
       };
     },
   };
+}
+
+/** The open floor nearest the click, at least `min` pixels of it, that can be
+ *  reached without crossing a line: a click near a wall belongs to the room
+ *  it's in, not to the bigger one behind the wall. */
+function fillNear(
+  walls: Uint8Array,
+  sealed: Uint8Array,
+  w: number,
+  h: number,
+  bx: number,
+  by: number,
+  reach: number,
+  min: number,
+): Uint8Array | null {
+  const sx = Math.floor(bx);
+  const sy = Math.floor(by);
+  if (sx < 0 || sy < 0 || sx >= w || sy >= h) return null;
+  /** Open pixel nearest the click, not one already looked from. */
+  const openNear = (r: number, skip: Set<number>): number => {
+    let best = -1;
+    let bestD = Infinity;
+    for (let y = Math.max(0, sy - r); y <= Math.min(h - 1, sy + r); y++)
+      for (let x = Math.max(0, sx - r); x <= Math.min(w - 1, sx + r); x++) {
+        const i = y * w + x;
+        const d = (x - sx) ** 2 + (y - sy) ** 2;
+        if (d < bestD && !walls[i] && !skip.has(i)) [best, bestD] = [i, d];
+      }
+    return best;
+  };
+  const small: Uint8Array[] = []; // pockets tried
+  const seen = new Set<number>();
+  let start = openNear(ON_LINE_PX, seen);
+  while (start >= 0) {
+    const before = seen.size;
+    seen.add(start);
+    let front = [start];
+    for (let d = 0; d <= reach && front.length; d++) {
+      const next: number[] = [];
+      for (const i of front) {
+        if (!sealed[i] && !small.some((m) => m[i])) {
+          const { data } = fillFromPixel(sealed, w, h, i);
+          if (maskPixelCount(data) >= min) return data;
+          small.push(data);
+        }
+        const x = i % w;
+        for (const j of [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i - w, i + w])
+          if (j >= 0 && j < walls.length && !walls[j] && !seen.has(j)) {
+            seen.add(j);
+            next.push(j);
+          }
+      }
+      front = next;
+    }
+    // Shut in a speck between lines (a crossing, a letter)? That's part of
+    // the line: look from the floor beside it.
+    if (front.length || seen.size - before > SPECK_PX) return null;
+    start = openNear(ON_LINE_PX * 2, seen);
+  }
+  return null;
 }
 
 /**
@@ -293,6 +424,7 @@ function absorbThinLinePockets(
   h: number,
   bx: number,
   by: number,
+  sealPx: number,
 ): Uint8Array {
   const wide = floodFillFromBarrier(thickSealed, w, h, bx, by);
   if (!wide || isSheetLeak(wide)) return room;
@@ -300,6 +432,10 @@ function absorbThinLinePockets(
   for (let i = 0; i < room.length; i++) if (room[i]) roomPx++;
   const n = room.length;
   const out = room.slice();
+  // Only pieces right behind a line of this room's: the thick-line fill can
+  // wander off through a thin partition and find corners of other rooms.
+  const reach = Math.min(250, sealPx * 2 + 4);
+  const beside = depthWithin(dilationDepth(room, w, h, reach), reach);
   const seen = new Uint8Array(n);
   const stack = new Int32Array(n);
   const piece: number[] = [];
@@ -319,7 +455,7 @@ function absorbThinLinePockets(
       if (j >= w && !seen[(k = j - w)] && wide.data[k] && !room[k]) { seen[k] = 1; stack[top++] = k; }
       if (j < n - w && !seen[(k = j + w)] && wide.data[k] && !room[k]) { seen[k] = 1; stack[top++] = k; }
     }
-    if (piece.length <= roomPx * THIN_POCKET_MAX) for (const j of piece) out[j] = 1;
+    if (piece.length <= roomPx * THIN_POCKET_MAX && piece.some((j) => beside[j])) for (const j of piece) out[j] = 1;
   }
   return out;
 }

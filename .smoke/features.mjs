@@ -36,8 +36,7 @@ check('custom scale modal', (await page.locator('.modal-title').textContent()) =
 await page.locator('.custom-scale-metric input').first().fill('75');
 check('custom metric preview', (await page.locator('.parse-preview').textContent())?.includes('1:75'));
 await page.getByRole('button', { name: 'Use this scale' }).click();
-await page.waitForSelector('.modal');
-await skipDoubleCheck(page);
+await skipDoubleCheck(page); // may already be gone: this sheet's dimensions say 1:40
 check('custom 1:75 applied', (await page.locator('.scale-badge').textContent())?.includes('1:75'));
 
 // ---------- item 2: custom scale, imperial fraction ----------
@@ -46,7 +45,6 @@ await page.waitForSelector('.modal');
 await page.locator('.custom-scale-metric input').nth(1).fill('1/4');
 check('custom imperial preview', (await page.locator('.parse-preview').textContent())?.includes('1:48'));
 await page.getByRole('button', { name: 'Use this scale' }).click();
-await page.waitForSelector('.modal');
 await skipDoubleCheck(page);
 check('custom 1/4" -> 1:48 applied', (await page.locator('.scale-badge').textContent())?.includes('1:48'));
 
@@ -174,7 +172,7 @@ check('rough wall area shown', wallText?.includes('Rough wall area'));
 // --- perimeter sanity (text-hole fix): previously 196.3 ft for this fill ---
 const perimFill = parseFloat(await page.locator('.qa-row').nth(2).locator('input').inputValue());
 console.log(`  rough perimeter: ${perimFill} ft (was 196.3 ft before the text-hole fix)`);
-check('perimeter plausible (25..140 ft)', perimFill > 25 && perimFill < 140);
+check('perimeter plausible (whole room, about 235 ft by hand)', perimFill > 200 && perimFill < 270);
 await page.screenshot({ path: 'quickarea-result.png' });
 
 // flood cutout: with the cleaned barrier, open floor is rejected gracefully

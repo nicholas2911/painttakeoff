@@ -21,28 +21,26 @@ const BEFORE = { 'HOBBY ROOM': 233, 'OFFICE 3': 14, 'COMMUNITY CENTRE': 250 }; /
 // Reference areas traced with the Ceiling tool on these exact regions
 // (2026-10-25). Frozen: re-tracing in the test was flaky — clicks sometimes
 // landed before the page settled (Office 3 read 21 or 29 sq ft).
-const PRINTED_TRUTH = { 'HOBBY ROOM': 370, 'OFFICE 3': 21, 'COMMUNITY CENTRE': 388 };
+// 2026-12-22: fills now run through dimension lines, so these are the whole
+// rooms, measured again by hand from wall face to wall face (they were the
+// parts between dimension lines: 370, 21 and 388). The Community Centre
+// includes the kitchen and storage open to it.
+const PRINTED_TRUTH = { 'HOBBY ROOM': 528, 'OFFICE 3': 81, 'COMMUNITY CENTRE': 1750 };
 const ROOMS = [
   {
     name: 'HOBBY ROOM',
-    // The fill is bounded by the line across the room's upper third, so
-    // trace that region (the printed 8690 x 2835 dims cover a different
-    // part of this irregular room).
     trace: [[585, 339], [686, 339], [686, 427], [635, 427], [585, 376]],
     click: [620, 400],
     tol: 0.15,
   },
   {
     name: 'OFFICE 3',
-    // a dimension line and a vertical line split the office; the fill
-    // (and trace) is the part right of the line and above the dimension
     trace: [[717, 317], [740, 317], [740, 336], [717, 336]],
     click: [735, 330],
     tol: 0.25,
   },
   {
     name: 'COMMUNITY CENTRE',
-    // the bounded hall the click fills (part of the bigger centre block)
     trace: [[377, 535], [510, 535], [510, 595], [377, 595]],
     click: [465, 570],
     tol: 0.25,

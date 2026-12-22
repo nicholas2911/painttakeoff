@@ -282,6 +282,10 @@ await page.evaluate(() => {
       try { localStorage.setItem(`zz-fill-${i++}`, chunk); } catch { break; }
     }
   }
+  // A new key needs room for its name too: fill the last few characters.
+  for (let last = localStorage.getItem('zz-fill-0') ?? ''; ; ) {
+    try { localStorage.setItem('zz-fill-0', (last += 'x')); } catch { break; }
+  }
 });
 await page.mouse.click(...at([620, 400]), { button: 'right' });
 await menu.locator('.mm-name').fill('Hobby room 2');

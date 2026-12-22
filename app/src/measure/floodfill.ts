@@ -324,19 +324,22 @@ export function floodFillFromBarrier(
   // Bad start (inside a tiny pocket like a letter counter): retry from
   // nearby open pixels until a real region is found.
   let best = first;
-  outer: for (let r = 2; r <= 16; r += 2) {
+  let bestN = first ? countMask(first.data) : 0;
+  // Most of these starts land in a pocket already tried: skip them.
+  const tried = first ? first.data.slice() : new Uint8Array(w * h);
+  for (let r = 2; r <= 16; r += 2) {
     for (let dy = -r; dy <= r; dy += 2) {
       for (let dx = -r; dx <= r; dx += 2) {
         if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue; // ring only
-        const m = tryFill(barrier, w, h, Math.floor(sx) + dx, Math.floor(sy) + dy);
-        if (m) {
-          const c = countMask(m.data);
-          if (c >= 200) return m;
-          if (!best || c > countMask(best.data)) best = m;
-        }
+        const start = openPixel(barrier, w, h, Math.floor(sx) + dx, Math.floor(sy) + dy);
+        if (start < 0 || tried[start]) continue;
+        const m = fillFromPixel(barrier, w, h, start);
+        let c = 0;
+        for (let i = 0; i < m.data.length; i++) if (m.data[i]) c++, (tried[i] = 1);
+        if (c >= 200) return m;
+        if (!best || c > bestN) [best, bestN] = [m, c];
       }
     }
-    if (best && countMask(best.data) >= 200) break outer;
   }
   return best;
 }
@@ -347,15 +350,15 @@ function countMask(m: Uint8Array): number {
   return c;
 }
 
-function tryFill(
-  barrier: Uint8Array,
-  w: number,
-  h: number,
-  sx: number,
-  sy: number,
-): FillMask | null {
-  const n = w * h;
-  if (sx < 0 || sy < 0 || sx >= w || sy >= h) return null;
+/** Fill from this pixel, or the nearest open one when it's on a line. */
+function tryFill(barrier: Uint8Array, w: number, h: number, sx: number, sy: number): FillMask | null {
+  const start = openPixel(barrier, w, h, sx, sy);
+  return start < 0 ? null : fillFromPixel(barrier, w, h, start);
+}
+
+/** Index of the open pixel at or nearest (sx, sy), or -1. */
+function openPixel(barrier: Uint8Array, w: number, h: number, sx: number, sy: number): number {
+  if (sx < 0 || sy < 0 || sx >= w || sy >= h) return -1;
   let start = sy * w + sx;
   if (barrier[start]) {
     // Clicked on a line/wall mass — nudge to a nearby open pixel.
@@ -373,9 +376,14 @@ function tryFill(
         }
       }
     }
-    if (found === -1) return null;
     start = found;
   }
+  return start;
+}
+
+/** Everything open that connects to pixel `start`. */
+export function fillFromPixel(barrier: Uint8Array, w: number, h: number, start: number): FillMask {
+  const n = w * h;
   const mask = new Uint8Array(n);
   const stack = new Int32Array(n);
   let top = 0;

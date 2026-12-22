@@ -37,9 +37,6 @@ export interface ViewerHandle {
   zoomBy(factor: number): void;
   /** Full-page raster at a working resolution (for Quick Area flood fill). */
   getPageRaster(maxDim?: number): Promise<PageRaster | null>;
-  /** Uncached render at an exact scale (pixels per page point), original
-   *  orientation — for symbol counting, which needs a sharper page. */
-  getRasterAt(scale: number): Promise<PageRaster | null>;
   /** Page size in page points (original orientation), or null. */
   pageSize(): { w: number; h: number } | null;
 }
@@ -222,22 +219,6 @@ const Viewer = forwardRef<ViewerHandle, ViewerProps>(function Viewer(props, ref)
       const raster = { canvas, pointsPerPixel: 1 / scale, pageW: dims.w, pageH: dims.h };
       rasterCache.current = { page, raster };
       return raster;
-    },
-    async getRasterAt(scale: number) {
-      const page = pageRef.current;
-      const dims = baseDimsRef.current;
-      if (!page || dims.w === 0) return null;
-      const canvas = document.createElement('canvas');
-      canvas.width = Math.max(1, Math.round(dims.w * scale));
-      canvas.height = Math.max(1, Math.round(dims.h * scale));
-      const ctx = canvas.getContext('2d', { willReadFrequently: true });
-      if (!ctx) return null;
-      await page.render({
-        canvasContext: ctx,
-        viewport: page.getViewport({ scale }),
-        background: '#ffffff',
-      }).promise;
-      return { canvas, pointsPerPixel: 1 / scale, pageW: dims.w, pageH: dims.h };
     },
     pageSize() {
       const dims = baseDimsRef.current;

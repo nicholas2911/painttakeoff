@@ -132,3 +132,44 @@ none 23 — every "none" is a fill that was itself wrong (0.02–0.5× or
 1.6–79× the truth), never a good fill whose label was missed. "2+ printed
 areas in a fill that's also >10% too big" flags a leak: 2/68 bad fills,
 0/22 false alarms.
+
+## Round 4 (2026-12-22): real construction sets
+
+A 136-sheet fire station (feet and inches, 1/8" = 1'-0") and a county house
+plan, opened in the app, plus the 307 corpus rooms and the friends' plan.
+
+**Quick Area.** Fills now run through lines that aren't walls: dashed grid
+lines, lone section lines, and dimension lines as long as the size printed on
+them (`pdf/planLines.ts`). A click stays on its own side of a wall. The door
+seal is 1.0 m (a US 3'-0" door with its frame is 0.98 m).
+
+| engine | corpus: found / ≤10% / ≤25% / leaks >1.5× |
+|---|---|
+| before | 218 / 39 / 72 / 33 |
+| now | 216 / 43 / 83 / 16 |
+
+- The friends' Community Centre fills whole (1,605 sq ft; 1,750 by hand). It
+  used to stop at dimension lines (362).
+- Sharper drawing (2,200 or 3,000 px) was no clear win and much slower.
+- The fire station's printed areas come from its code plan and are not the
+  floor between wall faces (room 112: 384 printed, about 299 by hand, 294
+  filled), so don't score against them.
+- Leaks left: closets 129 and 132 on that plan fill something else.
+
+**Count.** Drawn at up to 4 px a point instead of about 1.7, grey background
+left out, and copies compared by the plan's own text (`pdf/countText.ts`).
+Repeated printed tags at the default strictness:
+
+| sheet | printed | missed | extra |
+|---|---|---|---|
+| plumbing | 113 | 1 | 1 |
+| foundations | 95 | 0 | 0 |
+| power | 128 | 13 | 0 |
+
+The old drawing found hundreds of extra ones. Drawn symbols: 28 of 28 strip
+lights; of 25 occupancy sensors boxed one at a time, 19 gave exactly the right
+count (18 round or 7 square). Diffusers: 26 of 38 from a clean example, 12 from one
+with ducts across it.
+
+**Scale from dimensions.** A verdict now needs an exact fit or a clear
+majority. Lengths on seven sheets were within 0.3% of the drawings.

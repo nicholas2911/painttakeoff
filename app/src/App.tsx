@@ -50,7 +50,7 @@ import { loadPresets, savePresets, MAX_PRESETS, type ToolPreset } from './measur
 import { findTextAt, plausibleDimension } from './pdf/dimensions';
 import { readPageLines, readSheetScale, scaleNotesWithPos, scaleRatiosOnSheet, type SheetScale, type TextLine } from './pdf/scaleNotes';
 import ScaleAreaCard, { type DraftDimCheck, type ScaleAreaDraft } from './components/ScaleAreaCard';
-import { judgeScale, readDimensions, type DimMeasure } from './pdf/dimensionCheck';
+import { judgeScale, pageSegments, readDimensions, type DimMeasure } from './pdf/dimensionCheck';
 import { LOW_DPI, readScanInfo, type ScanInfo } from './pdf/scanCheck';
 import { areaLabelsFromLines, printedAreaInRoom, type AreaLabel } from './pdf/areaLabels';
 import { roomNameInRoom } from './pdf/roomNames';
@@ -87,7 +87,10 @@ import {
 } from './pdf/projectStore';
 import QuickAreaCard, { conventionAreas, matchConvention, type AreaConvention, type QaValues } from './components/QuickAreaCard';
 import CountCard from './components/CountCard';
-import { findSymbols, countRasterScale } from './measure/symbolMatch';
+import { findSymbols, countRasterScale, trimToInk, type InkRaster } from './measure/symbolMatch';
+import { exampleIsBlack, pageInk } from './pdf/pageInk';
+import { notWallLines } from './pdf/planLines';
+import { exampleText, isTypeText, keepSameText, pageWords, sameText, SAME_TEXT_THRESHOLD, type ExampleText, type PageWord } from './pdf/countText';
 import { followCount } from './measure/foundCounts';
 import OpeningPopover from './components/OpeningPopover';
 import HistoryPanel from './components/HistoryPanel';
@@ -251,7 +254,7 @@ export default function App() {
   const [customScaleOpen, setCustomScaleOpen] = useState(false);
   const [qa, setQa] = useState<QaSession | null>(null);
   /** Quick Area's prepared page (~20 MB of masks) — dropped on page change. */
-  const roomFinderRef = useRef<{ raster: PageRaster; finder: RoomFinder } | null>(null);
+  const roomFinderRef = useRef<{ raster: PageRaster; ppm: number | null; finder: RoomFinder } | null>(null);
   /** Room areas printed on the current page (read once per page). */
   const areaLabelsRef = useRef<{ key: string; labels: Promise<AreaLabel[]>; lines: Promise<TextLine[]> } | null>(null);
   /** The last room name Quick Area filled in by itself (a name you typed is kept). */
@@ -345,7 +348,9 @@ export default function App() {
   const [countProgress, setCountProgress] = useState<string | null>(null);
   const countStop = useRef(0);
   /** Sharp page raster kept between re-runs (dropped on leaving Count). */
-  const countImgRef = useRef<{ plan: unknown; page: number; scale: number; img: ImageData } | null>(null);
+  const countImgRef = useRef<{ plan: unknown; page: number; scale: number; noGrey: boolean; img: InkRaster; words: PageWord[] } | null>(null);
+  /** What the boxed example says, when its letters tell copies apart. */
+  const countTextRef = useRef<ExampleText | null>(null);
   /** Same point in displayed (rotated) page space, for placing the popover. */
   const [pendingOpeningShown, setPendingOpeningShown] = useState<PagePoint | null>(null);
   const [openingSizes, setOpeningSizes] = useState<OpeningSizes>(() => loadOpeningSizes());
@@ -1298,29 +1303,45 @@ export default function App() {
       const viewer = viewerRef.current;
       const size = viewer?.pageSize();
       if (!viewer || !size || !plan) return;
-      const scale = countRasterScale(box.w, box.h, size.w, size.h);
       setCountBusy(true);
       // Let "Counting…" paint before the (synchronous) search.
       await new Promise((r) => setTimeout(r, 30));
       try {
+        const pdfPage = await plan.doc.getPage(pageNum);
+        const { scanned } = await readScanInfo(pdfPage);
+        const scale = countRasterScale(box.w, box.h, size.w, size.h, scanned);
+        const rect = { x: box.x * scale, y: box.y * scale, w: box.w * scale, h: box.h * scale };
+        const noGrey = !scanned && (await exampleIsBlack(pdfPage, scale, rect));
         let cached = countImgRef.current;
-        if (!cached || cached.plan !== plan || cached.page !== pageNum || cached.scale !== scale) {
-          const r = await viewer.getRasterAt(scale);
-          const ctx = r?.canvas.getContext('2d');
-          if (!r || !ctx) return;
-          cached = { plan, page: pageNum, scale, img: ctx.getImageData(0, 0, r.canvas.width, r.canvas.height) };
+        if (!cached || cached.plan !== plan || cached.page !== pageNum || cached.scale !== scale || cached.noGrey !== noGrey) {
+          countImgRef.current = null; // let the old one go before drawing the next
+          cached = { plan, page: pageNum, scale, noGrey, img: await pageInk(pdfPage, scale, { noGrey }), words: await pageWords(pdfPage) };
           countImgRef.current = cached;
         }
-        const hits = findSymbols(
-          cached.img,
-          { x: box.x * scale, y: box.y * scale, w: box.w * scale, h: box.h * scale },
-          { threshold: COUNT_STEPS[step] },
-        );
+        // The plan's own letters settle look-alike tags ("FD", "WC"). Looser
+        // goes by the picture alone.
+        const { img, words } = cached;
+        const trimmed = step <= COUNT_DEFAULT_STEP ? trimToInk(img, rect) : null;
+        let text = trimmed && exampleText(words, { x: trimmed.x / scale, y: trimmed.y / scale, w: trimmed.w / scale, h: trimmed.h / scale });
+        let hits: PagePoint[];
+        if (text?.only) hits = sameText(words, text.only);
+        else {
+          const threshold = COUNT_STEPS[step];
+          const found = findSymbols(img, rect, { threshold: text ? SAME_TEXT_THRESHOLD : threshold }).map((h) => ({
+            score: h.score,
+            x: h.x / scale,
+            y: h.y / scale,
+          }));
+          if (text && !isTypeText(text, words, found)) text = null;
+          const kept = text ? keepSameText(text, words, found, threshold) : found.filter((h) => h.score <= threshold);
+          hits = kept.map(({ x, y }) => ({ x, y }));
+        }
+        countTextRef.current = text;
         if (hits.length === 0) {
           showToast('Nothing to count in that box — drag it around one symbol.');
           return;
         }
-        const points = hits.map((h) => ({ x: h.x / scale, y: h.y / scale }));
+        const points = hits;
         const items = activeMeasurements;
         let id = existingId;
         let next: Measurement[];
@@ -1356,6 +1377,7 @@ export default function App() {
       const src = (measurementsRef.current[run.page] ?? []).find((m) => m.id === run.id);
       if (!src || src.kind !== 'count') return;
       const token = ++countStop.current;
+      const text = countTextRef.current;
       const rect = { x: run.box.x * from.scale, y: run.box.y * from.scale, w: run.box.w * from.scale, h: run.box.h * from.scale };
       const found: string[] = [];
       let total = 0;
@@ -1368,16 +1390,21 @@ export default function App() {
           let points: PagePoint[] = [];
           try {
             const pdfPage = await plan.doc.getPage(n);
-            const viewport = pdfPage.getViewport({ scale: from.scale });
-            const canvas = document.createElement('canvas');
-            canvas.width = Math.max(1, Math.round(viewport.width));
-            canvas.height = Math.max(1, Math.round(viewport.height));
-            const ctx = canvas.getContext('2d', { willReadFrequently: true });
-            if (!ctx) throw new Error('no canvas');
-            await pdfPage.render({ canvasContext: ctx, viewport, background: '#ffffff' }).promise;
-            if (token !== countStop.current) return;
-            const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
-            points = findSymbols(img, rect, { threshold: COUNT_STEPS[run.step] }, from.img).map((h) => ({ x: h.x / from.scale, y: h.y / from.scale }));
+            const words = text ? await pageWords(pdfPage) : [];
+            if (text?.only) points = sameText(words, text.only);
+            else {
+              const img = await pageInk(pdfPage, from.scale, { noGrey: from.noGrey });
+              if (token !== countStop.current) return;
+              const threshold = COUNT_STEPS[run.step];
+              const hits = findSymbols(img, rect, { threshold: text ? SAME_TEXT_THRESHOLD : threshold }, from.img).map((h) => ({
+                score: h.score,
+                x: h.x / from.scale,
+                y: h.y / from.scale,
+              }));
+              points = (text ? keepSameText(text, words, hits, threshold) : hits).map(({ x, y }) => ({ x, y }));
+            }
+            // Free the sheet's drawing list: a big set would pile them up.
+            pdfPage.cleanup();
           } catch {
             // One bad sheet (too big, damaged) doesn't stop the rest.
             failed++;
@@ -1777,12 +1804,19 @@ export default function App() {
         if (!qa || qa.sub === 'fill') {
           // One prepared finder per page raster: clicking a second room on
           // the same page skips the wall-map work entirely.
-          if (roomFinderRef.current?.raster !== raster) {
-            const img = ctx.getImageData(0, 0, raster.canvas.width, raster.canvas.height);
-            roomFinderRef.current = { raster, finder: prepareRoomFinder(img) };
-          }
           const ppm = pointsPerMeterAt(scale, p);
-          const room = roomFinderRef.current.finder.fillAt(bx, by, raster.pointsPerPixel, ppm);
+          let ready = roomFinderRef.current;
+          if (ready?.raster !== raster || ready.ppm !== ppm) {
+            const img = ctx.getImageData(0, 0, raster.canvas.width, raster.canvas.height);
+            // Grid, section and dimension lines cross rooms; they aren't walls.
+            const px = 1 / raster.pointsPerPixel;
+            const sheet = await plan.doc.getPage(pageNum);
+            const lines = ppm ? notWallLines(await pageSegments(sheet), ppm, 2 / px, await readDimensions(sheet)) : [];
+            const notWalls = lines.map((l) => ({ x0: l.x0 * px, y0: l.y0 * px, x1: l.x1 * px, y1: l.y1 * px }));
+            ready = { raster, ppm, finder: prepareRoomFinder(img, notWalls) };
+            roomFinderRef.current = ready;
+          }
+          const room = ready.finder.fillAt(bx, by, raster.pointsPerPixel, ppm);
           // Diagnostics: stash the cleaned barrier + fill as an image for tuning
           // (window.__qaBarrier in DevTools).
           if (room) {

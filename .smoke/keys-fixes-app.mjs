@@ -151,7 +151,7 @@ check('Esc closes the proposal, then the quote', (await backdrops()) === 0, `${a
 // Quick Area: Esc throws the room away
 await blurAll();
 await press('a', 300);
-await clickAt(0.5, 0.35);
+await clickAt(0.375, 0.267); // the hobby room
 await page.waitForSelector('.qa-card', { timeout: 15000 }).catch(() => {});
 const qaUp = (await page.locator('.qa-card').count()) === 1;
 await blurAll();

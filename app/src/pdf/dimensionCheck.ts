@@ -18,6 +18,8 @@ export interface Seg {
   y0: number;
   x1: number;
   y1: number;
+  /** Drawn with a dash pattern. */
+  dash?: boolean;
 }
 
 export interface DimText {
@@ -40,11 +42,15 @@ export interface DimMeasure {
    *  the text. A wall crossing a chain adds a wrong one; the sheet's
    *  dimensions vote out which is real. */
   spans: number[];
+  /** Where each of `spans` starts and ends along the text direction. */
+  ends: { a: number; b: number }[];
   /** Offset of the line across the text direction. */
   at: number;
 }
 
-/** Straight segments of the page's vector drawing (curves skipped). */
+/** Straight segments of the page's vector drawing (curves skipped). Only what
+ *  shows: clip boxes and white patches (CAD puts one behind each dimension's
+ *  text) have edges, but no lines. */
 export async function pageSegments(page: PDFPageProxy): Promise<Seg[]> {
   let ops;
   try {
@@ -55,26 +61,33 @@ export async function pageSegments(page: PDFPageProxy): Promise<Seg[]> {
   const vp = page.getViewport({ scale: 1 });
   const segs: Seg[] = [];
   let ctm: number[] = vp.transform.slice();
-  const stack: number[][] = [];
+  const stack: { ctm: number[]; dash: boolean; white: boolean }[] = [];
+  let dash = false;
+  let white = false; // fill colour
+  let path = 0; // where the path being drawn starts in segs
   const pt = (x: number, y: number) => {
     const p = Util.applyTransform([x, y], ctm);
     return p as [number, number];
   };
   const push = (a: [number, number], b: [number, number]) => {
-    if (a[0] !== b[0] || a[1] !== b[1]) segs.push({ x0: a[0], y0: a[1], x1: b[0], y1: b[1] });
+    if (a[0] !== b[0] || a[1] !== b[1]) segs.push({ x0: a[0], y0: a[1], x1: b[0], y1: b[1], ...(dash && { dash }) });
   };
   const { fnArray, argsArray } = ops;
   for (let i = 0; i < fnArray.length; i++) {
     const fn = fnArray[i];
     const args = argsArray[i];
-    if (fn === OPS.save) stack.push(ctm.slice());
-    else if (fn === OPS.restore) ctm = stack.pop() ?? ctm;
+    if (fn === OPS.save) stack.push({ ctm: ctm.slice(), dash, white });
+    else if (fn === OPS.restore) ({ ctm, dash, white } = stack.pop() ?? { ctm, dash, white });
+    else if (fn === OPS.setFillRGBColor) white = Array.from(args as ArrayLike<number>).every((c) => c >= 250);
+    else if (fn === OPS.endPath || (white && (fn === OPS.fill || fn === OPS.eoFill))) segs.length = Math.min(segs.length, path);
+    else if (fn === OPS.setDash) dash = (args?.[0] as number[] | undefined)?.some((d) => d > 0) ?? false;
     else if (fn === OPS.transform) ctm = Util.transform(ctm, args);
     else if (fn === OPS.paintFormXObjectBegin) {
-      stack.push(ctm.slice());
+      stack.push({ ctm: ctm.slice(), dash, white });
       if (Array.isArray(args?.[0]) && args[0].length === 6) ctm = Util.transform(ctm, args[0]);
-    } else if (fn === OPS.paintFormXObjectEnd) ctm = stack.pop() ?? ctm;
+    } else if (fn === OPS.paintFormXObjectEnd) ({ ctm, dash, white } = stack.pop() ?? { ctm, dash, white });
     else if (fn === OPS.constructPath) {
+      path = segs.length;
       const pops: number[] = args?.[0] ?? [];
       const coords: number[] = args?.[1] ?? [];
       let j = 0;
@@ -341,10 +354,11 @@ export function measureDimensions(texts: DimText[], segs: Seg[]): DimMeasure[] {
         .slice(0, 3);
       if (!lefts.includes(run.a)) lefts.push(run.a);
       if (!rights.includes(run.b)) rights.push(run.b);
-      const spans: number[] = [];
-      for (const l of lefts) for (const r of rights) if (r - l > d.fh) spans.push(r - l);
+      const ends: DimMeasure['ends'] = [];
+      for (const l of lefts) for (const r of rights) if (r - l > d.fh) ends.push({ a: l, b: r });
+      const spans = ends.map((e) => e.b - e.a);
       if (!spans.length) continue;
-      best = { dim: d, spans, at };
+      best = { dim: d, spans, ends, at };
       bestOff = off;
     }
     if (best) out.push(best);
@@ -362,6 +376,11 @@ export interface ScaleCheck {
   /** A few agreeing dimensions (text, metres, drawn length in points). */
   examples: { text: string; meters: number; spanPt: number }[];
 }
+
+/** On real sheets 87–100% of the agreeing dimensions fit this closely; where
+ *  the "dimensions" were ceiling heights, 44–55% did. */
+const EXACT_FIT = 0.005;
+const EXACT_SHARE = 0.7;
 
 /**
  * The scale the dimensions agree on. Each dimension offers a few possible
@@ -404,6 +423,11 @@ export function scaleFromDimensions(ms: DimMeasure[]): ScaleCheck | null {
   const agreeing = top.hit.map((i) => cands[i].reduce((b, x) => (Math.abs(x / top!.k - 1) < Math.abs(b / top!.k - 1) ? x : b)));
   agreeing.sort((p, q) => p - q);
   const k = agreeing[(agreeing.length / 2) | 0];
+  // A real scale fits nearly every dimension exactly (within half a percent);
+  // chance matches, from lines that aren't dimension lines, are spread out.
+  // (Where most of the sheet agrees it isn't chance: a sloppier drawing.)
+  const exact = agreeing.filter((x) => Math.abs(x / k - 1) <= EXACT_FIT).length;
+  if (exact < agreeing.length * EXACT_SHARE && agreeing.length < ms.length * 0.6) return null;
   // A rival scale (more than 6% away) backed by nearly as many OTHER
   // dimensions: no verdict.
   const inTop = new Set(top.hit);

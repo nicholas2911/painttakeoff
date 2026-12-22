@@ -2,7 +2,9 @@
  * the app's Viewer.getPageRaster (1600 px max side, inherent rotation, white
  * background) and runs the app's own Quick Area engine at page-space points. */
 import * as pdfjs from '../../app/node_modules/pdfjs-dist/build/pdf.mjs';
-import { fillRoomAt, roomNumbers, wallBands } from '../../app/src/measure/quickArea';
+import { prepareRoomFinder, roomNumbers, wallBands, type RoomFinder } from '../../app/src/measure/quickArea';
+import { pageSegments, readDimensions } from '../../app/src/pdf/dimensionCheck';
+import { notWallLines } from '../../app/src/pdf/planLines';
 import { perimeterEdges } from '../../app/src/measure/floodfill';
 import { readPageLines } from '../../app/src/pdf/scaleNotes';
 import { roomNameInRoom } from '../../app/src/pdf/roomNames';
@@ -43,12 +45,27 @@ async function pageRaster(n: number, fixedScale?: number) {
   return r;
 }
 
+// One finder per page, scale and engine (as in the app).
+let finder: { key: string; f: RoomFinder } | null = null;
+async function finderFor(r: { img: ImageData; scale: number }, pageNum: number, ppm: number, lines: boolean) {
+  const key = `${docUrl}|${pageNum}|${ppm}|${r.scale}|${lines}`;
+  if (finder?.key !== key) {
+    const s = r.scale;
+    const off = lines
+      ? notWallLines(await pageSegments(await doc.getPage(pageNum)), ppm, 2 / s, await readDimensions(await doc.getPage(pageNum))).map((l) => ({ x0: l.x0 * s, y0: l.y0 * s, x1: l.x1 * s, y1: l.y1 * s }))
+      : [];
+    finder = { key, f: prepareRoomFinder(r.img, off) };
+  }
+  return finder.f;
+}
+
 /** Try each page-space point in order; the first that lands inside a closed
  *  shape wins. Returns the fill's floor area (m²) and timing. */
-async function measure(url: string, pageNum: number, points: { x: number; y: number }[], pointsPerMeter: number, withImage: boolean, engine: 'current' | 'v083' | 'seal' = 'current') {
+async function measure(url: string, pageNum: number, points: { x: number; y: number }[], pointsPerMeter: number, withImage: boolean, engine: 'current' | 'v083' | 'seal' | 'nolines' = 'current', rasterMax?: number) {
   await open(url);
   const t0 = performance.now();
-  const r = await pageRaster(pageNum);
+  const vp1 = (await doc.getPage(pageNum)).getViewport({ scale: 1 });
+  const r = await pageRaster(pageNum, rasterMax && rasterMax / Math.max(vp1.width, vp1.height));
   const tRender = performance.now() - t0;
   for (let i = 0; i < points.length; i++) {
     const bx = points[i].x * r.scale;
@@ -60,7 +77,7 @@ async function measure(url: string, pageNum: number, points: { x: number; y: num
         ? fillRoomAtV083(r.img, bx, by, 1 / r.scale)
         : engine === 'seal'
           ? fillRoomAtSeal(r.img, bx, by, 1 / r.scale, pointsPerMeter)
-          : fillRoomAt(r.img, bx, by, 1 / r.scale, pointsPerMeter);
+          : (await finderFor(r, pageNum, pointsPerMeter, engine !== 'nolines')).fillAt(bx, by, 1 / r.scale, pointsPerMeter);
     const tFill = performance.now() - t1;
     if (!room) continue;
     const nums = roomNumbers({
@@ -85,7 +102,7 @@ async function measure(url: string, pageNum: number, points: { x: number; y: num
     let png: string | null = null;
     if (withImage) {
       let bandsDbg: { centre: Uint8Array; outside: Uint8Array } | undefined;
-      if ('cleaned' in room && engine === 'current') {
+      if ('cleaned' in room) {
         bandsDbg = { centre: new Uint8Array(room.area.data.length), outside: new Uint8Array(room.area.data.length) };
         wallBands(room.area.data, room.cleaned, r.img.width, r.img.height, pointsPerMeter * r.scale, bandsDbg);
       }
@@ -154,7 +171,7 @@ async function printedCheck(url: string, pageNum: number, points: { x: number; y
   const r = await pageRaster(pageNum);
   const labels = await readAreaLabels(await doc.getPage(pageNum));
   for (const pt of points) {
-    const room = fillRoomAt(r.img, pt.x * r.scale, pt.y * r.scale, 1 / r.scale, pointsPerMeter);
+    const room = (await finderFor(r, pageNum, pointsPerMeter, true)).fillAt(pt.x * r.scale, pt.y * r.scale, 1 / r.scale, pointsPerMeter);
     if (!room) continue;
     const hit = printedAreaInRoom(labels, room.area, pt);
     const near = labels.reduce((b, l) => (Math.hypot(l.x - pt.x, l.y - pt.y) < Math.hypot(b.x - pt.x, b.y - pt.y) ? l : b), labels[0]);
@@ -170,7 +187,7 @@ async function printedCheck(url: string, pageNum: number, points: { x: number; y
     }
     return { ok: true, labels: labels.length, hit: hit ? { text: hit.label.text, m2: hit.label.m2, rooms: hit.rooms } : null, dbg };
   }
-  return { ok: false, labels: labels.length, hit: null };
+  return { ok: false, labels: labels.length, hit: null, dbg: 'no room at the click' };
 }
 
 /** Symbol counting on a real page: box (page points) → matches, plus the
@@ -194,5 +211,29 @@ async function symbolCount(url: string, pageNum: number, box: { x: number; y: nu
   return { n: hits.length, ms, scale: r.scale, scores: hits.map((m) => +m.score.toFixed(2)), png: c.toDataURL('image/png') };
 }
 
-(window as any).bench = { measure, dumpRaster, printedCheck, symbolCount };
+/** A page with the lines Quick Area ignores drawn over it in red. */
+async function ignoredLines(url: string, pageNum: number, pointsPerMeter: number, rasterMax?: number, crop?: { x: number; y: number; w: number; h: number }) {
+  await open(url);
+  const vp = (await doc.getPage(pageNum)).getViewport({ scale: 1 });
+  const r = await pageRaster(pageNum, rasterMax && rasterMax / Math.max(vp.width, vp.height));
+  const lines = notWallLines(await pageSegments(await doc.getPage(pageNum)), pointsPerMeter, 2 / r.scale);
+  const a = crop ?? { x: 0, y: 0, w: vp.width, h: vp.height };
+  const c = document.createElement('canvas');
+  c.width = a.w * r.scale;
+  c.height = a.h * r.scale;
+  const ctx = c.getContext('2d')!;
+  ctx.translate(-a.x * r.scale, -a.y * r.scale);
+  ctx.drawImage(r.canvas, 0, 0);
+  ctx.strokeStyle = 'rgba(255,0,0,.7)';
+  ctx.lineWidth = 2;
+  for (const l of lines) {
+    ctx.beginPath();
+    ctx.moveTo(l.x0 * r.scale, l.y0 * r.scale);
+    ctx.lineTo(l.x1 * r.scale, l.y1 * r.scale);
+    ctx.stroke();
+  }
+  return { n: lines.length, png: c.toDataURL('image/png') };
+}
+
+(window as any).bench = { ignoredLines, measure, dumpRaster, printedCheck, symbolCount };
 (window as any).benchReady = true;

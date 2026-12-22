@@ -420,7 +420,7 @@ his friends test them on real jobs.
   rebar, forms, block, brick, lintels, ties, gravel, foam and the pump, are
   guesses. The Navy hours are old and from another kind of site.
 
-**HVAC — done (branch `phase-4-hvac`, 2026-12-22). The last trade:**
+**HVAC — done, in main (2026-12-22). The last trade:**
 - `tools/hvac/`: Supply, Return, Exhaust or fresh air and Flex duct;
   Refrigerant, Heating or chilled water and Condensate pipe; and counts linked
   to equipment, diffusers and grilles, dampers and controls.
@@ -452,9 +452,22 @@ his friends test them on real jobs.
   confirmed them), and the prices, wages, equipment and diffuser hours, and
   insulating speeds, which are guesses.
 
-**Next, now that every trade is built:** test all of them on real public plans
-found online (Nicholas's idea), checking quantities against the drawings' own
-dimensions and schedules. Keep those PDFs out of the repo.
+**Tested on real public plans (branch `real-plan-tests`, 2026-12-22):** all nine
+trades on a full fire station set (City of Madison, 136 sheets) and a San Diego
+County house set, against the drawings' own dimensions, tags and schedules.
+The PDFs stay out of the repo.
+- Right as built: scales read from the sheets, lengths, areas, and the
+  arithmetic from quantity to price.
+- Wrong, now fixed: Count found far too many small tags (it now looks closer
+  and reads the plan's letters); Quick Area stopped at grid, section and
+  dimension lines, leaked through US doors and could fill the room behind a
+  wall; a loose match of dimensions could confirm a wrong scale. Numbers in
+  `.smoke/bench/FINDINGS.md`, round 4.
+- Still weak: Count depends on the copy you box (one crossed by ducts or lines
+  finds fewer); small closets with shelves come out short or not at all; a
+  wide opening is not a door, so open rooms fill as one.
+- Not checked: prices, wages, hours, waste. A friend's past job with known
+  quantities would test those.
 
 ### Phase 5 — accounts and payments (only when Nicholas says go)
 Starts when the trade tools are good enough to beta test with other trades.
