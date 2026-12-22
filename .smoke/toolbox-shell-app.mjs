@@ -1,11 +1,9 @@
-/* Tool Box phase 2: the welcome screen, the tools on Home and the Tools
- * page (with its hidden developer switches).
- *  - The welcome shows at every launch in the real app; automated browsers
- *    skip it unless the address has ?welcome.
- *  - Home lists "Your tools" (Paint) and some of the coming trades.
- *  - The Tools page lists every trade; five clicks on the version number
- *    show the developer switches.
- * Usage: node toolbox-shell-app.mjs [--url=http://localhost:5199/]
+/* The beta's sign-in page, the tools on Home and the Tools page.
+ *  - Sign-in checks nothing, keeps what was typed, and doesn't come back
+ *    until Sign out. Automated browsers skip it unless the address has
+ *    ?welcome.
+ *  - Every tool is on; the Tools page hides the ones you don't use.
+ * Usage: node toolbox-shell-app.mjs [--url=http://localhost:5199/] [--shots=DIR]
  */
 import { chromium } from 'playwright-core';
 import { openPdf } from './helpers.mjs';
@@ -28,88 +26,112 @@ await page.goto(URL, { waitUntil: 'networkidle' });
 await page.evaluate(() => localStorage.clear());
 const withWelcome = URL.includes('?') ? `${URL}&welcome` : `${URL}?welcome`;
 
-// ---------- welcome ----------
-await page.goto(withWelcome, { waitUntil: 'networkidle' });
-check('the welcome screen shows at launch', await page.locator('.welcome').isVisible());
-check('…with the pitch', (await page.locator('.welcome-pitch h1').textContent()) === 'Measure the plans once. Price your trade.');
-const chips = await page.locator('.welcome-chip').allTextContents();
-check('…and every planned trade, Paint marked on', chips[0] === 'Paint' && chips.length === 10 && (await page.locator('.welcome-chip.on').allTextContents()).join() === 'Paint', chips.join('|'));
-check('…Get started has the focus', await page.evaluate(() => document.activeElement?.classList.contains('welcome-start')));
-check('…and says Welcome with no projects yet', (await page.locator('.welcome-card h2').textContent()) === 'Welcome');
-await page.keyboard.press('Enter');
-await page.waitForTimeout(300);
-check('Enter on Get started goes Home', (await page.locator('.welcome').count()) === 0 && (await page.locator('.dashboard .dash-greeting').isVisible()));
+const shots = process.argv.find((a) => a.startsWith('--shots='))?.slice(8);
+const shot = async (n) => { if (shots) await page.screenshot({ path: `${shots}/${n}.png` }); };
+const ALL = 'Paint,Walls & Ceilings,Flooring & Tile,General Contractor,Exterior,Electrical,Plumbing,Concrete & Masonry,HVAC';
+const store = (k) => page.evaluate((k) => localStorage.getItem(k), k);
+const signInShown = async () => (await page.locator('.welcome').count()) === 1;
+const start = () => page.goto(withWelcome, { waitUntil: 'networkidle' });
+const wide = (sel) => page.evaluate((s) => { const e = document.querySelector(s); return e ? e.scrollWidth - e.clientWidth : -1; }, sel);
 
-// A plan dropped on the welcome screen opens; Home comes next, not the welcome.
-await page.goto(withWelcome, { waitUntil: 'networkidle' });
+// ---------- sign in ----------
+await start();
+check('a new computer starts on the sign-in page', await signInShown());
+check('…with every tool marked on', (await page.locator('.welcome-chip.on').allTextContents()).join() === ALL);
+check('…no password box', (await page.locator('.welcome input[type=password]').count()) === 0);
+check('…typing starts in Email', await page.evaluate(() => document.activeElement?.type === 'email'));
+await shot('signin');
+await page.keyboard.press('Enter');
+check('nothing typed: it asks for an email or a name', (await signInShown()) && /Type your email or your name/.test((await page.locator('.welcome').textContent()) ?? ''));
+await page.getByLabel('Email').fill('not an email');
+await page.getByLabel('Your name').fill('  Sam Test ');
+await page.getByLabel(/^Company/).fill('Test Trades Ltd');
+await page.keyboard.press('Enter');
+await page.waitForSelector('.dash-greeting');
+check('anything typed is accepted', !(await signInShown()));
+check('Home says who is signed in', /Sam Test · Test Trades Ltd/.test((await page.locator('.dash-account').textContent()) ?? ''), await page.locator('.dash-account').textContent());
+check('the company goes on the business details', JSON.parse((await store('pt:v1:business')) ?? '{}').name === 'Test Trades Ltd');
+await shot('home-empty');
+await start();
+check('a restart stays signed in', !(await signInShown()) && /Sam Test/.test((await page.locator('.dash-account').textContent()) ?? ''));
+
+// ---------- a job, then sign out: nothing is lost ----------
 await openPdf(page, PDF);
 await page.getByRole('button', { name: 'Skip this' }).click({ timeout: 5000 }).catch(() => {});
-await page.locator('.titlebar button, .toolbar button').filter({ hasText: /^Home$/ }).first().click().catch(async () => {
-  await page.getByRole('button', { name: 'Home' }).first().click();
-});
-await page.waitForSelector('.dash-greeting', { timeout: 15000 });
-check('a plan opened from the welcome leads back to Home, not the welcome', (await page.locator('.welcome').count()) === 0);
-check('…where its project card is', (await page.locator('.dash-card').count()) === 1);
-check('…and Welcome back counts it next launch', await (async () => {
-  await page.goto(withWelcome, { waitUntil: 'networkidle' });
-  return /1 project on this computer/.test((await page.locator('.welcome-card').textContent()) ?? '') && (await page.locator('.welcome-card h2').textContent()) === 'Welcome back';
-})());
+check('a project has a tab for every tool', (await page.locator('.tool-tabs [role=tab]').count()) === 9);
+check('…and opens on Paint', (await page.locator('.tool-tabs [aria-selected=true]').textContent()) === 'Paint');
+await shot('project');
+await page.setViewportSize({ width: 1024, height: 700 });
+await page.waitForTimeout(300);
+check('…which fits a small window', (await wide('.toolbar')) <= 0, String(await wide('.toolbar')));
+await shot('project-small');
+await page.setViewportSize({ width: 1400, height: 900 });
+await page.getByRole('button', { name: 'Home' }).first().click();
+await page.waitForSelector('.dash-card');
+check('Home puts recent projects above the tools', await page.evaluate(() => document.querySelector('.dash-recent').getBoundingClientRect().top < document.querySelector('.dash-tools').getBoundingClientRect().top));
+await shot('home');
+await page.getByRole('button', { name: 'Sign out' }).click();
+check('Sign out goes to the sign-in page', await signInShown());
+check('…which says the project is still here', /project is still here/.test((await page.locator('.welcome').textContent()) ?? ''));
+check('…with the last details filled in', (await page.getByLabel('Your name').inputValue()) === 'Sam Test');
+await start();
+check('…and a restart asks again', await signInShown());
+await page.evaluate(() => { const b = JSON.parse(localStorage.getItem('pt:v1:business')); b.name = 'Kept Name Inc'; localStorage.setItem('pt:v1:business', JSON.stringify(b)); });
+await start();
+await page.getByLabel(/^Company/).fill('Other Co');
+await page.getByRole('button', { name: 'Sign in' }).click();
+await page.waitForSelector('.dash-card');
+check('signing in again keeps the project', (await page.locator('.dash-card').count()) === 1);
+check('…and leaves business details already typed alone', JSON.parse(await store('pt:v1:business')).name === 'Kept Name Inc');
+
+// Damaged saved data must not lock anyone out.
+await page.evaluate(() => localStorage.setItem('pt:v1:account', '{broken'));
+await start();
+check('a damaged sign-in just asks again', await signInShown());
+
+// Opening a plan is never held up by the sign-in page.
+await page.evaluate(() => localStorage.clear());
+await start();
+await openPdf(page, PDF);
+await page.getByRole('button', { name: 'Skip this' }).click({ timeout: 5000 }).catch(() => {});
+await page.getByRole('button', { name: 'Home' }).first().click();
+await page.waitForSelector('.dash-card');
+check('a plan opened before signing in leads Home, with Sign in on offer', (await page.getByRole('button', { name: 'Sign in' }).count()) === 1);
 await page.evaluate(() => localStorage.clear());
 
+// ---------- tools ----------
 await page.goto(URL, { waitUntil: 'networkidle' });
-check('automated runs skip the welcome', (await page.locator('.welcome').count()) === 0 && (await page.locator('.dash-greeting').isVisible()));
-
-// ---------- Home ----------
-const yours = page.locator('section.dash-tools');
-check('Home lists Your tools: Paint', (await yours.locator('.tool-card:not(.tool-card-add) strong').allTextContents()).join() === 'Paint');
-check('…on this computer, with what it does', /On this computer/.test((await yours.locator('.tool-card').first().textContent()) ?? '') && /Quotes, proposals and work orders/.test((await yours.textContent()) ?? ''));
-const more = await page.locator('section.dash-more .tool-more-item strong').allTextContents();
-check('Home shows four coming tools', more.join() === 'Walls & Ceilings,Flooring & Tile,General Contractor,Exterior', more.join('|'));
-check('…and a link to all eight', (await page.locator('.dash-more-link').textContent()) === 'All 8 coming tools');
-
-// ---------- Tools page ----------
-await yours.locator('.tool-card-add').click();
+check('automated runs skip the sign-in', !(await signInShown()));
+const mine = async () => (await page.locator('.dash-tools .tool-card strong').allTextContents()).join();
+check('Home lists every tool', (await mine()) === ALL, await mine());
+await page.getByRole('button', { name: 'Choose your tools' }).click();
 await page.waitForSelector('.tools-page');
-check('More tools opens the Tools page', (await page.locator('.tools-page .dash-greeting').textContent()) === 'Tools');
-check('…Paint is on and included', /On · included/.test((await page.locator('.tools-page .tool-card').first().textContent()) ?? ''));
-check('…eight trades are coming', (await page.locator('.tools-page .tool-more-item').count()) === 8);
-check('…no developer switches by default', (await page.locator('[data-testid=tools-dev]').count()) === 0);
-const version = page.locator('.tools-version');
-for (let i = 0; i < 4; i++) await version.click();
-check('…four clicks on the version do nothing', (await page.locator('[data-testid=tools-dev]').count()) === 0);
-await version.click();
-check('…the fifth shows the developer switches', await page.locator('[data-testid=tools-dev]').isVisible());
-check('…which list the built tools', /Built so far: Paint, Walls & Ceilings, Flooring & Tile, General Contractor, Exterior, Electrical, Plumbing, Concrete & Masonry, HVAC/.test((await page.locator('[data-testid=tools-dev]').textContent()) ?? ''));
-check('…and stay on after a restart', await page.evaluate(() => localStorage.getItem('pt:v1:dev-tools') === '1'));
-await page.getByRole('button', { name: 'Hide developer switches' }).click();
-check('Hide turns them off again', (await page.locator('[data-testid=tools-dev]').count()) === 0 && (await page.evaluate(() => localStorage.getItem('pt:v1:dev-tools'))) === null);
+await shot('tools');
+check('the Tools page has a switch for each but Paint', (await page.locator('.tools-page input[type=checkbox]').count()) === 8);
+await page.getByLabel('Show Plumbing').uncheck();
+await page.getByLabel('Show HVAC').uncheck();
+await page.getByRole('button', { name: 'Restart to use the change' }).click();
+await page.waitForSelector('.dash-tools');
+check('hidden tools leave Home', (await mine()) === ALL.replace(',Plumbing', '').replace(',HVAC', '') + ',More tools', await mine());
+await page.locator('.tool-card-add').click();
+await page.getByLabel('Show Plumbing').check();
+await page.getByLabel('Show HVAC').check();
+check('all shown again goes back to the starting setting', (await store('pt:v1:tools-on')) === null);
 await page.keyboard.press('Escape');
-await page.waitForTimeout(200);
-check('Esc on the Tools page goes back Home', (await page.locator('.tools-page').count()) === 0 && (await page.locator('section.dash-tools').isVisible()));
-await page.locator('.dash-more-link').click();
-await page.getByRole('button', { name: '← Home' }).click();
-check('← Home goes back too', (await page.locator('section.dash-tools').isVisible()));
+check('Esc goes back Home', (await page.locator('.tools-page').count()) === 0);
 
-// ---------- small screens ----------
+// ---------- small screen, dark ----------
 await page.setViewportSize({ width: 800, height: 600 });
-await page.goto(withWelcome, { waitUntil: 'networkidle' });
-const wide = (sel) => page.evaluate((s) => { const e = document.querySelector(s); return e ? e.scrollWidth - e.clientWidth : -1; }, sel);
-check('welcome fits 800×600 without sideways scrolling', (await wide('.welcome')) === 0, String(await wide('.welcome')));
-check('…and Get started is reachable', await page.locator('.welcome-start').isVisible());
-await page.locator('.welcome-start').click();
-await page.locator('.dash-more-link').click();
-check('Tools page fits 800×600 without sideways scrolling', (await wide('.tools-page')) === 0, String(await wide('.tools-page')));
-
-// ---------- dark theme ----------
+await start();
+check('sign-in fits 800×600 without sideways scrolling', (await wide('.welcome')) === 0);
+await page.getByLabel('Your name').fill('A');
+await page.getByRole('button', { name: 'Sign in' }).click();
+await page.getByRole('button', { name: 'Choose your tools' }).click();
+check('Tools page fits 800×600 too', (await wide('.tools-page')) === 0);
 await page.setViewportSize({ width: 1400, height: 900 });
-await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'dark'));
-await page.goto(withWelcome, { waitUntil: 'networkidle' });
-await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'dark'));
-const contrast = await page.evaluate(() => {
-  const b = getComputedStyle(document.querySelector('.welcome-brand'));
-  return b.backgroundColor !== b.color;
-});
-check('dark theme: the welcome brand panel keeps readable text', contrast);
+await page.evaluate(() => { localStorage.clear(); localStorage.setItem('pt:v1:theme', 'dark'); });
+await start();
+await shot('signin-dark');
 
 check('no page errors', pageErrors.length === 0, pageErrors.join(' | '));
 await browser.close();

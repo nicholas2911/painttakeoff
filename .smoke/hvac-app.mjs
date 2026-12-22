@@ -49,11 +49,11 @@ const saved = () => page.evaluate(() => {
 const jobRow = () => page.evaluate(() => { const k = Object.keys(localStorage).find((x) => x.startsWith('pt:v1:hvac:')); return k ? JSON.parse(localStorage.getItem(k)) : null; });
 
 check('HVAC is one of your tools', (await page.locator('.dash-tools .tool-card:not(.tool-card-add) strong').allTextContents()).at(-1) === 'HVAC');
-check('every tool on: Home announces nothing more', (await page.locator('.tool-more-item, .tool-card-add').count()) === 0 && (await text('.dash-more-link')) === 'See your tools' && !/All 0/.test(await text('body')), await text('.dash-more'));
+check('every tool on: Home offers no hidden ones', (await page.locator('.tool-card-add').count()) === 0);
 await shot('home');
-await page.locator('.dash-more-link').click();
+await page.getByRole('button', { name: 'Choose your tools' }).click();
 await page.locator('.tools-page').waitFor();
-check('…nor does the Tools page', (await page.locator('.tools-page .tool-more-item').count()) === 0 && !/Coming to the Tool Box|on the way/.test(await text('.tools-page')));
+check('…and all are ticked on the Tools page', (await page.locator('.tools-page input:checked').count()) === 8);
 await shot('tools');
 await page.getByRole('button', { name: '← Home' }).click();
 await openPdf(page, PDF);

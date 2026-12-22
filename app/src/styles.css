@@ -2036,7 +2036,7 @@ body {
 .dash-inner {
   max-width: 1050px;
   margin: 0 auto;
-  padding: 64px 48px 40px;
+  padding: 36px 48px 40px;
 }
 
 .dash-greeting {
@@ -2118,7 +2118,10 @@ body {
 }
 
 .dash-recent {
-  margin-top: 38px;
+  margin-top: 0;
+}
+.whatsnew + .dash-recent {
+  margin-top: 32px;
 }
 
 .dash-recent-title {
@@ -4513,10 +4516,6 @@ input[type='range'] {
   border-color: var(--on-accent);
   font-weight: 600;
 }
-.welcome-chip.more {
-  border-style: dashed;
-  opacity: 0.75;
-}
 .welcome-side {
   flex: 1 1 440px;
   display: flex;
@@ -4559,6 +4558,23 @@ input[type='range'] {
 }
 .welcome-start:hover {
   background: var(--accent-strong);
+}
+.welcome-card .np-field {
+  margin: 0;
+}
+.welcome-ask {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--danger);
+}
+.dash-account {
+  display: flex;
+  justify-content: flex-end;
+  align-items: baseline;
+  gap: 12px;
+  font-size: 13px;
+  color: var(--text-dim);
 }
 .welcome-note {
   font-size: 13px;
@@ -4661,27 +4677,6 @@ input[type='range'] {
   font-size: 26px;
   line-height: 1;
 }
-.tool-more {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
-  gap: 12px;
-}
-.tool-more-item {
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: 14px;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  background: var(--bg-raised);
-}
-.tool-more-item strong {
-  font-size: 14px;
-}
-.tool-more-item span {
-  font-size: 12px;
-  color: var(--text-dim);
-}
 .dash-more-link {
   margin-top: 10px;
   background: none;
@@ -4707,21 +4702,18 @@ input[type='range'] {
   font-size: 13px;
   color: var(--text-dim);
 }
-.tools-dev {
-  margin-top: 28px;
-  padding: 4px 18px 18px;
-  border: 1px dashed var(--border-strong);
-  border-radius: var(--radius-lg);
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 10px;
+.tool-card-switch {
+  width: 18px;
+  height: 18px;
+  margin: 0 0 0 auto;
+  align-self: flex-start;
+  accent-color: var(--accent);
 }
-.tools-dev-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 14px;
+.tools-page .tool-card.off {
+  opacity: 0.6;
+}
+.tools-apply {
+  margin-top: 20px;
 }
 .tools-version {
   display: block;

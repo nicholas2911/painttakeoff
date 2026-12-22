@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { ProjectMeta } from '../pdf/projectStore';
+import type { Account } from '../account';
 import { FolderIcon, MeasureIcon, RollerIcon, RulerIcon, ToolBoxIcon } from './icons';
 import { catalogue } from '../tools/catalogue';
 import { toolsOn } from '../tools/switches';
@@ -79,6 +80,12 @@ const WHATS_NEW: Record<string, string[]> = {
     'Outside work: siding, fascia, soffit and decks, each at its own Price Book rate. Interior walls can count both sides, and Quick Area names rooms from the plan.',
     'Quotes get sundries and overhead lines and Good / Better / Best options on the proposal. Save a job as a template, back a project up to one file, and see “Saved” in the corner.',
   ],
+  '0.10.0': [
+    'Beta: eight more trades are open. Walls & Ceilings, Flooring & Tile, General Contractor, Exterior, Electrical, Plumbing, Concrete & Masonry and HVAC each price the plan you measured. Pick one with the tabs at the top. Their starting prices and hours are guesses to replace with your own. Tools you don’t use can be hidden: Home, “Choose your tools”.',
+    'Count tells look-alike symbols apart, offers the near matches to add, and can search the other sheets.',
+    'Quick Area follows walls and doors better on real drawings. Still check each room before you price it.',
+    'Sign in once and you stay signed in. No password, and what you type stays on this computer.',
+  ],
 };
 
 const TIPS = [
@@ -110,6 +117,8 @@ export default function Dashboard(props: {
   onDeleteProject(id: string): void;
   /** The Tools page: what's on, what's coming. */
   onOpenTools(): void;
+  account: Account | null;
+  onSignOut(): void;
 }) {
   const empty = props.projects.length === 0;
   const [query, setQuery] = useState('');
@@ -126,14 +135,19 @@ export default function Dashboard(props: {
   // not showing the card for a version that hasn't gotten its own entry yet.
   const notes = WHATS_NEW[pkg.version];
   const mine = toolsOn();
-  // Not yours yet: built-but-off tools too (they can't be bought until
-  // accounts, phase 5), so a painter still sees Walls & Ceilings coming.
-  const coming = catalogue().filter((t) => !mine.some((m) => m.id === t.id));
+  // Hidden on the Tools page, to bring back.
+  const hidden = catalogue().filter((t) => !mine.some((m) => m.id === t.id));
 
   return (
     <div className="dashboard">
       <div className="dash-hero">
         <div className="dash-inner">
+          <div className="dash-account">
+            {props.account && <span>{[props.account.name || props.account.email, props.account.company].filter(Boolean).join(' · ')}</span>}
+            <button type="button" className="dash-more-link" onClick={props.onSignOut} title={props.account ? 'Your projects stay on this computer' : undefined}>
+              {props.account ? 'Sign out' : 'Sign in'}
+            </button>
+          </div>
           <h1 className="dash-greeting">{greeting()}</h1>
           <p className="dash-sub">What are we quoting today?</p>
           <button className="big-open-button" onClick={props.onNewProject}>
@@ -187,31 +201,6 @@ export default function Dashboard(props: {
             </div>
           </div>
         )}
-
-        <section className="dash-tools" aria-label="Your tools">
-          <h2 className="dash-section-title">Your tools</h2>
-          <div className="tool-cards">
-            {mine.map((t) => (
-              <div key={t.id} className="tool-card">
-                <div className="tool-card-head">
-                  <span className="tool-card-icon">{t.id === 'paint' ? <RollerIcon size={22} /> : <ToolBoxIcon size={22} />}</span>
-                  <div>
-                    <strong>{t.name}</strong>
-                    <span className="tool-card-status">On this computer</span>
-                  </div>
-                </div>
-                <p>{t.blurb}</p>
-              </div>
-            ))}
-            {coming.length > 0 && (
-              <button type="button" className="tool-card tool-card-add" onClick={props.onOpenTools}>
-                <span className="tool-card-plus" aria-hidden="true">+</span>
-                <strong>More tools</strong>
-                <span>See the trades on the way</span>
-              </button>
-            )}
-          </div>
-        </section>
 
         {!empty && (
           <div className="dash-recent">
@@ -276,22 +265,34 @@ export default function Dashboard(props: {
           </div>
         )}
 
-        <section className="dash-more" aria-label="More tools">
-          {coming.length > 0 && (
-            <>
-              <h2 className="dash-section-title">More tools for your Tool Box</h2>
-              <div className="tool-more">
-                {coming.slice(0, 4).map((t) => (
-                  <div key={t.id} className="tool-more-item">
+        <section className="dash-tools" aria-label="Your tools">
+          <h2 className="dash-section-title">Your tools</h2>
+          <div className="tool-cards">
+            {mine.map((t) => (
+              <div key={t.id} className="tool-card">
+                <div className="tool-card-head">
+                  <span className="tool-card-icon">{t.id === 'paint' ? <RollerIcon size={22} /> : <ToolBoxIcon size={22} />}</span>
+                  <div>
                     <strong>{t.name}</strong>
-                    <span>{t.blurb}</span>
+                    <span className="tool-card-status">On this computer</span>
                   </div>
-                ))}
+                </div>
+                <p>{t.blurb}</p>
               </div>
-            </>
-          )}
+            ))}
+            {hidden.length > 0 && (
+              <button type="button" className="tool-card tool-card-add" onClick={props.onOpenTools}>
+                <span className="tool-card-plus" aria-hidden="true">+</span>
+                <strong>More tools</strong>
+                <span>{hidden.length} hidden</span>
+              </button>
+            )}
+          </div>
+        </section>
+
+        <section className="dash-more">
           <button type="button" className="dash-more-link" onClick={props.onOpenTools}>
-            {coming.length > 0 ? `All ${coming.length} coming tools` : 'See your tools'}
+            Choose your tools
           </button>
         </section>
 

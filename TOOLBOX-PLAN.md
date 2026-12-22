@@ -473,6 +473,23 @@ The PDFs stay out of the repo.
 - Not checked: prices, wages, hours, waste. A friend's past job with known
   quantities would test those.
 
+### Beta — 0.10.0 (branch `beta-0.10`, 2026-12-22)
+Nicholas: release to everyone from main and fix bugs from there; every tool
+open; a sign-in that checks nothing and is remembered.
+- **Sign-in** (`account.ts`, `components/Welcome.tsx`): email, name, company,
+  kept in `pt:v1:account` on the computer. It shows until someone signs in, then
+  not again until Sign out (this replaces "the welcome at every launch"). The
+  company fills in the business name if that is empty. No password on purpose:
+  nothing would check it, and it would be stored in plain text. Nothing is sent,
+  so we can't see who signed in. Opening a plan is never held up by it.
+- **Every tool is on.** `pt:v1:tools-on` is only written once someone hides a
+  tool on the Tools page ("Choose your tools"); Paint can't be hidden. The hidden
+  developer switches are gone.
+- Home shows recent projects above the tools.
+- "What's new" now also shows for people who installed fresh and then updated.
+- `.smoke/update-from-old.mjs` makes a job in a packaged old version and opens it
+  in the new one, on a throwaway data folder. Run it before each release.
+
 ### Phase 5 — accounts and payments (only when Nicholas says go)
 Starts when the trade tools are good enough to beta test with other trades.
 - Website: sign-up, company, users/seats, add/cancel tools, trials, invoices.

@@ -40,8 +40,7 @@ const money = (s) => Number((s.match(/\$([\d,]+(?:\.\d\d)?)/)?.[1] ?? 'NaN').rep
 // ---------- Home with two tools ----------
 const yours = await page.locator('.dash-tools .tool-card:not(.tool-card-add) strong').allTextContents();
 check('Home: your tools are Paint and Walls & Ceilings', yours.join() === 'Paint,Walls & Ceilings', yours.join('|'));
-const more = await page.locator('.dash-more .tool-more-item strong').allTextContents();
-check('…and Walls & Ceilings is no longer "coming"', !more.includes('Walls & Ceilings') && more[0] === 'Flooring & Tile', more.join('|'));
+check('…and the tools left out are offered as hidden', /\d hidden/.test((await page.locator('.tool-card-add').textContent()) ?? ''));
 
 // ---------- a project ----------
 await page.setInputFiles('input[type=file]', PDF);

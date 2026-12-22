@@ -45,8 +45,7 @@ const tab = async (name) => { await page.locator('.tool-tabs').getByRole('tab', 
 
 const yours = await page.locator('.dash-tools .tool-card:not(.tool-card-add) strong').allTextContents();
 check('Home: Exterior is one of your tools', yours.join() === 'Paint,Walls & Ceilings,Flooring & Tile,General Contractor,Exterior', yours.join('|'));
-const more = await page.locator('.dash-more .tool-more-item strong').allTextContents();
-check('…Electrical is next "coming"', more[0] === 'Electrical' && !more.includes('Exterior'), more.join('|'));
+check('…and the tools left out are offered as hidden', /\d hidden/.test((await page.locator('.tool-card-add').textContent()) ?? ''));
 
 // ---------- a project ----------
 await page.setInputFiles('input[type=file]', PDF);

@@ -114,6 +114,7 @@ import { activeTool, choiceDef, setActiveTool, setToolsInUse, toolsInUse } from 
 import type { CardPage, ToolHost, ToolSession, TradePrice } from './tools/types';
 import { TOOL_SESSIONS } from './tools/sessions';
 import { toolsOn } from './tools/switches';
+import { loadAccount, signIn, signOut } from './account';
 
 // The trade tools switched on, read once at start-up. Each one's session
 // hook runs every render, so the list is fixed for the app's life (keeps
@@ -356,10 +357,12 @@ export default function App() {
   const [selectedPages, setSelectedPages] = useState<number[]>([]); // original 0-based indices
   const [newProjectFile, setNewProjectFile] = useState<File | null>(null);
   const [showNewProject, setShowNewProject] = useState(false);
-  // The welcome screen shows at every launch. Automated tests (the browser
-  // reports navigator.webdriver) skip it unless the address asks for it.
+  const [account, setAccount] = useState(loadAccount);
+  // The sign-in page shows until someone signs in, then not again until Sign
+  // out. Automated tests (the browser reports navigator.webdriver) skip it
+  // unless the address asks for it.
   const [welcomeOpen, setWelcomeOpen] = useState(
-    () => !navigator.webdriver || new URLSearchParams(window.location.search).has('welcome'),
+    () => !account && (!navigator.webdriver || new URLSearchParams(window.location.search).has('welcome')),
   );
   /** Home, or the Tools page. */
   const [homePage, setHomePage] = useState<'home' | 'tools'>('home');
@@ -2492,11 +2495,16 @@ export default function App() {
   // dashboard: just the project count — everything else was removed per user.
   const dashStats = useMemo(() => ({ projects: projects.length }), [projects]);
 
-  // "What's new" card: show once per version change (not on first install)
+  // "What's new" card: show once per version change (not on first install).
+  // No version noted but projects here: an update from before it was noted.
   const [whatsNew, setWhatsNew] = useState<boolean>(() => {
     try {
       const seen = localStorage.getItem('pt:v1:last-seen-version');
-      return seen !== null && seen !== pkg.version;
+      if (seen === null && projects.length === 0) {
+        localStorage.setItem('pt:v1:last-seen-version', pkg.version);
+        return false;
+      }
+      return seen !== pkg.version;
     } catch {
       return false;
     }
@@ -3504,11 +3512,33 @@ export default function App() {
           onClose={() => setHistoryOpen(false)}
         />
       )}
-      {!plan && welcomeOpen && <Welcome projectCount={projects.length} onStart={() => setWelcomeOpen(false)} />}
+      {!plan && welcomeOpen && (
+        <Welcome
+          projectCount={projects.length}
+          company={business.name}
+          onSignIn={(a) => {
+            const me = signIn(a);
+            setAccount(me);
+            // A company already typed under Your business is left alone.
+            if (me.company && !business.name) {
+              const b = { ...business, name: me.company };
+              setBusiness(b);
+              saveBusiness(b);
+            }
+            setWelcomeOpen(false);
+          }}
+        />
+      )}
       {!plan && !welcomeOpen && homePage === 'tools' && <ToolsPage onBack={() => setHomePage('home')} />}
       {!plan && !welcomeOpen && homePage === 'home' && (
         <Dashboard
           onOpenTools={() => setHomePage('tools')}
+          account={account}
+          onSignOut={() => {
+            signOut();
+            setAccount(null);
+            setWelcomeOpen(true);
+          }}
           projects={projects}
           projectStats={projectStats}
           stats={dashStats}

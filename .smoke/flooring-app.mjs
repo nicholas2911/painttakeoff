@@ -49,8 +49,7 @@ const tab = async (name) => {
 // ---------- Home with three tools ----------
 const yours = await page.locator('.dash-tools .tool-card:not(.tool-card-add) strong').allTextContents();
 check('Home: your tools are Paint, Walls & Ceilings and Flooring & Tile', yours.join() === 'Paint,Walls & Ceilings,Flooring & Tile', yours.join('|'));
-const more = await page.locator('.dash-more .tool-more-item strong').allTextContents();
-check('…General Contractor is next "coming"', !more.includes('Flooring & Tile') && more[0] === 'General Contractor', more.join('|'));
+check('…and the tools left out are offered as hidden', /\d hidden/.test((await page.locator('.tool-card-add').textContent()) ?? ''));
 
 // ---------- a project ----------
 await page.setInputFiles('input[type=file]', PDF);
