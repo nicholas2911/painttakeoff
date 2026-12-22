@@ -201,11 +201,15 @@ const MAX_CANDIDATES = 4000;
  * candidates with a loose threshold (±1 cell of slack is ±f pixels); each
  * candidate is then re-scored at full resolution with ±1 px of slack, which
  * is what tells a circle tag from a hexagon tag.
+ *
+ * `from` is the sheet the example is on when that isn't the one searched
+ * (both drawn at the same scale); the example is then not in the results.
  */
 export function findSymbols(
   img: RasterLike,
   rect: { x: number; y: number; w: number; h: number },
   opts: FindOptions = {},
+  from: RasterLike = img,
 ): SymbolMatch[] {
   const threshold = opts.threshold ?? 0.15;
   const maxMatches = opts.maxMatches ?? 500;
@@ -214,10 +218,10 @@ export function findSymbols(
   // Clamp the box, then trim it to the example's ink.
   const rx = Math.max(0, Math.floor(rect.x));
   const ry = Math.max(0, Math.floor(rect.y));
-  const rw = Math.min(W - rx, Math.ceil(rect.w));
-  const rh = Math.min(H - ry, Math.ceil(rect.h));
+  const rw = Math.min(from.width - rx, Math.ceil(rect.w));
+  const rh = Math.min(from.height - ry, Math.ceil(rect.h));
   if (rw < 3 || rh < 3) return [];
-  const box = inkOf(img, rx, ry, rw, rh);
+  const box = inkOf(from, rx, ry, rw, rh);
   let minX = rw, minY = rh, maxX = -1, maxY = -1, total = 0;
   for (let y = 0; y < rh; y++)
     for (let x = 0; x < rw; x++)
@@ -265,7 +269,7 @@ export function findSymbols(
   const inkIn = (x: number, y: number, w: number, h: number) =>
     integ[(y + h) * W1 + x + w] - integ[y * W1 + x + w] - integ[(y + h) * W1 + x] + integ[y * W1 + x];
 
-  const temps = orientations({ m: inkOf(img, tx, ty, tw, th), w: tw, h: th }).map((o) => ({
+  const temps = orientations({ m: inkOf(from, tx, ty, tw, th), w: tw, h: th }).map((o) => ({
     coarse: coarseFrom(pool(o.m, o.w, o.h, f).m, Math.ceil(o.w / f), Math.ceil(o.h / f)),
     fine: fineFrom(o.m, o.w, o.h),
   }));

@@ -80,6 +80,8 @@ interface OverlayProps {
   onQuickAreaClick(p: PagePoint): void;
   /** p in stored page space; shown is the same point as displayed (rotated). */
   onOpeningClick(p: PagePoint, shown: PagePoint): void;
+  /** A count's colour, when the tool on screen gives it one. */
+  countColor?(m: Measurement): string | undefined;
   /** Count mode: a box dragged around one symbol (stored page space). */
   onCountBox?(a: PagePoint, b: PagePoint): void;
   /** Count mode: a plain click (add / remove a symbol on the active count). */
@@ -461,7 +463,7 @@ export default function Overlay(props: OverlayProps) {
         if (m.kind === 'area') continue; // Quick Area rooms render via their mask overlay
         if (m.kind === 'count') {
           const selected = interactive && m.id === props.selectedId;
-          const color = colorFor(m, props.dark);
+          const color = props.countColor?.(m) ?? colorFor(m, props.dark);
           ctx.strokeStyle = color;
           ctx.fillStyle = color;
           ctx.lineWidth = selected ? 2.5 : 1.5;

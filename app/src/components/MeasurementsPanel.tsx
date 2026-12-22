@@ -9,6 +9,7 @@ import type {
   OpeningSizes,
 } from '../measure/measureStore';
 import { wallSides } from '../measure/measureStore';
+import { activeTool } from '../tools/registry';
 import {
   formatArea,
   formatLength,
@@ -133,6 +134,8 @@ interface PanelProps {
   onSetHeight(id: string, meters: number): void;
   /** Trade tools' own bits: under each row, and above the list. */
   rowExtra?(m: Measurement): React.ReactNode;
+  /** A count's colour, when the tool on screen gives it one. */
+  countColor?(m: Measurement): string | undefined;
   panelExtra?: React.ReactNode;
   /** The line shown when a tool's section is the filter: its totals. */
   sectionNote?(sectionId: string, rows: Measurement[], all: Measurement[]): string;
@@ -303,7 +306,7 @@ export default function MeasurementsPanel(props: PanelProps) {
           startRename();
         }}
       >
-        {dotClass(m) !== '' && <span className={`mp-dot ${dotClass(m)}`} aria-hidden />}
+        {dotClass(m) !== '' && <span className={`mp-dot ${dotClass(m)}`} style={dotStyle(m)} aria-hidden />}
         {m.label}
       </span>
     );
@@ -318,6 +321,11 @@ export default function MeasurementsPanel(props: PanelProps) {
     if (m.kind === 'ceiling') return 'ceiling';
     if (m.kind === 'area') return 'room';
     return (m.purpose ?? 'wall') === 'trim' ? 'trim' : 'wall';
+  };
+
+  const dotStyle = (m: Measurement) => {
+    const background = props.countColor?.(m);
+    return background ? { background } : undefined;
   };
 
   /** One-line size for compact (cross-page) rows. */
@@ -496,7 +504,7 @@ export default function MeasurementsPanel(props: PanelProps) {
                         props.onSelect(m.id);
                       }}
                     >
-                      <span className={`mp-dot ${m.kind === 'opening' ? 'opening' : dotClass(m)}`} />
+                      <span className={`mp-dot ${m.kind === 'opening' ? 'opening' : dotClass(m)}`} style={dotStyle(m)} />
                       <span className="mp-label-static">{m.label}</span>
                       <span className="mp-value">{sizeOf(m)}</span>
                     </div>
@@ -606,7 +614,7 @@ export default function MeasurementsPanel(props: PanelProps) {
                   <div className="mp-row-top">
                     {labelOf(m)}
                     <span className="mp-value">× {m.points.length}</span>
-                    <select
+                    {!activeTool().ownCounts && <select
                       className="mp-assign mp-count-as"
                       value={m.countAs}
                       title="What this count is priced as"
@@ -617,13 +625,13 @@ export default function MeasurementsPanel(props: PanelProps) {
                       <option value="none">Just a tally</option>
                       <option value="door">Doors &amp; frames</option>
                       <option value="window">Window casings</option>
-                    </select>
+                    </select>}
                   </div>
-                  <span className="mp-sub">
+                  {!activeTool().ownCounts && <span className="mp-sub">
                     {m.countAs === 'none'
                       ? 'counted only — not priced'
                       : `priced as ${m.points.length} ${m.countAs === 'door' ? 'door' : 'window casing'}${m.points.length === 1 ? '' : 's'} (Doors & frames)`}
-                  </span>
+                  </span>}
                 </>
               )),
             )}

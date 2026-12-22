@@ -89,6 +89,7 @@ interface ViewerProps {
   onDeleteMeasurement(id: string): void;
   onQuickAreaClick(p: PagePoint): void;
   onOpeningClick(p: PagePoint, shown: PagePoint): void;
+  countColor?(m: Measurement): string | undefined;
   onCountBox?(a: PagePoint, b: PagePoint): void;
   onCountClick?(p: PagePoint, tolPage: number): void;
   scaleAreas?: { id: string; x: number; y: number; w: number; h: number; label: string }[];
@@ -579,6 +580,7 @@ const Viewer = forwardRef<ViewerHandle, ViewerProps>(function Viewer(props, ref)
           onDeleteMeasurement={props.onDeleteMeasurement}
           onQuickAreaClick={props.onQuickAreaClick}
           onOpeningClick={props.onOpeningClick}
+          countColor={props.countColor}
           onCountBox={props.onCountBox}
           onCountClick={props.onCountClick}
           scaleAreas={props.scaleAreas}

@@ -88,6 +88,7 @@ import {
 import QuickAreaCard, { conventionAreas, matchConvention, type AreaConvention, type QaValues } from './components/QuickAreaCard';
 import CountCard from './components/CountCard';
 import { findSymbols, countRasterScale } from './measure/symbolMatch';
+import { followCount } from './measure/foundCounts';
 import OpeningPopover from './components/OpeningPopover';
 import HistoryPanel from './components/HistoryPanel';
 import CardActionSheet from './components/CardActionSheet';
@@ -339,6 +340,10 @@ export default function App() {
    *  strictness rung — Stricter / Looser re-run it. */
   const [countRun, setCountRun] = useState<{ id: string; page: number; box: { x: number; y: number; w: number; h: number }; step: number } | null>(null);
   const [countBusy, setCountBusy] = useState(false);
+  /** Looking for the symbol on the other sheets: "Looking on sheet 3 of 10…".
+   *  Leaving Count or the project bumps the stop number, which ends it. */
+  const [countProgress, setCountProgress] = useState<string | null>(null);
+  const countStop = useRef(0);
   /** Sharp page raster kept between re-runs (dropped on leaving Count). */
   const countImgRef = useRef<{ plan: unknown; page: number; scale: number; img: ImageData } | null>(null);
   /** Same point in displayed (rotated) page space, for placing the popover. */
@@ -1268,21 +1273,23 @@ export default function App() {
   );
 
   /** Change one measurement on this page (trade tools use this for
-   *  their own data on it). */
+   *  their own data on it). The counts found from it on other sheets follow. */
   const editMeasurement = useCallback(
     (id: string, edit: (m: Measurement) => Measurement) => {
-      const items = (measurements[pageNum] ?? []).map((m) => (m.id === id ? edit(m) : m));
-      persistMeasurements(pageNum, items);
+      const items = measurements[pageNum] ?? [];
+      const before = items.find((m) => m.id === id);
+      if (!before) return;
+      const after = edit(before);
+      persistMeasurements(pageNum, items.map((m) => (m === before ? after : m)));
+      if (before.kind === 'count' && after.kind === 'count')
+        for (const [n, list] of followCount(measurementsRef.current, pageNum, before, after)) persistMeasurements(n, list);
     },
     [measurements, pageNum, persistMeasurements],
   );
 
   const renameMeasurement = useCallback(
-    (id: string, label: string) => {
-      const items = (measurements[pageNum] ?? []).map((m) => (m.id === id ? { ...m, label } : m));
-      persistMeasurements(pageNum, items);
-    },
-    [measurements, pageNum, persistMeasurements],
+    (id: string, label: string) => editMeasurement(id, (m) => ({ ...m, label })),
+    [editMeasurement],
   );
 
   // ---------- symbol counting ----------
@@ -1338,6 +1345,84 @@ export default function App() {
     [plan, pageNum, activeMeasurements, persistActive, showToast],
   );
 
+  /** Look for the symbol just counted on the project's other sheets. Each
+   *  sheet that has it gets its own count with the same name and tags; doing
+   *  it again replaces those. */
+  const countOtherSheets = useCallback(
+    async (sheets: number[]) => {
+      const run = countRun;
+      const from = countImgRef.current;
+      if (!run || !plan || !from || from.plan !== plan || from.page !== run.page || countBusy || scratchActive) return;
+      const src = (measurementsRef.current[run.page] ?? []).find((m) => m.id === run.id);
+      if (!src || src.kind !== 'count') return;
+      const token = ++countStop.current;
+      const rect = { x: run.box.x * from.scale, y: run.box.y * from.scale, w: run.box.w * from.scale, h: run.box.h * from.scale };
+      const found: string[] = [];
+      let total = 0;
+      let failed = 0;
+      setCountBusy(true);
+      try {
+        for (const [i, n] of sheets.entries()) {
+          setCountProgress(`Looking on sheet ${i + 1} of ${sheets.length}…`);
+          await new Promise((r) => setTimeout(r, 30));
+          let points: PagePoint[] = [];
+          try {
+            const pdfPage = await plan.doc.getPage(n);
+            const viewport = pdfPage.getViewport({ scale: from.scale });
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.max(1, Math.round(viewport.width));
+            canvas.height = Math.max(1, Math.round(viewport.height));
+            const ctx = canvas.getContext('2d', { willReadFrequently: true });
+            if (!ctx) throw new Error('no canvas');
+            await pdfPage.render({ canvasContext: ctx, viewport, background: '#ffffff' }).promise;
+            if (token !== countStop.current) return;
+            const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
+            points = findSymbols(img, rect, { threshold: COUNT_STEPS[run.step] }, from.img).map((h) => ({ x: h.x / from.scale, y: h.y / from.scale }));
+          } catch {
+            // One bad sheet (too big, damaged) doesn't stop the rest.
+            failed++;
+            continue;
+          }
+          if (token !== countStop.current) return;
+          // Named or linked to a device while this was looking: use that.
+          const now = (measurementsRef.current[run.page] ?? []).find((m) => m.id === run.id);
+          if (now?.kind !== 'count') return;
+          const before = measurementsRef.current[n] ?? [];
+          const old = before.find((m) => m.kind === 'count' && m.foundFrom === src.id);
+          if (!points.length && !old) continue;
+          const rest = before.filter((m) => m !== old);
+          persistMeasurements(
+            n,
+            points.length
+              ? [...rest, { ...now, id: old?.id ?? newId(), points, foundFrom: src.id, createdAt: Date.now() }]
+              : rest,
+          );
+          if (points.length) {
+            found.push(`${pageLabel(pagePropsMap, n)} (${points.length})`);
+            total += points.length;
+          }
+        }
+        const missed = failed ? ` ${failed} sheet${failed === 1 ? '' : 's'} couldn’t be read.` : '';
+        showToast(
+          (found.length
+            ? `Found ${total} more: ${found.slice(0, 4).join(', ')}${found.length > 4 ? ` and ${found.length - 4} more sheets` : ''}. Check them on each sheet.`
+            : 'None on the other sheets.') + missed,
+        );
+      } finally {
+        setCountProgress(null);
+        setCountBusy(false);
+      }
+    },
+    [countRun, plan, countBusy, scratchActive, persistMeasurements, pagePropsMap, showToast],
+  );
+  // Closing or switching the project ends a search under way.
+  useEffect(
+    () => () => {
+      countStop.current++;
+    },
+    [plan],
+  );
+
   const handleCountBox = useCallback(
     (a: PagePoint, b: PagePoint) => {
       if (countBusy) return;
@@ -1380,12 +1465,13 @@ export default function App() {
 
   const updateActiveCount = useCallback(
     (id: string, patch: Partial<Pick<CountMeasurement, 'label' | 'countAs'>>) => {
+      if (!scratchActive) return editMeasurement(id, (m) => (m.kind === 'count' ? { ...m, ...patch } : m));
       persistActive(
         pageNum,
         activeMeasurements.map((m) => (m.id === id && m.kind === 'count' ? { ...m, ...patch } : m)),
       );
     },
-    [activeMeasurements, persistActive, pageNum],
+    [activeMeasurements, persistActive, pageNum, scratchActive, editMeasurement],
   );
 
   const setMeasurementPurpose = useCallback(
@@ -1462,11 +1548,8 @@ export default function App() {
   );
 
   const setCountAs = useCallback(
-    (id: string, countAs: CountAs) => {
-      const items = (measurements[pageNum] ?? []).map((m) => (m.id === id && m.kind === 'count' ? { ...m, countAs } : m));
-      persistMeasurements(pageNum, items);
-    },
-    [measurements, pageNum, persistMeasurements],
+    (id: string, countAs: CountAs) => editMeasurement(id, (m) => (m.kind === 'count' ? { ...m, countAs } : m)),
+    [editMeasurement],
   );
 
   // ---------- Quick Area ----------
@@ -1989,6 +2072,7 @@ export default function App() {
         if (prev === 'count' && m !== 'count') {
           setCountRun(null);
           countImgRef.current = null;
+          countStop.current++;
         }
         if (prev === 'scaleArea' && m !== 'scaleArea') setScaleDraft(null);
         return m;
@@ -2110,6 +2194,7 @@ export default function App() {
   const tabIndex = Math.max(0, ON_TOOLS.findIndex((t) => t.id === toolTab));
   const trade = sessions[tabIndex];
   const tradeTool = ON_TOOLS[tabIndex];
+  const countColor = (m: Measurement) => (m.kind === 'count' ? trade.countColor?.(m)?.[theme] : undefined);
 
   // ---------- keyboard ----------
   useEffect(() => {
@@ -3230,6 +3315,7 @@ export default function App() {
             setPendingOpening(p);
             setPendingOpeningShown(shown);
           }}
+          countColor={countColor}
           onCountBox={handleCountBox}
           onCountClick={handleCountClick}
           scaleAreas={scale?.areas}
@@ -3299,6 +3385,7 @@ export default function App() {
             onToggleShowNames={() => setShowNamesOnPlan((v) => !v)}
             onSetHeight={setMeasurementHeight}
             rowExtra={(m) => (toolKnows(tradeTool, m) ? trade.rowExtra(m) : null)}
+            countColor={countColor}
             sectionNote={trade.sectionNote}
             panelExtra={trade.panelExtra}
             onSetOpeningSf={setOpeningSf}
@@ -3347,6 +3434,10 @@ export default function App() {
               openingDoors={activeMeasurements.filter((m) => m.kind === 'opening' && m.openType === 'door').length}
               pricingOn={trade.countsPriced}
               toolPricesCounts={tradeTool.pricesCounts}
+              picker={sel && !scratchActive && tradeTool.ownCounts ? trade.countPicker?.(sel) : undefined}
+              otherSheets={run && !scratchActive ? panelPages.length - 1 : 0}
+              progress={countProgress}
+              onOtherSheets={() => void countOtherSheets(panelPages.map((p) => p.pageNum).filter((n) => n !== pageNum))}
               onRename={(label) => sel && updateActiveCount(sel.id, { label })}
               onCountAs={(countAs) => sel && updateActiveCount(sel.id, { countAs })}
               onStricter={() => run && void runCount(run.box, run.step - 1, run.id)}

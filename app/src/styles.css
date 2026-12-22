@@ -2890,6 +2890,10 @@ body {
 .mp-dot.floors { background: #00838f; }
 .mp-dot.gc { background: #6b7a00; }
 .mp-dot.roof { background: #546e7a; }
+.mp-dot.wiring { background: #c2410c; }
+.mp-dot.c-homerun { background: #b91c1c; }
+.mp-dot.c-feeder { background: #7e22ce; }
+.mp-dot.c-lowvolt { background: #0369a1; }
 .mp-dot.c-gutter { background: #00695c; }
 .mp-dot.c-eave { background: #2e7d32; }
 .mp-dot.c-rake { background: #6a1b9a; }
@@ -2907,6 +2911,10 @@ body {
 [data-theme='dark'] .mp-dot.floors { background: #4dd0e1; }
 [data-theme='dark'] .mp-dot.gc { background: #c6d63a; }
 [data-theme='dark'] .mp-dot.roof { background: #90a4ae; }
+[data-theme='dark'] .mp-dot.wiring { background: #fb923c; }
+[data-theme='dark'] .mp-dot.c-homerun { background: #f87171; }
+[data-theme='dark'] .mp-dot.c-feeder { background: #c084fc; }
+[data-theme='dark'] .mp-dot.c-lowvolt { background: #38bdf8; }
 [data-theme='dark'] .mp-dot.c-gutter { background: #4db6ac; }
 [data-theme='dark'] .mp-dot.c-eave { background: #81c784; }
 [data-theme='dark'] .mp-dot.c-rake { background: #ce93d8; }
@@ -5019,4 +5027,51 @@ input[type='range'] {
   font: inherit;
   font-size: 13px;
   text-align: right;
+}
+
+/* ---------- Electrical (Tool Box phase 4) ---------- */
+.mp-code.el-device {
+  max-width: 190px;
+}
+.el-todo {
+  color: var(--warn);
+  font-style: normal;
+}
+.count-card .count-sheets {
+  width: 100%;
+}
+.el-job-modal {
+  width: min(1240px, 97vw);
+}
+.el-scroll {
+  overflow-x: auto;
+}
+.el-table select,
+.el-table input:not([type='checkbox']) {
+  min-width: 0;
+}
+.el-table input[aria-label='Name'] {
+  width: 100%;
+  min-width: 130px;
+}
+.el-table input.pc-code {
+  width: 56px;
+}
+.el-table select[aria-label='Drop wire'] {
+  width: 118px;
+}
+.el-table .wt-inches input,
+.el-table input[aria-label='Hours'],
+.el-table input[aria-label='Add'] {
+  width: 56px;
+}
+.el-table input[aria-label='Average per device'],
+.el-table input[aria-label='Height'] {
+  width: 62px;
+}
+.el-grid .el-breakers {
+  grid-column: span 2;
+}
+.el-breakers .tool {
+  margin-top: 6px;
 }

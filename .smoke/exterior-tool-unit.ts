@@ -6,7 +6,8 @@ import { aroundFt, estimate, iceCourses, roofWarnings, steepness, takeoff } from
 import { cornersOf, distanceTo, hipFactor, legsOf, slopeFactor, slopingSidesFt } from '../app/src/tools/exterior/geometry';
 import { EXTERIOR_DEFAULTS, loadExteriorPriceBook, saveExteriorPriceBook } from '../app/src/tools/exterior/priceBook';
 import { describeJob, jobForTemplate, parseJob, starterJob, withExterior, type ExteriorJob } from '../app/src/tools/exterior/job';
-import { RATE_PATHS, rateAt, withRate } from '../app/src/tools/exterior/views/ExteriorRatesModal';
+import { RATE_PATHS } from '../app/src/tools/exterior/views/ExteriorRatesModal';
+import { rateAt, withRate } from '../app/src/tools/shared/rates';
 import { exteriorTool } from '../app/src/tools/exterior';
 import { paintTool } from '../app/src/tools/paint';
 import { wallsTool } from '../app/src/tools/walls';
@@ -218,7 +219,7 @@ check('…and says what it keeps', describeJob(JSON.stringify(job())) === 'sidin
 check('a broken saved job starts fresh', parseJob('{oops').products.length === 5 && parseJob('null').pitch === 6);
 
 // ---------- the tool among the others ----------
-check('Exterior is the fifth tool', TOOLS[4] === exteriorTool && TOOLS.length === 5);
+check('Exterior is the fifth tool', TOOLS[4] === exteriorTool);
 const roofRun = run('ridge', [[0, 0], [10, 0]]);
 check('Paint and Exterior share siding; only Exterior prices roofs and gables', toolKnows(paintTool, wall) && toolKnows(exteriorTool, wall) && [front, face, roofRun].every((m) => toolKnows(exteriorTool, m) && ![paintTool, wallsTool, gcTool].some((x) => toolKnows(x, m))));
 setToolsInUse([paintTool, exteriorTool]);

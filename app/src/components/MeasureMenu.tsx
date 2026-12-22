@@ -151,7 +151,7 @@ export default function MeasureMenu(props: Props) {
           </select>
         </>
       )}
-      {m.kind === 'count' && (
+      {m.kind === 'count' && !activeTool().ownCounts && (
         <>
           <div className="mm-label">Priced as</div>
           <div className="mm-chips">

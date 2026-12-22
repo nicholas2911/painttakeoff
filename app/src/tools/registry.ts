@@ -13,9 +13,10 @@ import { wallsTool } from './walls';
 import { flooringTool } from './flooring';
 import { gcTool } from './gc';
 import { exteriorTool } from './exterior';
+import { electricalTool } from './electrical';
 
 /** Every built tool, in build order. */
-export const TOOLS: readonly TradeTool[] = [paintTool, wallsTool, flooringTool, gcTool, exteriorTool];
+export const TOOLS: readonly TradeTool[] = [paintTool, wallsTool, flooringTool, gcTool, exteriorTool, electricalTool];
 
 export function hasTool(id: ToolId): boolean {
   return TOOLS.some((t) => t.id === id);

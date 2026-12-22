@@ -1,0 +1,223 @@
+import type { ReactNode } from 'react';
+import { useEscape } from '../../useEscape';
+import { fmtMoney } from '../../money';
+import type { BusinessProfile } from '../../invoice/business';
+import { mergeMaterials, whole, type Scope, type Totals } from './lines';
+
+/** Small counts by the hundredth (2.35 squares), the rest whole. */
+const amount = (x: number) => (Number.isInteger(x) ? whole(x) : (Math.round(x * 100) / 100).toLocaleString('en-CA'));
+const hrs = (x: number) => `${x.toFixed(1)} hr`;
+
+/** A line to check before sending. */
+export function Warn(props: { children: ReactNode }) {
+  return <p className="we-note we-warn">{props.children}</p>;
+}
+
+/**
+ * A trade's estimate: letterhead, things to check, price by scope, the
+ * trade's own tables (children), the material list for the supplier and
+ * the labour hours. Prints as one document (Save as PDF).
+ */
+export default function EstimateDoc(props: {
+  business: BusinessProfile;
+  projectName: string;
+  client: string;
+  /** The trade: "Exterior". */
+  trade: string;
+  /** Its id, for the window's label and the price's test id. */
+  toolId: string;
+  scopes: readonly Scope[];
+  totals: Totals;
+  /** The price book is untouched: its numbers are starting values. */
+  starterRates: boolean;
+  /** Notes under the letterhead. */
+  notes: ReactNode;
+  /** Said when there is nothing to price. */
+  emptyText: string;
+  /** Said under the labour table. */
+  labourNote?: string;
+  /** The trade's own tables, after the price. */
+  children: ReactNode;
+  onOpenJob(): void;
+  onOpenRates(): void;
+  onSavePdf(): void;
+  onCreateInvoice(): void;
+  onClose(): void;
+}) {
+  const { scopes, totals: e } = props;
+  useEscape(props.onClose);
+  const today = new Date().toLocaleDateString('en-CA', { year: 'numeric', month: 'long', day: 'numeric' });
+  const materials = mergeMaterials(scopes.flatMap((s) => s.materials));
+  const labour = scopes.flatMap((s) => s.labour);
+  const empty = scopes.length === 0;
+
+  return (
+    <div className="modal-backdrop invoice-backdrop">
+      <div className="modal invoice-modal proposal-modal" role="dialog" aria-label={`${props.trade} estimate`}>
+        <div className="invoice-doc proposal-doc walls-estimate">
+          <div className="inv-header">
+            <div className="inv-from">
+              <div className="inv-company">{props.business.name || 'Your business name'}</div>
+              {props.business.phone && <div className="inv-from-line">{props.business.phone}</div>}
+            </div>
+            <div className="inv-meta">
+              <div className="inv-title">ESTIMATE</div>
+              <div className="inv-meta-row">
+                <span>Date</span>
+                <span>{today}</span>
+              </div>
+            </div>
+          </div>
+
+          <div className="inv-billto">
+            <div>
+              <div className="inv-billto-label">Project</div>
+              <div className="inv-billto-name">{props.projectName}</div>
+            </div>
+            {props.client && (
+              <div>
+                <div className="inv-billto-label">For</div>
+                <div className="inv-billto-name">{props.client}</div>
+              </div>
+            )}
+            <div>
+              <div className="inv-billto-label">Scope</div>
+              <div className="inv-billto-name">{props.trade}</div>
+            </div>
+          </div>
+
+          {props.starterRates && (
+            <Warn>
+              These prices use the <strong>starting rates</strong>. Set your own costs and crew rates (Rates…) before
+              you send this.
+            </Warn>
+          )}
+          {props.notes}
+
+          {empty ? (
+            <p className="prop-empty">{props.emptyText}</p>
+          ) : (
+            <>
+              <h3 className="prop-h">Price</h3>
+              <table className="inv-table we-table" aria-label="Price by scope">
+                <thead>
+                  <tr>
+                    <th>Scope</th>
+                    <th>Quantity</th>
+                    <th className="inv-right">Materials</th>
+                    <th className="inv-right">Labour</th>
+                    <th className="inv-right">Price</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {scopes.map((s) => (
+                    <tr key={s.id}>
+                      <td>{s.name}</td>
+                      <td>{s.qty}</td>
+                      <td className="inv-right">{fmtMoney(s.materialCost)}</td>
+                      <td className="inv-right">
+                        {fmtMoney(s.labourCost)} <span className="we-dim">({hrs(s.labourHours)})</span>
+                      </td>
+                      <td className="inv-right">{fmtMoney(s.price)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+                <tfoot>
+                  <tr className="we-sub">
+                    <td colSpan={2}>Cost</td>
+                    <td className="inv-right">{fmtMoney(e.materialCost)}</td>
+                    <td className="inv-right">
+                      {fmtMoney(e.labourCost)} <span className="we-dim">({hrs(e.labourHours)})</span>
+                    </td>
+                    <td className="inv-right">{fmtMoney(e.cost)}</td>
+                  </tr>
+                  <tr className="we-sub">
+                    <td colSpan={4}>Markup</td>
+                    <td className="inv-right">{fmtMoney(e.markupAmount)}</td>
+                  </tr>
+                  <tr className="we-total">
+                    <td colSpan={4}>Estimate (before tax)</td>
+                    <td className="inv-right" data-testid={`${props.toolId}-price`}>
+                      {fmtMoney(e.price)}
+                    </td>
+                  </tr>
+                </tfoot>
+              </table>
+
+              {props.children}
+
+              <h3 className="prop-h">Material list</h3>
+              <table className="inv-table we-table" aria-label="Material list">
+                <thead>
+                  <tr>
+                    <th>Item</th>
+                    <th className="inv-right">Qty</th>
+                    <th className="inv-right">Each</th>
+                    <th className="inv-right">Cost</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {materials.map((m, i) => (
+                    <tr key={`${m.item}-${i}`}>
+                      <td>{m.item}</td>
+                      <td className="inv-right">
+                        {amount(m.qty)} {m.unit}
+                      </td>
+                      <td className="inv-right">{fmtMoney(m.unitCost)}</td>
+                      <td className="inv-right">{fmtMoney(m.cost)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+
+              <h3 className="prop-h">Labour</h3>
+              <table className="inv-table we-table" aria-label="Labour">
+                <thead>
+                  <tr>
+                    <th>Task</th>
+                    <th className="inv-right">Qty</th>
+                    <th className="inv-right">Per hour</th>
+                    <th className="inv-right">Hours</th>
+                    <th className="inv-right">Cost</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {labour.map((l, i) => (
+                    <tr key={`${l.task}-${i}`}>
+                      <td>{l.task}</td>
+                      <td className="inv-right">
+                        {whole(l.qty)} {l.unit}
+                      </td>
+                      <td className="inv-right">{l.rate < 10 ? l.rate.toFixed(1) : whole(l.rate)}</td>
+                      <td className="inv-right">{l.hours.toFixed(1)}</td>
+                      <td className="inv-right">{fmtMoney(l.cost)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              {props.labourNote && <p className="we-note">{props.labourNote}</p>}
+            </>
+          )}
+        </div>
+
+        <div className="modal-actions invoice-actions">
+          <button className="tool" onClick={props.onClose}>
+            Close
+          </button>
+          <button className="tool" onClick={props.onOpenJob}>
+            This job…
+          </button>
+          <button className="tool" onClick={props.onOpenRates}>
+            Rates…
+          </button>
+          <button className="tool" disabled={empty} onClick={props.onSavePdf}>
+            Save as PDF
+          </button>
+          <button className="tool go-button" disabled={empty} onClick={props.onCreateInvoice}>
+            Create invoice
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -304,7 +304,7 @@ his friends test them on real jobs.
   values, credits (deduct options), room-by-room view, Excel export, PST
   buried in material costs, cost codes of the user's own.
 
-**Exterior — done (branch `phase-4-exterior`, 2026-12-22):**
+**Exterior — done (in main, 2026-12-22):**
 - Core first: siding, soffit and fascia moved to `tools/coreChoices.ts`,
   shared by Paint and Exterior. A shape can take doors and windows
   (`MeasureChoiceDef.openings`, for gables). Each tool's view of a page now
@@ -334,6 +334,35 @@ his friends test them on real jobs.
   good-better-best options, wall flashing traced on the plan, French.
 - To check with a roofer: the ice-and-water rule. It follows the 2012
   Ontario wording; the 2024 code wasn't confirmed.
+
+**Electrical — done (branch `phase-4-electrical`, 2026-12-22):**
+- Core first: Count can look for the same symbol on the project's other
+  sheets (every tool has it). Each sheet gets its own count, linked by
+  `foundFrom`; it follows the original's name and tags until it is changed
+  by hand (`measure/foundCounts.ts`). A tool can price counts its own way
+  (`ownCounts`, `countPicker`, `countColor`).
+- `tools/shared/`: the rates window, estimate page and price lines every
+  trade can use. Exterior moved onto them; Walls, Flooring and GC still have
+  their own.
+- `tools/electrical/`: Circuit, Home run, Feeder and Low voltage runs, and
+  counts linked to a device. Per project (`pt:v1:electrical:`): devices
+  (price, box, hours, mounting height, drops, bought by others), wire (cable
+  or pipe with wires, or an average length per device), breakers, working
+  conditions, permit. Rates in `pt:v1:electrical-pricebook`.
+- Lengths: the plan's runs, plus drops from above the ceiling to each
+  device's height, drops at the panel, slack and waste. The estimate shows
+  what was added. A home run can carry several circuits: one cable each, or
+  one pipe with a shared ground.
+- Warns about unlinked counts, missing runs, breakers, panel, prices and
+  hours. It never says a wire or breaker size meets code.
+- Tests: `.smoke/electrical-unit.mjs` (hand-worked, plus 500 random jobs)
+  and `.smoke/electrical-app.mjs` (a generated three-sheet plan).
+- Left for later: reading the symbol legend and panel schedules, finding
+  symbols drawn at another size or an odd angle, assemblies of the user's own,
+  circuit numbers, voltage drop, Excel export.
+- To check with an electrician: labour hours and prices are starting
+  guesses, not from a labour manual. The sheet search was tested on a
+  generated plan, not yet on a real electrical set.
 
 ### Phase 5 — accounts and payments (only when Nicholas says go)
 Starts when the trade tools are good enough to beta test with other trades.

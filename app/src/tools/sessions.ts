@@ -10,6 +10,7 @@ import { useWallsTool } from './walls/useWallsTool';
 import { useFlooringTool } from './flooring/useFlooringTool';
 import { useGcTool } from './gc/useGcTool';
 import { useExteriorTool } from './exterior/useExteriorTool';
+import { useElectricalTool } from './electrical/useElectricalTool';
 
 export const TOOL_SESSIONS: Record<ToolId, (host: ToolHost) => ToolSession> = {
   paint: usePaintTool,
@@ -17,4 +18,5 @@ export const TOOL_SESSIONS: Record<ToolId, (host: ToolHost) => ToolSession> = {
   flooring: useFlooringTool,
   gc: useGcTool,
   exterior: useExteriorTool,
+  electrical: useElectricalTool,
 };

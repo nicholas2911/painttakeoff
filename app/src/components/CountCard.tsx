@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import type { CountAs, CountMeasurement } from '../measure/measureStore';
 
 /** Count mode's side card for the selected symbol count. */
@@ -16,6 +16,15 @@ export default function CountCard(props: {
   /** The tab's tool prices counts as doors and windows (Paint). When it
    *  doesn't, the card leaves the pricing notes out. */
   toolPricesCounts?: boolean;
+  /** A tool that prices counts its own way (Electrical): its picker, shown
+   *  instead of doors and windows. */
+  picker?: ReactNode;
+  /** Other sheets of the project the same symbol can be looked for on
+   *  (right after a search); 0 hides the button. */
+  otherSheets: number;
+  /** "Looking on sheet 3 of 10…" while it does. */
+  progress: string | null;
+  onOtherSheets(): void;
   onRename(label: string): void;
   onCountAs(as: CountAs): void;
   onStricter(): void;
@@ -55,7 +64,7 @@ export default function CountCard(props: {
   return (
     <div className="qa-card count-card">
       <div className="qa-title">
-        Count <span className="count-total">{props.busy ? 'Counting…' : `${c.points.length} found`}</span>
+        Count <span className="count-total">{props.busy && !props.progress ? 'Counting…' : `${c.points.length} found`}</span>
       </div>
       <label className="qa-row">
         <span>Name</span>
@@ -83,6 +92,7 @@ export default function CountCard(props: {
           </button>
         </div>
       )}
+      {props.picker ?? (<>
       <label className="qa-row">
         <span>Count as</span>
         <select
@@ -107,6 +117,21 @@ export default function CountCard(props: {
         <div className="qa-printed off">
           <span>Doors &amp; frames pricing is off — turn it on in the Price Book (or on the quote) to price these.</span>
         </div>
+      )}
+      </>)}
+      {props.progress ? (
+        <div className="count-help" role="status">{props.progress}</div>
+      ) : (
+        props.canRetune && props.otherSheets > 0 && (
+          <button
+            className="tool count-sheets"
+            onClick={props.onOtherSheets}
+            disabled={props.busy}
+            title="Look for the same symbol on this project’s other sheets. Each gets its own count, named and priced like this one."
+          >
+            Find it on the other {props.otherSheets === 1 ? 'sheet' : `${props.otherSheets} sheets`}
+          </button>
+        )
       )}
       <div className="modal-actions">
         <button className="tool" onClick={props.onDelete}>Delete count</button>

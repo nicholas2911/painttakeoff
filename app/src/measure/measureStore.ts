@@ -12,7 +12,8 @@ import { migrateMeasurements } from '../tools/migrate';
  *  tool's choices). Absent = wall. */
 export type RunPurpose =
   | 'wall' | 'trim' | 'siding' | 'fascia' | 'soffit' | 'tilewall' | 'demowall' | 'cabinets'
-  | 'gutter' | 'eave' | 'rake' | 'ridge' | 'hip' | 'valley';
+  | 'gutter' | 'eave' | 'rake' | 'ridge' | 'hip' | 'valley'
+  | 'circuit' | 'homerun' | 'feeder' | 'lowvolt';
 /** What a closed shape is priced as. Absent = ceiling. */
 export type ShapePurpose = 'ceiling' | 'deck' | 'floor' | 'strip' | 'sidingarea' | 'roof';
 
@@ -90,6 +91,8 @@ export interface CountMeasurement {
   label: string;
   points: PagePoint[];
   countAs: CountAs;
+  /** Found by looking for another sheet's symbol: that count's id. */
+  foundFrom?: string;
   tools?: ToolData;
   createdAt: number;
 }

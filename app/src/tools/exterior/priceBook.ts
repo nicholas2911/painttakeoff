@@ -8,6 +8,7 @@
  * valleys). Prices and production rates are rough Ontario figures for late
  * 2026.
  */
+import { loadBook, saveBook } from '../shared/rates';
 import type { RoofKind, SidingKind } from './job';
 
 export interface SidingTrim {
@@ -178,26 +179,5 @@ export const EXTERIOR_DEFAULTS: ExteriorPriceBook = {
 
 const KEY = 'pt:v1:exterior-pricebook';
 
-/** Saved rates over the starting ones, however deep, so a rate added in a
- *  later version gets its starting value. */
-function over<T>(base: T, saved: unknown): T {
-  if (typeof base === 'number') return (typeof saved === 'number' && Number.isFinite(saved) ? saved : base) as T;
-  const s = (saved && typeof saved === 'object' ? saved : {}) as Record<string, unknown>;
-  return Object.fromEntries(Object.entries(base as object).map(([k, v]) => [k, over(v, s[k])])) as T;
-}
-
-export function loadExteriorPriceBook(): ExteriorPriceBook {
-  try {
-    return over(EXTERIOR_DEFAULTS, JSON.parse(localStorage.getItem(KEY) ?? 'null'));
-  } catch {
-    return structuredClone(EXTERIOR_DEFAULTS);
-  }
-}
-
-export function saveExteriorPriceBook(book: ExteriorPriceBook): void {
-  try {
-    localStorage.setItem(KEY, JSON.stringify(book));
-  } catch {
-    /* non-fatal */
-  }
-}
+export const loadExteriorPriceBook = (): ExteriorPriceBook => loadBook(KEY, EXTERIOR_DEFAULTS);
+export const saveExteriorPriceBook = (book: ExteriorPriceBook): void => saveBook(KEY, book);

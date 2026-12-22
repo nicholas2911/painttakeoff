@@ -11,14 +11,15 @@ import type { PaintChoice } from './paint/choices';
 import type { FlooringChoice } from './flooring/choices';
 import type { GcChoice } from './gc/choices';
 import type { ExteriorChoice } from './exterior/choices';
-import type { Measurement } from '../measure/measureStore';
+import type { ElectricalChoice } from './electrical/choices';
+import type { CountMeasurement, Measurement } from '../measure/measureStore';
 import type { UnitSystem } from '../measure/units';
 import type { LoadedPlan } from '../pdf/pdfDocument';
 import type { ProjectMeta } from '../pdf/projectStore';
 import type { BusinessProfile } from '../invoice/business';
 import type { InvoiceLine } from '../invoice/invoiceModel';
 
-export type ToolId = 'paint' | 'walls' | 'flooring' | 'gc' | 'exterior';
+export type ToolId = 'paint' | 'walls' | 'flooring' | 'gc' | 'exterior' | 'electrical';
 
 /** How a measure choice is drawn and measured by the core:
  *  'wall'    a run with a height (length × height = an area),
@@ -54,7 +55,7 @@ export interface ChoiceGroup {
 }
 
 /** Every tool's choice ids. The measurement's `purpose` holds one. */
-export type MeasureChoice = PaintChoice | FlooringChoice | GcChoice | ExteriorChoice;
+export type MeasureChoice = PaintChoice | FlooringChoice | GcChoice | ExteriorChoice | ElectricalChoice;
 
 /** Each tool's own fields on a measurement (`m.tools.paint`…), so tools
  *  never collide and a tool's data stays put if it is switched off. */
@@ -81,6 +82,17 @@ export interface ToolData {
     /** Roof pitch, inches of rise per 12 of run, on a slope or a roof edge.
      *  Absent = the job's usual pitch (an edge: the slope it touches). */
     pitch?: number;
+  };
+  electrical?: {
+    /** What a symbol count is: a device id from the job; 'none' = not
+     *  electrical work. */
+    device?: string;
+    /** Wire or conduit id on a run (W-1…); 'none' leaves it out. */
+    wire?: string;
+    /** Home runs and feeders: the breaker they land on ('none' = none). */
+    breaker?: string;
+    /** Circuits sharing one home run line (absent = 1). */
+    circuits?: number;
   };
 }
 
@@ -159,6 +171,10 @@ export interface ToolSession {
   panelExtra: ReactNode;
   sectionNote(sectionId: string, rows: Measurement[], all: Measurement[]): string;
   menuExtra(m: Measurement, act: (f: () => void) => () => void): ReactNode;
+  /** For a tool with `ownCounts`: what a symbol count is priced as, for the
+   *  Count card (the list uses rowExtra), and its colour on the plan. */
+  countPicker?(m: CountMeasurement): ReactNode;
+  countColor?(m: CountMeasurement): ThemeColor | undefined;
   /** Its windows, drawn over the workspace. */
   windows: ReactNode;
 }
@@ -185,6 +201,10 @@ export interface TradeTool {
   /** Whether it prices symbol counts as doors and windows (the Count card
    *  only talks about pricing them when it does). */
   pricesCounts: boolean;
+  /** Prices symbol counts as its own things (Electrical: devices), so the
+   *  Count card, the list and the menu show its picker, not doors and
+   *  windows. */
+  ownCounts?: boolean;
   /** Prices the job from the other tools' prices (General Contractor): its
    *  session runs after theirs and gets them in ToolHost.trades. */
   rollsUp?: boolean;

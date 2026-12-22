@@ -35,16 +35,12 @@ import {
   type RoofKind,
   type SidingKind,
 } from './job';
+import { mat, per, priceScope, round2, totalScopes, up, whole, type LabourLine, type MaterialLine, type Scope as AnyScope, type Totals } from '../shared/lines';
 import { cornersOf, distanceTo, hipFactor, legsOf, slopeFactor, slopingSidesFt } from './geometry';
 
 const FT_PER_M = 1 / 0.3048; // exact
 const SF_PER_M2 = 1 / 0.09290304; // exact
 
-/** Round up to whole pieces, ignoring the tiny error metres ↔ feet leaves. */
-const up = (x: number) => Math.ceil(x - 1e-6);
-const round2 = (x: number) => Math.round(x * 100 + 1e-7) / 100;
-const whole = (x: number) => Math.round(x).toLocaleString('en-CA');
-const per = (x: number) => (x > 0 ? x : 1);
 export const squares = (sf: number) => (Math.ceil(sf / 10 - 1e-6) / 10).toFixed(1);
 
 export interface SidingRow {
@@ -275,49 +271,12 @@ export function takeoff(pages: readonly ToolPage[], job: ExteriorJob, book: Exte
 
 // ---------------------------------------------------------------------------
 
-export interface MaterialLine {
-  item: string;
-  qty: number;
-  unit: string;
-  unitCost: number;
-  cost: number;
-}
-
-export interface LabourLine {
-  task: string;
-  qty: number;
-  unit: string;
-  /** Units per hour, after slowing down for height and pitch. */
-  rate: number;
-  hours: number;
-  cost: number;
-}
-
 export type ScopeId = 'strip' | 'siding' | 'soffit' | 'gutters' | 'tearoff' | 'roof';
 
-export interface Scope {
-  id: ScopeId;
-  name: string;
-  /** What it covers, in words, for the invoice. */
-  qty: string;
-  materials: MaterialLine[];
-  labour: LabourLine[];
-  materialCost: number;
-  labourHours: number;
-  labourCost: number;
-  cost: number;
-  /** cost × (1 + markup), to the cent. The estimate's price is their sum. */
-  price: number;
-}
+export type Scope = AnyScope<ScopeId>;
 
-export interface Estimate {
+export interface Estimate extends Totals {
   scopes: Scope[];
-  materialCost: number;
-  labourHours: number;
-  labourCost: number;
-  cost: number;
-  markupAmount: number;
-  price: number;
   /** For the totals bar. */
   sidingSF: number;
   soffitFt: number;
@@ -327,10 +286,6 @@ export interface Estimate {
   /** The roofing waste used, and whether it was picked by the shape. */
   roofWaste: number;
 }
-
-const mat = (item: string, qty: number, unit: string, unitCost: number): MaterialLine => ({
-  item, qty, unit, unitCost, cost: round2(qty * unitCost),
-});
 
 const PACKS: Record<ExteriorProduct['kind'], string> = {
   vinyl: 'boxes', board: 'packs', stone: 'boxes', shingle: 'bundles', metal: 'packs',
@@ -360,16 +315,8 @@ export function estimate(t: Takeoff, job: ExteriorJob, book: ExteriorPriceBook):
     return { task, qty, unit, rate, hours, cost: round2(hours * book.labourRate) };
   };
   const add = (id: ScopeId, name: string, qty: string, materials: MaterialLine[], labour: LabourLine[]) => {
-    const m = materials.filter((l) => l.qty > 0 && l.cost > 0);
-    const l = labour.filter((x) => x.hours > 0);
-    const materialCost = round2(m.reduce((s, x) => s + x.cost, 0));
-    const labourCost = round2(l.reduce((s, x) => s + x.cost, 0));
-    const cost = round2(materialCost + labourCost);
-    if (cost <= 0) return;
-    scopes.push({
-      id, name, qty, materials: m, labour: l, materialCost, labourHours: l.reduce((s, x) => s + x.hours, 0), labourCost, cost,
-      price: round2(cost * (1 + book.markup)),
-    });
+    const s = priceScope(id, name, qty, materials, labour, book.markup);
+    if (s) scopes.push(s);
   };
   const stock = per(book.stockFt);
   const lengths = (ft: number) => up((ft * (1 + book.trimWaste)) / stock);
@@ -498,17 +445,9 @@ export function estimate(t: Takeoff, job: ExteriorJob, book: ExteriorPriceBook):
       lab('Install vents and boots', parts, 'pcs', book.roofPartsPerHr, slow),
     ]);
 
-  const sum = (f: (s: Scope) => number) => scopes.reduce((s, x) => s + f(x), 0);
-  const cost = round2(sum((s) => s.cost));
-  const price = round2(sum((s) => s.price));
   return {
     scopes,
-    materialCost: round2(sum((s) => s.materialCost)),
-    labourHours: sum((s) => s.labourHours),
-    labourCost: round2(sum((s) => s.labourCost)),
-    cost,
-    markupAmount: round2(price - cost),
-    price,
+    ...totalScopes(scopes),
     sidingSF,
     soffitFt: t.soffitFt,
     fasciaFt: t.fasciaFt,
