@@ -84,6 +84,22 @@ await page.keyboard.press('Control+a');
 await page.keyboard.type('12.5');
 await blurAll();
 check('markup 12.5% stays 12.5', (await markup.inputValue()) === '12.5', await markup.inputValue());
+// A busy computer: the select-on-click comes late, in the middle of typing.
+// It used to wipe what was typed so far (12.5 was saved as 5).
+await page.evaluate(() => {
+  window.realRaf = [window.requestAnimationFrame, window.cancelAnimationFrame];
+  window.requestAnimationFrame = (f) => setTimeout(() => f(performance.now()), 120);
+  window.cancelAnimationFrame = (id) => clearTimeout(id);
+});
+for (const [typed, ctrlA] of [['37.5', false], ['12.5', true]]) {
+  await markup.click();
+  if (ctrlA) await page.keyboard.press('Control+a');
+  await page.keyboard.type(typed, { delay: 45 });
+  await sleep(200);
+  await blurAll();
+  check(`typing ${typed} right after clicking, on a busy computer`, (await markup.inputValue()) === typed, await markup.inputValue());
+}
+await page.evaluate(() => { [window.requestAnimationFrame, window.cancelAnimationFrame] = window.realRaf; });
 await page.keyboard.press('Escape');
 await sleep(300);
 await page.reload({ waitUntil: 'networkidle' });

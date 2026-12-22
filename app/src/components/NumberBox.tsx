@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useSelectOnFocus } from '../useSelectOnFocus';
 
 /**
  * Read a number the way people type it: "1,200", "$500", "12.5%", " 40 ".
@@ -38,6 +39,7 @@ export default function NumberBox(props: {
   const [text, setText] = useState<string | null>(null);
   const editing = text !== null;
   const inputRef = useRef<HTMLInputElement>(null);
+  const select = useSelectOnFocus();
   // A value changed from outside while typing (undo, reset) wins.
   const last = useRef(props.value);
   useEffect(() => {
@@ -60,10 +62,10 @@ export default function NumberBox(props: {
       onFocus={(e) => {
         setText(show(props.value));
         // Select the number so typing replaces it.
-        const el = e.currentTarget;
-        requestAnimationFrame(() => el.select());
+        select.soon(e.currentTarget);
       }}
       onChange={(e) => {
+        select.cancel();
         setText(e.target.value);
         const x = parseNumber(e.target.value);
         if (ok(x) && Math.abs(x - props.value) > 1e-9) {
@@ -71,8 +73,12 @@ export default function NumberBox(props: {
           props.onChange(x);
         }
       }}
-      onBlur={() => setText(null)}
+      onBlur={() => {
+        select.cancel();
+        setText(null);
+      }}
       onKeyDown={(e) => {
+        select.now();
         if (e.key === 'Enter') {
           e.preventDefault();
           if (props.onEnter) props.onEnter();

@@ -90,6 +90,8 @@ const after = await snapshot(page);
 check('same measurements', after.items === before.items);
 check('same totals', after.bar === before.bar, after.bar);
 check('every tool has its tab', (await page.locator('.tool-tabs [role=tab]').count()) === 9);
+await page.locator('.tool-tabs').getByRole('tab', { name: 'Electrical', exact: true }).click();
+check('a trade tab opens its bar', /^Electrical.*Home run/.test((await page.locator('.trade-bar').textContent()) ?? ''));
 await close();
 
 ({ page, close } = await launchPlain(NEW));

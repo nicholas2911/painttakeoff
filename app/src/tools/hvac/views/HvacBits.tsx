@@ -2,6 +2,7 @@
  *  count stands for, a duct run's size and insulation, a pipe run's pipe. */
 import { useState } from 'react';
 import type { CountMeasurement, Measurement } from '../../../measure/measureStore';
+import { useSelectOnFocus } from '../../../useSelectOnFocus';
 import CountPicker from '../../shared/CountPicker';
 import { isDuct } from '../choices';
 import {
@@ -45,6 +46,7 @@ export function SizeBox(props: {
   const shown = size ? sizeText(size, unit) : '';
   const [text, setText] = useState<string | null>(null);
   const [bad, setBad] = useState(false);
+  const select = useSelectOnFocus();
   const save = () => {
     const t = (text ?? '').trim();
     const typed = parseSize(t, unit);
@@ -69,15 +71,19 @@ export function SizeBox(props: {
       value={text ?? shown}
       onFocus={(e) => {
         if (text === null) setText(shown);
-        const el = e.currentTarget;
-        requestAnimationFrame(() => el.select());
+        select.soon(e.currentTarget);
       }}
       onChange={(e) => {
+        select.cancel();
         setText(e.target.value);
         setBad(false);
       }}
-      onBlur={save}
+      onBlur={() => {
+        select.cancel();
+        save();
+      }}
       onKeyDown={(e) => {
+        select.now();
         if (e.key === 'Enter') e.currentTarget.blur();
         else if (e.key === 'Escape' && text !== null && text !== shown) {
           // Esc puts the saved size back and stays in the box.

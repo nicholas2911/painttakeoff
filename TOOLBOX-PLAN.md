@@ -490,7 +490,7 @@ open; a sign-in that checks nothing and is remembered.
 - `.smoke/update-from-old.mjs` makes a job in a packaged old version and opens it
   in the new one, on a throwaway data folder. Run it before each release.
 
-### After 0.10.0 — clicking a trade shows something (branch `trade-tabs`, 2026-12-22)
+### 0.10.1 — clicking a trade shows something (branch `trade-tabs`, 2026-12-22)
 Nicholas clicked the tabs and asked whether they were supposed to do anything:
 on a plan with nothing measured only the highlight moved.
 - **Trade bar**: a tab click opens that trade's bar under the toolbar: Count
@@ -501,6 +501,9 @@ on a plan with nothing measured only the highlight moved.
 - The Quote / Estimate / Bid button keeps its name at every window width.
 - Home's trade cards are buttons: they start a project in that trade.
 - With only Paint on, none of this shows. Test: `.smoke/trade-tabs-app.mjs`.
+- Fixed on the way: number boxes selected their text a frame after the click,
+  which on a busy computer landed mid-typing and saved 12.5 as 5
+  (`useSelectOnFocus.ts`, also used by HVAC's size box).
 
 ### Phase 5 — accounts and payments (only when Nicholas says go)
 Starts when the trade tools are good enough to beta test with other trades.

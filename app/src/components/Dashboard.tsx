@@ -87,6 +87,15 @@ const WHATS_NEW: Record<string, string[]> = {
     'Quick Area follows walls and doors better on real drawings. Still check each room before you price it.',
     'Sign in once and you stay signed in. No password, and what you type stays on this computer.',
   ],
+  // Out the same day as 0.10.0, so it repeats what 0.9.0 updaters missed.
+  '0.10.1': [
+    'Click a trade at the top of a plan to see what it measures: pick Circuit, Cold water or Footing and start. The trade cards on this page start a project in that trade.',
+    'Fixed: on a busy computer, typing a rate or markup right after clicking its box could drop the first digits (12.5 became 5). If a rate looks wrong, type it again.',
+    'Beta: eight more trades are open. Walls & Ceilings, Flooring & Tile, General Contractor, Exterior, Electrical, Plumbing, Concrete & Masonry and HVAC each price the plan you measured. Their starting prices and hours are guesses to replace with your own. Tools you don’t use can be hidden: “Choose your tools”, below.',
+    'Count tells look-alike symbols apart, offers the near matches to add, and can search the other sheets.',
+    'Quick Area follows walls and doors better on real drawings. Still check each room before you price it.',
+    'Sign in once and you stay signed in. No password, and what you type stays on this computer.',
+  ],
 };
 
 const TIPS = [
