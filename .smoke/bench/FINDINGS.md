@@ -228,3 +228,39 @@ each kind, mean found and mean wrong (before: 8 examples):
 - 0.1 s a count instead of 2-7 s; 135 other sheets in 17 s.
 - Nearly the same symbols are shown on the card with their number, to add with a
   click: whether a slashed outlet belongs is the estimator's call.
+
+## Round 6: scans, saves, big plans (2026-12-22)
+
+**Count on scans.** Never tested before, and badly wrong. Three CAD sheets with
+known answers were turned into scans (tilted, blurred, dusty, JPEG or black and
+white; 200 and 300 dpi), and the real 34-sheet Canadian scan was checked by eye.
+Count has its own search for scans now (`measure/scanMatch.ts`). Mean of 2-3
+examples each, good 300 dpi scan. "Offered" = counted plus shown on the card as
+nearly the same:
+
+| symbol | on the sheet | before: found / wrong | now: found / wrong | now offered |
+|---|---|---|---|---|
+| outlet, plain | 73 | 71 / 95 | 70.5 / 0 | 73 |
+| outlet, slashed | 47 | 29 / 97 | 36.5 / 2.5 | 45 |
+| outlet, crossed | 14 | 12 / 107 | 13 / 3.7 | 14 |
+| outlet, hatched | 19 | 14 / 120 | 17 / 2 | 18 |
+| diffuser (3 sizes) | 33 | 32 / 2 | 2.5 / 0 | 32 |
+| occupancy sensor, round | 18 | 18 / 20 | 8.7 / 0 | 18 |
+| occupancy sensor, square | 7 | 7 / 9 | 4.3 / 0 | 7 |
+
+- What has a note or a room number behind it is offered, not counted: on paper
+  that can't be told from a stroke of its own.
+- Still weak: hatched-and-crossed outlets take the crossed ones along (14 of
+  them; they are nearly the same once scanned), and faxes (200 dpi, black and
+  white, thick pen: 52 of 73 plain ones, 2 wrong), dashed symbols.
+- First count on a sheet about 2 s, later ones about 1 s (before: 3-7 s each).
+
+**Saves.** The desktop app kept saves in memory: killed 2 s after the last one,
+all of a burst of 40 was gone. Now written out within a second
+(`desktop-safety.mjs`). Junk in any saved row no longer stops the app
+(`safe-saves-app.mjs`): before, a damaged project list emptied Home for good, one
+damaged measurement blanked the app, and empty quote settings looped until it
+died.
+
+**Big plans.** 112 sheets, a 115 MB scan and 4,500 walls open and page fine;
+backups of them open again. The 115 MB scan opens in 7 s (was 16 s).
