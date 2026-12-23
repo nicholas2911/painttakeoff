@@ -505,6 +505,17 @@ on a plan with nothing measured only the highlight moved.
   which on a busy computer landed mid-typing and saved 12.5 as 5
   (`useSelectOnFocus.ts`, also used by HVAC's size box).
 
+### 0.10.2 — reliability (branch `scan-count`, 2026-12-22)
+- **Saves** reach the disk within a second (`saveWatch.ts`, `flushSaves` in the
+  desktop app). Before, closing the app by force lost the latest ones.
+- **Damaged data stays small**: a spare project list, bad measurement rows put
+  aside under `pt:v1:damaged:…`, a crash screen, backups open whole or not at all.
+- **Count on scans** has its own search (`measure/scanMatch.ts`); what it isn't
+  sure of is offered on the card. Numbers: `.smoke/bench/FINDINGS.md`, round 6.
+- Big scans open about twice as fast; `whyNotOpened` says why a plan won't open.
+- Tests: `scan-match-unit`, `safe-saves-app`, and `desktop-safety` (real Electron
+  on a throwaway profile; run it on its own).
+
 ### Phase 5 — accounts and payments (only when Nicholas says go)
 Starts when the trade tools are good enough to beta test with other trades.
 - Website: sign-up, company, users/seats, add/cancel tools, trials, invoices.

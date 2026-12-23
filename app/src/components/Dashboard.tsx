@@ -96,6 +96,14 @@ const WHATS_NEW: Record<string, string[]> = {
     'Quick Area follows walls and doors better on real drawings. Still check each room before you price it.',
     'Sign in once and you stay signed in. No password, and what you type stays on this computer.',
   ],
+  // Also the same day: the last two lines are for people coming from 0.9.0.
+  '0.10.2': [
+    'Safer saves: your work is on disk within about a second, so a crash or power cut no longer loses the last things you measured. If something saved gets damaged, the rest of the job still opens.',
+    'Count is much better on scanned plans, and faster. Symbols it isn’t sure about are offered for you to add. If you counted on a scan before this version, count it again: it could include wrong symbols.',
+    'Big scanned plans open much faster, and a plan that won’t open now says why.',
+    'Click a trade at the top of a plan to see what it measures. Beta: eight more trades are open, and their starting prices and hours are guesses to replace with your own.',
+    'Sign in once and you stay signed in. No password, and what you type stays on this computer.',
+  ],
 };
 
 const TIPS = [

@@ -1,6 +1,7 @@
 /* The desktop app itself, on a throwaway profile: a save survives the app
  * being killed, and a crashed page opens again.
- *   node desktop-safety.mjs   (needs the preview server on 5199) */
+ *   node desktop-safety.mjs            (needs the preview server on 5199)
+ *   node desktop-safety.mjs APP.exe    (a packaged app, no server needed) */
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
@@ -9,12 +10,13 @@ import path from 'node:path';
 import { _electron } from 'playwright-core';
 
 const APP = path.resolve(import.meta.dirname, '..', 'app');
-const exe = createRequire(path.join(APP, 'package.json'))('electron');
+const packaged = process.argv[2];
+const exe = packaged ?? createRequire(path.join(APP, 'package.json'))('electron');
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'pt-profile-'));
 const errors = [];
 const check = (n, ok, d = '') => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${n}${d ? `  (${d})` : ''}`); if (!ok) errors.push(n); };
 const open = async () => {
-  const app = await _electron.launch({ executablePath: exe, args: [APP, `--user-data-dir=${profile}`], env: { ...process.env, VITE_DEV_SERVER_URL: 'http://localhost:5199/' } });
+  const app = await _electron.launch({ executablePath: exe, args: [...(packaged ? [] : [APP]), `--user-data-dir=${profile}`], env: packaged ? process.env : { ...process.env, VITE_DEV_SERVER_URL: 'http://localhost:5199/' } });
   const page = await app.firstWindow();
   await page.waitForLoadState('networkidle');
   return { app, page };

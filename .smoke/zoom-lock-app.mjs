@@ -24,17 +24,18 @@ await page.waitForTimeout(800);
 
 const zoom = async () => parseInt((await page.locator('.zoom-pct').textContent()) ?? '0', 10);
 const layer = async () => page.locator('.page-layer').evaluate((el) => getComputedStyle(el).transform);
-// page point under a screen point, from the rendered canvas box
-// page point (PDF points) under a screen point: the layer is
-// translate(pan) scale(k) and the canvas is drawn at the committed zoom
+// page point (PDF points) under a screen point, from where the picture really
+// is. The canvas holds one piece of the page, placed by left/top; until the
+// sharp picture is drawn the old one is stretched by the layer's scale (a),
+// and the zoom shown already includes that stretch.
 const pageFrac = async (x, y) => {
-  const { m, z } = await page.evaluate(() => ({
-    m: new DOMMatrix(getComputedStyle(document.querySelector('.page-layer')).transform),
-    z: 0,
-  }));
-  const zp = (await zoom()) / 100;
-  const v = await page.locator('.viewer').boundingBox();
-  return [(x - v.x - m.e) / (zp * m.a), (y - v.y - m.f) / (zp * m.a)];
+  const c = await page.evaluate(() => {
+    const el = document.querySelector('.page-layer canvas');
+    const r = el.getBoundingClientRect();
+    return { x: r.x, y: r.y, left: parseFloat(el.style.left), top: parseFloat(el.style.top), a: new DOMMatrix(getComputedStyle(document.querySelector('.page-layer')).transform).a };
+  });
+  const z = (await zoom()) / 100;
+  return [(x - c.x + c.left * c.a) / z, (y - c.y + c.top * c.a) / z];
 };
 const vb = await page.locator('.viewer').boundingBox();
 const cx = vb.x + vb.width * 0.35;
