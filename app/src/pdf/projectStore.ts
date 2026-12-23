@@ -22,6 +22,8 @@ export interface ProjectMeta {
 }
 
 const META_KEY = 'pt:v1:projects';
+/** The list once more, without the pictures, in case the first is damaged. */
+const SPARE_KEY = 'pt:v1:projects-spare';
 const DB_NAME = 'painttakeoff';
 const STORE = 'pdfs';
 
@@ -30,23 +32,44 @@ const STORE = 'pdfs';
 // long session.
 let dbPromise: Promise<IDBDatabase> | null = null;
 
-export function loadProjects(): ProjectMeta[] {
+/** The sound projects in a saved list (null: none, or it can't be read), and
+ *  whether that is all of them. */
+function readList(key: string): { list: ProjectMeta[]; whole: boolean } | null {
   try {
-    const raw = localStorage.getItem(META_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw) as ProjectMeta[];
-    return Array.isArray(parsed) ? parsed : [];
+    const parsed = JSON.parse(localStorage.getItem(key) ?? 'null') as ProjectMeta[] | null;
+    if (!Array.isArray(parsed)) return null;
+    const list = parsed.filter((p) => p && typeof p.id === 'string' && typeof p.fingerprint === 'string' && Array.isArray(p.pages));
+    return { list, whole: list.length === parsed.length };
   } catch {
-    return [];
+    return null;
   }
 }
 
-export function saveProjects(projects: ProjectMeta[]): void {
+export function loadProjects(): ProjectMeta[] {
+  const saved = readList(META_KEY);
+  if (saved?.whole) return saved.list;
+  // Gone or damaged: every project would seem lost, and the next save would
+  // make it so.
+  const good = saved?.list ?? [];
+  const spare = (readList(SPARE_KEY)?.list ?? []).filter((p) => !good.some((q) => q.id === p.id));
+  const all = [...good, ...spare];
+  if (all.length) saveProjects(all);
+  return all;
+}
+
+/** Whether it was saved (not when the storage is full). */
+export function saveProjects(projects: ProjectMeta[]): boolean {
   try {
     localStorage.setItem(META_KEY, JSON.stringify(projects));
   } catch {
-    /* non-fatal */
+    return false;
   }
+  try {
+    localStorage.setItem(SPARE_KEY, JSON.stringify(projects.map((p) => ({ ...p, thumbDataUrl: undefined }))));
+  } catch {
+    /* the list itself is saved */
+  }
+  return true;
 }
 
 function openDb(): Promise<IDBDatabase> {
@@ -73,6 +96,7 @@ export async function savePdfBytes(id: string, data: ArrayBuffer): Promise<void>
     tx.objectStore(STORE).put(data, id);
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error); // the disk is full
   });
 }
 
@@ -103,7 +127,7 @@ export function keysNaming(ids: string[]): string[] {
   if (ids.length === 0) return out;
   for (let i = 0; i < localStorage.length; i++) {
     const k = localStorage.key(i);
-    if (!k || !k.startsWith('pt:v1:') || k === 'pt:v1:projects') continue;
+    if (!k || !k.startsWith('pt:v1:') || k === META_KEY) continue;
     const parts = k.split(':');
     if (ids.some((id) => parts.includes(id))) out.push(k);
   }

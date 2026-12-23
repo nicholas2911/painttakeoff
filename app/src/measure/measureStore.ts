@@ -236,24 +236,58 @@ export function newId(): string {
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
-export function loadMeasurements(fingerprint: string): MeasurementMap {
+const isPoint = (p: unknown): boolean => Number.isFinite((p as PagePoint | null)?.x) && Number.isFinite((p as PagePoint | null)?.y);
+
+/** Can it be drawn and totalled? One that can't would take the whole app down
+ *  with it. Kinds this version doesn't know are left alone. */
+function isSound(m: Measurement | null): boolean {
+  if (!m || typeof m !== 'object' || typeof m.id !== 'string') return false;
+  if (m.kind === 'opening') return isPoint(m.point);
+  if (m.kind === 'length' || m.kind === 'ceiling' || m.kind === 'count') return Array.isArray(m.points) && m.points.every(isPoint);
+  if (m.kind === 'area') return Array.isArray(m.cutouts);
+  return true;
+}
+
+const DAMAGED_PREFIX = 'pt:v1:damaged:';
+
+/** Every page's measurements. A damaged page doesn't take the others with it;
+ *  what was saved of it is put aside, not lost. */
+function loadPages(rows: string, fingerprint: string): MeasurementMap {
   const map: MeasurementMap = {};
-  const prefix = `${PREFIX}${fingerprint}:`;
+  const prefix = `${rows}${fingerprint}:`;
+  let keys: string[] = [];
   try {
-    for (let i = 0; i < localStorage.length; i++) {
-      const key = localStorage.key(i);
-      if (!key || !key.startsWith(prefix)) continue;
-      const page = parseInt(key.slice(prefix.length), 10);
-      if (Number.isNaN(page)) continue;
-      const raw = localStorage.getItem(key);
-      if (!raw) continue;
-      const parsed = JSON.parse(raw) as Measurement[];
-      if (Array.isArray(parsed)) map[page] = migrateMeasurements(parsed);
-    }
+    keys = Object.keys(localStorage).filter((k) => k.startsWith(prefix));
   } catch {
-    // Corrupt/unavailable storage — start empty.
+    // Unavailable storage — start empty.
+  }
+  for (const key of keys) {
+    const page = parseInt(key.slice(prefix.length), 10);
+    const raw = localStorage.getItem(key);
+    if (Number.isNaN(page) || !raw) continue;
+    let whole = false;
+    try {
+      const parsed = JSON.parse(raw) as Measurement[];
+      if (Array.isArray(parsed)) {
+        const sound = parsed.filter(isSound);
+        map[page] = migrateMeasurements(sound);
+        whole = sound.length === parsed.length;
+      }
+    } catch {
+      /* put aside below */
+    }
+    if (whole) continue;
+    try {
+      localStorage.setItem(`${DAMAGED_PREFIX}${fingerprint}:${page}:${rows === PREFIX ? 'measure' : 'scratch'}`, raw);
+    } catch {
+      /* storage full */
+    }
   }
   return map;
+}
+
+export function loadMeasurements(fingerprint: string): MeasurementMap {
+  return loadPages(PREFIX, fingerprint);
 }
 
 export function saveMeasurements(
@@ -279,23 +313,7 @@ function scratchStorageKey(fingerprint: string, page: number): string {
 }
 
 export function loadScratchMeasurements(fingerprint: string): MeasurementMap {
-  const map: MeasurementMap = {};
-  const prefix = `${SCRATCH_PREFIX}${fingerprint}:`;
-  try {
-    for (let i = 0; i < localStorage.length; i++) {
-      const key = localStorage.key(i);
-      if (!key || !key.startsWith(prefix)) continue;
-      const page = parseInt(key.slice(prefix.length), 10);
-      if (Number.isNaN(page)) continue;
-      const raw = localStorage.getItem(key);
-      if (!raw) continue;
-      const parsed = JSON.parse(raw) as Measurement[];
-      if (Array.isArray(parsed)) map[page] = migrateMeasurements(parsed);
-    }
-  } catch {
-    // Corrupt/unavailable storage — start empty.
-  }
-  return map;
+  return loadPages(SCRATCH_PREFIX, fingerprint);
 }
 
 export function saveScratchMeasurements(

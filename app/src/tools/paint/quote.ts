@@ -12,7 +12,8 @@ const ADDONS_PREFIX = 'pt:v1:addons:';
 export function loadQuoteOverrides(projectId: string): Partial<PriceBook> {
   try {
     const raw = localStorage.getItem(`${OVERRIDES_PREFIX}${projectId}`);
-    if (raw) return JSON.parse(raw) as Partial<PriceBook>;
+    const saved = JSON.parse(raw ?? 'null') as Partial<PriceBook> | null;
+    if (saved && typeof saved === 'object' && !Array.isArray(saved)) return saved;
   } catch {
     /* fall through to no overrides */
   }
@@ -693,7 +694,7 @@ export function loadAddOns(projectId: string): ManualAddOn[] {
     const raw = localStorage.getItem(`${ADDONS_PREFIX}${projectId}`);
     if (raw) {
       const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed)) return parsed as ManualAddOn[];
+      if (Array.isArray(parsed)) return (parsed as (ManualAddOn | null)[]).filter((a): a is ManualAddOn => !!a && typeof a === 'object');
     }
   } catch {
     /* fall through to none */

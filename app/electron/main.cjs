@@ -97,6 +97,17 @@ function createWindow() {
   win.on('maximize', () => win.webContents.send('window-maximize-change', true));
   win.on('unmaximize', () => win.webContents.send('window-maximize-change', false));
 
+  // The page crashed (out of memory, say): open it again instead of leaving a
+  // white window. Everything is saved as you go. Not forever, though.
+  let crashes = 0;
+  win.webContents.on('render-process-gone', (_event, details) => {
+    updateLog('error', `page gone: ${details.reason} (${details.exitCode})`);
+    if (details.reason === 'clean-exit' || win.isDestroyed()) return;
+    crashes++;
+    setTimeout(() => crashes--, 60_000);
+    if (crashes <= 3) win.reload();
+  });
+
   win.webContents.on('did-finish-load', () => {
     if (cliPdfPath) win.webContents.send('open-pdf-path', cliPdfPath);
   });
@@ -116,6 +127,9 @@ function createWindow() {
 function winFrom(event) {
   return BrowserWindow.fromWebContents(event.sender);
 }
+
+// Saves sit in Chromium's memory for a while; a power cut would lose them.
+ipcMain.on('flush-saves', (e) => e.sender.session.flushStorageData());
 
 ipcMain.on('window-minimize', (e) => winFrom(e)?.minimize());
 ipcMain.on('window-toggle-maximize', (e) => {

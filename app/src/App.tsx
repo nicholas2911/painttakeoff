@@ -2002,13 +2002,27 @@ export default function App() {
     const cutCanvas = hasCutouts
       ? maskToCanvas({ ...qa.base, data: cutoutUnion }, redTint)
       : null;
-    // Downscale for storage so localStorage stays small.
+    // Only the room's own part of the page, and small: all projects share
+    // about 5 MB of storage, and this is most of what a room takes.
+    const { width: W, height: H } = full;
+    let [x0, y0, x1, y1] = [W, H, 0, 0];
+    for (let i = 0; i < composite.data.length; i++) {
+      if (!composite.data[i] && !cutoutUnion[i]) continue;
+      const x = i % W;
+      const y = (i / W) | 0;
+      if (x < x0) x0 = x;
+      if (x > x1) x1 = x;
+      if (y < y0) y0 = y;
+      if (y > y1) y1 = y;
+    }
+    if (x1 < x0) [x0, y0, x1, y1] = [0, 0, W - 1, H - 1];
+    const [w, h] = [x1 - x0 + 1, y1 - y0 + 1];
+    const scaleDown = Math.min(1, 960 / W, 300 / Math.max(w, h));
     const shrink = (src: HTMLCanvasElement) => {
-      const scaleDown = Math.min(1, 480 / src.width);
       const small = document.createElement('canvas');
-      small.width = Math.round(src.width * scaleDown);
-      small.height = Math.round(src.height * scaleDown);
-      small.getContext('2d')?.drawImage(src, 0, 0, small.width, small.height);
+      small.width = Math.max(1, Math.round(w * scaleDown));
+      small.height = Math.max(1, Math.round(h * scaleDown));
+      small.getContext('2d')?.drawImage(src, x0, y0, w, h, 0, 0, small.width, small.height);
       return small.toDataURL('image/png');
     };
     const m: AreaMeasurement = {
@@ -2022,7 +2036,7 @@ export default function App() {
       cutouts: qa.cutouts.map((c) => ({ areaM2: c.areaM2, kind: c.kind })),
       maskDataUrl: shrink(full),
       cutoutsDataUrl: cutCanvas ? shrink(cutCanvas) : undefined,
-      maskRect: { qx: 0, qy: 0, qw: qa.raster.pageW, qh: qa.raster.pageH },
+      maskRect: { qx: (x0 / W) * qa.raster.pageW, qy: (y0 / H) * qa.raster.pageH, qw: (w / W) * qa.raster.pageW, qh: (h / H) * qa.raster.pageH },
       createdAt: Date.now(),
     };
     persistActive(pageNum, [...activeMeasurements, m]);

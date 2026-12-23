@@ -27,6 +27,17 @@ export function onSaveState(cb: (s: SaveState) => void): () => void {
   return () => listeners.delete(cb);
 }
 
+/** Chromium keeps saves in memory for a while (up to a minute when there are
+ *  many): have the desktop app write them out shortly after each. */
+let flush = 0;
+function toDisk() {
+  if (!window.painttakeoff?.flushSaves || flush) return;
+  flush = window.setTimeout(() => {
+    flush = 0;
+    window.painttakeoff?.flushSaves?.();
+  }, 1000);
+}
+
 let installed = false;
 const failed = new Set<string>();
 export function installSaveWatch(): void {
@@ -45,6 +56,7 @@ export function installSaveWatch(): void {
     // Still failing until every row that failed has saved since (a small
     // row fitting doesn't mean the big one did).
     failed.delete(key);
+    toDisk();
     emit({ at: Date.now(), failedAt: failed.size ? state.failedAt : 0 });
   };
 }

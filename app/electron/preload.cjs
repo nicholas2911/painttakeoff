@@ -63,6 +63,10 @@ contextBridge.exposeInMainWorld('painttakeoff', {
       return ipcRenderer.invoke('update-check-now');
     },
   },
+  /** Write the saves out to disk now. */
+  flushSaves() {
+    ipcRenderer.send('flush-saves');
+  },
   /** Print the current view (invoice) to a PDF in Downloads. Returns the path. */
   printPdf(fileName) {
     return ipcRenderer.invoke('print-pdf', fileName);

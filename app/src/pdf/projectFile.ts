@@ -4,7 +4,7 @@
  * add-ons, invoices, paint codes, notes. For backing up, or moving a job to
  * another computer.
  */
-import { keysNaming, loadPdfBytes, loadProjects, savePdfBytes, saveProjects, type ProjectMeta } from './projectStore';
+import { deletePdfBytes, keysNaming, loadPdfBytes, loadProjects, savePdfBytes, saveProjects, type ProjectMeta } from './projectStore';
 
 export const PROJECT_EXT = '.ptproj';
 const FORMAT = 'painttakeoff-project';
@@ -81,7 +81,7 @@ export async function readProjectFile(f: Blob): Promise<ImportPlan> {
   } catch {
     throw new Error('That file isn’t a PaintTakeoff project.');
   }
-  if (parsed?.format !== FORMAT || !parsed.project?.fingerprint || typeof parsed.pdf !== 'string') {
+  if (parsed?.format !== FORMAT || !parsed.project?.fingerprint || !Array.isArray(parsed.project.pages) || typeof parsed.pdf !== 'string') {
     throw new Error('That file isn’t a PaintTakeoff project.');
   }
   if (parsed.version > 1) throw new Error('That project was saved by a newer PaintTakeoff — update the app first.');
@@ -98,14 +98,25 @@ export async function applyProjectImport(plan: ImportPlan, newId: string): Promi
   if (names.has(name)) name = `${name} (imported)`;
   const meta: ProjectMeta = { ...file.project, id: newId, name, modifiedAt: Date.now() };
   await savePdfBytes(newId, fromBase64(file.pdf));
-  for (const [k, v] of Object.entries(file.data ?? {})) {
-    if (!k.startsWith('pt:v1:')) continue;
-    const key = k
-      .split(':')
-      .map((part) => (part === oldId ? newId : part))
-      .join(':');
-    localStorage.setItem(key, v);
+  // All of it or none: half a backup over another project's measurements
+  // would be worse than either.
+  const before = new Map<string, string | null>();
+  try {
+    for (const [k, v] of Object.entries(file.data ?? {})) {
+      if (!k.startsWith('pt:v1:') || typeof v !== 'string') continue;
+      const key = k
+        .split(':')
+        .map((part) => (part === oldId ? newId : part))
+        .join(':');
+      before.set(key, localStorage.getItem(key));
+      localStorage.setItem(key, v);
+    }
+    if (!saveProjects([meta, ...loadProjects()])) throw new Error('full');
+  } catch {
+    for (const key of before.keys()) localStorage.removeItem(key);
+    for (const [key, v] of before) if (v !== null) localStorage.setItem(key, v);
+    await deletePdfBytes(newId).catch(() => {});
+    throw new Error('There isn’t enough room to open that backup. Delete old projects from Home, then try again.');
   }
-  saveProjects([meta, ...loadProjects()]);
   return meta;
 }
