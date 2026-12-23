@@ -27,6 +27,14 @@ export async function loadPlanFile(file: File): Promise<LoadedPlan> {
   return loadPlan(file.name, await file.arrayBuffer());
 }
 
+/** In plain words, why a plan wouldn't open. */
+export function whyNotOpened(err: unknown): string {
+  const name = (err as Error | null)?.name;
+  if (name === 'PasswordException') return 'That PDF is locked with a password. Ask for an unlocked copy, or print it to a new PDF from your PDF reader.';
+  if (name === 'InvalidPDFException') return 'That file is damaged, or didn’t download all the way. Get it again and try once more.';
+  return 'That file wouldn’t open. Make sure it’s a PDF and try again.';
+}
+
 export async function destroyPlan(plan: LoadedPlan): Promise<void> {
   await plan.doc.destroy();
 }

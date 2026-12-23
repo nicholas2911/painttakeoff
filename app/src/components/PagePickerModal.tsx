@@ -21,17 +21,21 @@ export default function PagePickerModal(props: {
   const thumbsRef = useRef(new Map<number, string>());
   const [, setThumbVersion] = useState(0);
   const gridRef = useRef<HTMLDivElement>(null);
-  const renderingRef = useRef(new Set<number>());
 
-  // Lazy thumbnail rendering: only cards in view, 3 at a time.
+  // Lazy thumbnail rendering: only cards in view, 3 at a time, and no more
+  // once this closes (on a scan they would hold up the plan itself).
   useEffect(() => {
     const grid = gridRef.current;
     if (!grid) return;
+    let closed = false;
+    const asked = new Set<number>();
+    const waiting: [number, HTMLImageElement][] = [];
+    const running = new Set<{ cancel(): void }>();
+    let busy = 0;
     const renderThumb = async (pageIdx: number, img: HTMLImageElement) => {
-      if (thumbsRef.current.has(pageIdx) || renderingRef.current.has(pageIdx)) return;
-      renderingRef.current.add(pageIdx);
       try {
         const page = await props.doc.getPage(pageIdx + 1);
+        if (closed) return;
         const vp0 = page.getViewport({ scale: 1 });
         const scale = 180 / vp0.width;
         const canvas = document.createElement('canvas');
@@ -39,11 +43,17 @@ export default function PagePickerModal(props: {
         canvas.height = Math.round(vp0.height * scale);
         const ctx = canvas.getContext('2d');
         if (!ctx) return;
-        await page.render({
+        const task = page.render({
           canvasContext: ctx,
           viewport: page.getViewport({ scale }),
           background: '#ffffff',
-        }).promise;
+        });
+        running.add(task);
+        try {
+          await task.promise;
+        } finally {
+          running.delete(task);
+        }
         thumbsRef.current.set(pageIdx, canvas.toDataURL('image/png'));
         img.src = thumbsRef.current.get(pageIdx)!;
         setThumbVersion((v) => v + 1);
@@ -52,8 +62,16 @@ export default function PagePickerModal(props: {
         page.cleanup();
       } catch {
         /* thumb just stays blank */
-      } finally {
-        renderingRef.current.delete(pageIdx);
+      }
+    };
+    const next = () => {
+      while (!closed && busy < 3 && waiting.length) {
+        const [idx, img] = waiting.shift()!;
+        busy++;
+        void renderThumb(idx, img).finally(() => {
+          busy--;
+          next();
+        });
       }
     };
 
@@ -63,14 +81,21 @@ export default function PagePickerModal(props: {
           if (!entry.isIntersecting) continue;
           const img = entry.target as HTMLImageElement;
           const idx = parseInt(img.dataset.page ?? '', 10);
-          if (!Number.isNaN(idx)) void renderThumb(idx, img);
+          if (Number.isNaN(idx) || asked.has(idx) || thumbsRef.current.has(idx)) continue;
+          asked.add(idx);
+          waiting.push([idx, img]);
         }
+        next();
       },
       { root: grid, rootMargin: '200px' },
     );
     const imgs = grid.querySelectorAll('img[data-page]');
     imgs.forEach((img) => observer.observe(img));
-    return () => observer.disconnect();
+    return () => {
+      closed = true;
+      observer.disconnect();
+      running.forEach((t) => t.cancel());
+    };
   }, [props.doc, numPages]);
 
   const toggle = (i: number) => {

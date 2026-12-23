@@ -190,7 +190,20 @@ async function crash() {
   await ctx.close();
 }
 
-await Promise.all([crash(), ...JUNK.map((v) => junk([v])), list(), measurements(), full(), big()].map((p) => p.catch((e) => check('ran to the end', false, e.message.slice(0, 300)))));
+// ---- plans that can't be opened ----
+async function refused() {
+  const { ctx, page } = await start();
+  await page.reload({ waitUntil: 'networkidle' });
+  const half = path.join(os.tmpdir(), 'pt-half.pdf');
+  fs.writeFileSync(half, fs.readFileSync(PDF).subarray(0, 60));
+  await page.setInputFiles('input[type=file]', half);
+  await page.getByRole('button', { name: 'Create project' }).click();
+  const says = await page.getByText('didn’t download all the way').waitFor({ timeout: 5000 }).then(() => true, () => false);
+  check('half a PDF says what is wrong', says && !(await blank(page)));
+  await ctx.close();
+}
+
+await Promise.all([crash(), refused(), ...JUNK.map((v) => junk([v])), list(), measurements(), full(), big()].map((p) => p.catch((e) => check('ran to the end', false, e.message.slice(0, 300)))));
 await browser.close();
 check('job, price and quote windows were opened too', opened.size >= 3, [...opened].join(', '));
 console.log('errors:', errors.length ? errors : 'none');

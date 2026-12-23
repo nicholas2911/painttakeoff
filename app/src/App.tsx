@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { destroyPlan, loadPlan, loadPlanFile, type LoadedPlan } from './pdf/pdfDocument';
+import { destroyPlan, loadPlan, loadPlanFile, whyNotOpened, type LoadedPlan } from './pdf/pdfDocument';
 import {
   areaAt,
   loadScales,
@@ -549,7 +549,7 @@ export default function App() {
         setShowPagePicker('create');
       } catch (err) {
         console.error(err);
-        showToast('That file wouldn’t open. Make sure it’s a PDF and try again.');
+        showToast(whyNotOpened(err));
       } finally {
         setLoading(false);
       }
@@ -685,7 +685,7 @@ export default function App() {
         })
         .catch((err) => {
           console.error(err);
-          showToast('That file wouldn’t open. Make sure it’s a PDF and try again.');
+          showToast(whyNotOpened(err));
         });
     });
   }, [startProjectFlow, showToast]);
