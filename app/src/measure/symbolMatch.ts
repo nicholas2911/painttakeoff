@@ -70,9 +70,11 @@ export function inkOf(img: RasterLike | InkRaster, x0: number, y0: number, w: nu
     return out;
   }
   const d = img.data;
+  const px = new Uint32Array(d.buffer, d.byteOffset, d.length >> 2);
   for (let y = 0; y < h; y++) {
     const row = (y0 + y) * img.width;
     for (let x = 0; x < w; x++) {
+      if (px[row + x0 + x] === 0xffffffff) continue; // paper
       const i = (row + x0 + x) * 4;
       if (d[i + 3] > 40 && d[i] * 0.299 + d[i + 1] * 0.587 + d[i + 2] * 0.114 < INK) out[y * w + x] = 1;
     }
@@ -432,21 +434,22 @@ export function findSymbols(
 }
 
 /** Most pixels in a page raster for counting (a 42×30 in. sheet at 3 px per
- *  point), and the longest side when the sheet is a scan. */
+ *  point), and when the sheet is a scan. */
 const MAX_PAGE_PX = 60_000_000;
-const MAX_SCAN_SIDE = 5000;
+const MAX_SCAN_PX = 110_000_000;
 
 /**
  * Raster scale (pixels per page point) to count a symbol at: sharp enough
  * that the example spans ~96 px. Tags on real sheets are 10–15 points; at
- * half this sharpness the ±1 px tolerance took "FD" for "WC". A scan has no
- * more detail than its pixels and its copies differ by a pixel or two, so it
- * is searched at half that.
+ * half this sharpness the ±1 px tolerance took "FD" for "WC". A scan is drawn
+ * at one sharpness for every symbol (about its own pixels), so it is drawn
+ * only once.
  */
 export function countRasterScale(boxW: number, boxH: number, pageW: number, pageH: number, scanned = false): number {
+  if (scanned) return Math.max(0.5, Math.min(4, Math.sqrt(MAX_SCAN_PX / (pageW * pageH))));
   const side = Math.max(4, Math.max(boxW, boxH));
-  const cap = scanned ? MAX_SCAN_SIDE / Math.max(pageW, pageH) : Math.sqrt(MAX_PAGE_PX / (pageW * pageH));
+  const cap = Math.sqrt(MAX_PAGE_PX / (pageW * pageH));
   // A long, thin symbol (a strip light) still needs its line weight to show.
-  const want = scanned ? 48 / side : Math.max(96 / side, side <= 200 ? 2.5 : 0);
+  const want = Math.max(96 / side, side <= 200 ? 2.5 : 0);
   return Math.max(0.5, Math.min(want, cap, 4));
 }

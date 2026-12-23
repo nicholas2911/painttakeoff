@@ -129,7 +129,6 @@ const paint = (segs: Seg[], thick = 2) => {
   check('a tag on a big sheet is drawn sharp', countRasterScale(14, 10, 3024, 2160) > 3);
   check('…within the memory limit', 3024 * 2160 * countRasterScale(14, 10, 3024, 2160) ** 2 <= 60_100_000);
   check('a long thin symbol keeps its line weight', countRasterScale(80, 8, 3024, 2160) >= 2.5);
-  check('a scan is searched as before', Math.abs(countRasterScale(30, 30, 1000, 800, true) - 1.6) < 1e-9);
 }
 
 console.log('errors:', errors.length ? errors : 'none');

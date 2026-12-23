@@ -1,5 +1,6 @@
 import type { PDFPageProxy } from 'pdfjs-dist';
 import { StrokeIndex, strokeCount, strokeCountOn, strokesIn, type StrokeCount } from '../measure/strokeKinds';
+import { countInPicture } from '../measure/scanMatch';
 import { countRasterScale, findSymbols, trimToInk, type InkRaster } from '../measure/symbolMatch';
 import { exampleText, isTypeText, keepSameText, pageWords, sameText, SAME_TEXT_THRESHOLD, type ExampleText, type PageWord } from './countText';
 import { pageSegments, type Seg } from './dimensionCheck';
@@ -9,7 +10,9 @@ import { readScanInfo } from './scanCheck';
 /**
  * Count: from the box round one symbol to every copy on a sheet. Three looks:
  * the letters on the plan (a tag that is only text), its strokes (a CAD plan
- * draws every copy alike), and for the rest, such as a scan, the picture.
+ * draws every copy alike), and for the rest the picture. A scan is only a
+ * picture (its letters, if any, were guessed by a scanner), and is looked at in
+ * its own way.
  *
  * Everything is in page points.
  */
@@ -27,6 +30,8 @@ type Hit = Pt & { score: number };
 
 /** Tighter … looser (Count's two buttons), as the picture's threshold. */
 export const COUNT_STEPS = [0.08, 0.12, 0.15, 0.2, 0.25];
+/** …and on a scan, as how much a copy may differ. */
+const SCAN_LOOSE = [0.5, 0.75, 1, 1.5, 2.2];
 export const COUNT_DEFAULT_STEP = 2;
 /** Most kinds of look-alike offered on the card. */
 export const COUNT_ALIKE_MAX = 6;
@@ -88,13 +93,14 @@ const near = (p: Pt, l: Pt[], d: number) => l.some((q) => Math.hypot(p.x - q.x, 
 
 export async function countSymbol(sheet: CountSheet, box: Rect, step: number): Promise<CountResult> {
   const example: CountExample = { sheet, box, step, text: null, model: null, noGrey: false };
+  if (sheet.scanned) return { ...(await onScan(sheet, example)), example };
   const strict = step <= COUNT_DEFAULT_STEP;
   // The strokes say whether the symbol is black; else its picture does.
-  const boxed = sheet.scanned ? [] : strokesIn(sheet.segs, box);
+  const boxed = strokesIn(sheet.segs, box);
   const length = (l: Seg[]) => l.reduce((n, s) => n + Math.hypot(s.x1 - s.x0, s.y1 - s.y0), 0);
   const { scale } = pictureOf(sheet, box);
   example.noGrey =
-    !sheet.scanned && (boxed.length >= 3 ? length(boxed.filter((s) => !s.grey)) >= length(boxed) * 0.3 : await exampleIsBlack(sheet.page, scale, scaled(box, scale)));
+    boxed.length >= 3 ? length(boxed.filter((s) => !s.grey)) >= length(boxed) * 0.3 : await exampleIsBlack(sheet.page, scale, scaled(box, scale));
 
   // The plan's own letters settle look-alike tags ("FD", "WC"). Looser goes
   // by the shape alone.
@@ -106,7 +112,7 @@ export async function countSymbol(sheet: CountSheet, box: Rect, step: number): P
     example.text = trimmed && exampleText(sheet.words, scaled({ ...trimmed, x: trimmed.x + x, y: trimmed.y + y }, 1 / scale));
   }
 
-  const by = sheet.scanned ? null : strokeCount(sheet.lines(example.noGrey), box, step < COUNT_DEFAULT_STEP);
+  const by = strokeCount(sheet.lines(example.noGrey), box, step < COUNT_DEFAULT_STEP);
   const text = example.text;
   if (text) {
     // Letters with a frame round them are a symbol when the other frames say
@@ -133,9 +139,19 @@ export async function countSymbol(sheet: CountSheet, box: Rect, step: number): P
 
 /** The same symbol on another sheet. */
 export async function countSymbolOn(sheet: CountSheet, example: CountExample): Promise<Pt[]> {
+  if (example.sheet.scanned) return (await onScan(sheet, example)).points;
   if (example.text?.only) return sameText(sheet.words, example.text.only);
   if (example.model) return says(strokeCountOn(sheet.lines(example.noGrey), example.model), example, sheet).points;
   return both(null, await byPicture(sheet, example), example, sheet).points;
+}
+
+async function onScan(sheet: CountSheet, { sheet: from, box, step }: CountExample): Promise<{ points: Pt[]; others: Pt[][] }> {
+  const { scale } = pictureOf(from, box);
+  const example = await from.ink(scale, false);
+  const img = sheet === from ? example : await sheet.ink(scale, false);
+  const r = countInPicture(img, scaled(box, scale), SCAN_LOOSE[step], example);
+  const back = (l: Pt[]) => l.map((p) => ({ x: p.x / scale, y: p.y / scale }));
+  return { points: back(r.mine), others: r.others.map(back) };
 }
 
 /** The letters that other copies have too: a type ("OC"), not this one's own

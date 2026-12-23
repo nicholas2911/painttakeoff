@@ -1342,7 +1342,7 @@ export default function App() {
         persistActive(pageNum, next);
         setSelectedId(id);
         setCountRun({ id, page: pageNum, box, step, others: others.slice(0, COUNT_ALIKE_MAX) });
-        if (hits.length >= 500) showToast('Stopped at 500 — box just one symbol, not a piece of wall.');
+        if (hits.length === 500) showToast('Stopped at 500 — box just one symbol, not a piece of wall.');
       } finally {
         setCountBusy(false);
       }
