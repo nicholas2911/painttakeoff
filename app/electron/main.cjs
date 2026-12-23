@@ -401,7 +401,11 @@ function initUpdates(win) {
     }
     autoUpdater
       .checkForUpdates()
-      .catch((err) => updateLog('warn', `update check failed (offline?): ${err.message}`))
+      .catch((err) => {
+        updateLog('warn', `update check failed (offline?): ${err.message}`);
+        // Nothing learned: back to nothing-shown, not "Checking…" for hours.
+        if (state.phase === 'checking') send({ phase: 'idle', version: undefined });
+      })
       .finally(() => {
         checkInFlight = false;
       });
