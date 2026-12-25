@@ -543,6 +543,7 @@ Starts when the trade tools are good enough to beta test with other trades.
 - Before anyone can sign in: our own email sender (Resend). Supabase's own
   one can't send codes on a new Free project, only links. Without a domain
   Resend reaches just our own address; real testers need the domain.
+- First real sign-in and a tool turned off and on again: worked 2026-12-25.
 - Before charging: turn `OPEN_BETA` off, new accounts default to no tools, a
   view-only mode for tools that ended (today an account with no tools stops at
   the sign-in page), seats, and the automated-test skip of the sign-in page.

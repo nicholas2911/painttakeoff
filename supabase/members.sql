@@ -6,8 +6,9 @@
 --   * untick a tool to take it away, tick it to give it
 --   * ends_on: their last day (empty = no end)
 --   * last_used: the last time their app was online
--- A change reaches their app the next time it is online and opened, or
--- within 6 hours if it is left open.
+-- A change reaches their app the next time it is opened online more than an
+-- hour after its last check, or within 6 hours if it is left open. They then
+-- restart the app to use it.
 
 create table if not exists public.members (
   id uuid primary key references auth.users (id) on delete cascade,
