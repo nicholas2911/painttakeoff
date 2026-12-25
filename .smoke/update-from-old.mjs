@@ -78,11 +78,12 @@ if ((await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsW
 const newV = ((await page.locator('.tb-version').first().textContent()) ?? '').replace('v', '');
 await page.locator('.welcome').waitFor();
 check(`${newV}: asks to sign in, and says the project is still here`, /project is still here/.test((await page.locator('.welcome').textContent()) ?? ''));
-await page.getByLabel('Your name').fill('Sam');
-await page.getByRole('button', { name: 'Sign in' }).click();
+// Signing in for real needs an emailed code; people with projects can carry on.
+await page.getByRole('button', { name: 'Carry on without signing in' }).click();
 await page.locator('.dash-card').first().waitFor();
 check('the project is on Home', (await page.locator('.dash-card').count()) === 1);
-check('what’s new shows', ((await page.locator('.whatsnew').textContent().catch(() => '')) ?? '').includes(newV));
+// The same version twice (a build before its number changes) has no news.
+if (newV !== oldV) check('what’s new shows', ((await page.locator('.whatsnew').textContent().catch(() => '')) ?? '').includes(newV));
 if (process.argv.includes('--shots')) await page.screenshot({ path: path.join(DATA, 'new-home.png') });
 await reopenProject(page);
 await goPage5(page);
@@ -95,8 +96,10 @@ check('a trade tab opens its bar', /^Electrical.*Home run/.test((await page.loca
 await close();
 
 ({ page, close } = await launchPlain(NEW));
-await page.locator('.dash-greeting').waitFor();
-check('opened again: still signed in', (await page.locator('.welcome').count()) === 0 && /Sam/.test((await page.locator('.dash-account').textContent()) ?? ''));
+await page.locator('.welcome').waitFor();
+await page.getByRole('button', { name: 'Carry on without signing in' }).click();
+await page.locator('.dash-card').first().waitFor();
+check('opened again: the project is still there', (await page.locator('.dash-card').count()) === 1);
 await close();
 console.log('errors:', errors.length ? errors : 'none');
 process.exit(errors.length ? 1 : 0);

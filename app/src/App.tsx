@@ -113,8 +113,10 @@ import { choiceName, itemsFor, measureChoices, shapeOf, takesOpenings, toolKnows
 import { activeTool, choiceDef, setActiveTool, setToolsInUse, toolsInUse } from './tools/registry';
 import type { CardPage, ToolHost, ToolSession, TradePrice } from './tools/types';
 import { TOOL_SESSIONS } from './tools/sessions';
-import { toolsOn } from './tools/switches';
-import { loadAccount, signIn, signOut } from './account';
+import { showNewTools, toolsOn } from './tools/switches';
+import { forgetAccount, loadAccount, saveAccount } from './account';
+import { currentPass, endSession, renew } from './auth/session';
+import { passState } from './auth/pass';
 
 // The trade tools switched on, read once at start-up. Each one's session
 // hook runs every render, so the list is fixed for the app's life (keeps
@@ -222,6 +224,9 @@ function describeChange(before: Measurement[], after: Measurement[]): string {
   const changed = after.find((m) => JSON.stringify(m) !== JSON.stringify(had.get(m.id)));
   return changed ? `${changed.label} changed back` : 'no change';
 }
+
+/** How often an app left open asks for a fresh pass. */
+const RENEW_EVERY = 6 * 60 * 60 * 1000;
 
 const BOTH_SIDES_KEY = 'pt:v1:both-sides';
 
@@ -365,11 +370,33 @@ export default function App() {
   const [showNewProject, setShowNewProject] = useState(false);
   const [account, setAccount] = useState(loadAccount);
   // The sign-in page shows until someone signs in, then not again until Sign
-  // out. Automated tests (the browser reports navigator.webdriver) skip it
-  // unless the address asks for it.
-  const [welcomeOpen, setWelcomeOpen] = useState(
-    () => !account && (!navigator.webdriver || new URLSearchParams(window.location.search).has('welcome')),
-  );
+  // out (or their pass gets too old). Automated tests (the browser reports
+  // navigator.webdriver) skip it unless the address asks for it.
+  const [welcomeOpen, setWelcomeOpen] = useState(() => {
+    const p = currentPass();
+    return (!p || passState(p) !== 'ok') && (!navigator.webdriver || new URLSearchParams(window.location.search).has('welcome'));
+  });
+  /** Sign in was clicked on Home, so there is a Home to go back to. */
+  const [askedToSignIn, setAskedToSignIn] = useState(false);
+  // Keep the pass fresh in the background. Nothing waits for it.
+  const [, setPassSeen] = useState(0);
+  useEffect(() => {
+    const check = () => {
+      const before = currentPass()?.tools ?? null;
+      void renew().then((came) => {
+        if (came) showNewTools(before, currentPass()?.tools ?? null);
+        // Home says so when the tools changed or a new code is needed.
+        setPassSeen((n) => n + 1);
+      });
+    };
+    check();
+    const timer = window.setInterval(check, RENEW_EVERY);
+    window.addEventListener('online', check);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('online', check);
+    };
+  }, []);
   /** Home, or the Tools page. */
   const [homePage, setHomePage] = useState<'home' | 'tools'>('home');
   const [pendingPlan, setPendingPlan] = useState<LoadedPlan | null>(null);
@@ -3566,8 +3593,10 @@ export default function App() {
         <Welcome
           projectCount={projects.length}
           company={business.name}
-          onSignIn={(a) => {
-            const me = signIn(a);
+          canSkip={!!account || projects.length > 0 || askedToSignIn}
+          onSkip={() => setWelcomeOpen(false)}
+          onSignedIn={(a) => {
+            const me = saveAccount(a);
             setAccount(me);
             // A company already typed under Your business is left alone.
             if (me.company && !business.name) {
@@ -3575,7 +3604,11 @@ export default function App() {
               setBusiness(b);
               saveBusiness(b);
             }
-            setWelcomeOpen(false);
+            // Which tools are on is fixed at start-up, so a different set
+            // means starting again (nothing is open here).
+            const ids = (l: readonly { id: string }[]) => l.map((t) => t.id).join();
+            if (ids(toolsOn()) !== ids(ON_TOOLS)) window.location.reload();
+            else setWelcomeOpen(false);
           }}
         />
       )}
@@ -3590,9 +3623,16 @@ export default function App() {
             setShowNewProject(true);
           }}
           account={account}
+          signedIn={!!currentPass()}
+          onSignIn={() => {
+            setAskedToSignIn(true);
+            setWelcomeOpen(true);
+          }}
           onSignOut={() => {
-            signOut();
+            endSession();
+            forgetAccount();
             setAccount(null);
+            setAskedToSignIn(false);
             setWelcomeOpen(true);
           }}
           projects={projects}

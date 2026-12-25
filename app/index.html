@@ -12,14 +12,15 @@
       React's inline style={{}} usage need them — tightening further would
       need nonces/hashes, more invasive than this app's risk calls for.
       ws:/wss: in connect-src is dev-only (Vite's HMR socket); the packaged
-      app loads everything from the app:// origin and never needs it.
+      app loads everything from the app:// origin and never needs it. The
+      one outside address is the accounts server (src/auth/server.ts).
       No frame-ancestors here — the spec only honors it as an HTTP header,
       never via <meta>, so it would just be dead weight (and a console
       warning) in this tag.
     -->
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; script-src 'self' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; worker-src 'self' blob:; connect-src 'self' ws: wss:; object-src 'none'; base-uri 'none';"
+      content="default-src 'self'; script-src 'self' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; worker-src 'self' blob:; connect-src 'self' ws: wss: https://jfqoswblgevjhrddbada.supabase.co; object-src 'none'; base-uri 'none';"
     />
     <title>PaintTakeoff</title>
   </head>

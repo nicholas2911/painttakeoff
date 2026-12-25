@@ -1,12 +1,13 @@
 /* The beta's sign-in page, the tools on Home and the Tools page.
- *  - Sign-in checks nothing, keeps what was typed, and doesn't come back
- *    until Sign out. Automated browsers skip it unless the address has
- *    ?welcome.
+ *  - Sign-in keeps what was typed and doesn't come back until Sign out
+ *    (accounts-app.mjs covers the rest of it). Automated browsers skip it
+ *    unless the address has ?welcome.
  *  - Every tool is on; the Tools page hides the ones you don't use.
  * Usage: node toolbox-shell-app.mjs [--url=http://localhost:5199/] [--shots=DIR]
  */
 import { chromium } from 'playwright-core';
 import { openPdf } from './helpers.mjs';
+import { standin } from './auth-standin.mjs';
 
 const EXE = (await import('./chrome.mjs')).chromePath();
 const URL = process.argv.find((a) => a.startsWith('--url='))?.slice(6) ?? 'http://localhost:5199/';
@@ -19,6 +20,8 @@ const check = (n, ok, d = '') => {
 
 const browser = await chromium.launch({ executablePath: EXE });
 const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 } });
+const srv = await standin();
+await srv.install(ctx);
 const page = await ctx.newPage();
 const pageErrors = [];
 page.on('pageerror', (e) => pageErrors.push(e.message));
@@ -32,6 +35,12 @@ const ALL = 'Paint,Walls & Ceilings,Flooring & Tile,General Contractor,Exterior,
 const store = (k) => page.evaluate((k) => localStorage.getItem(k), k);
 const signInShown = async () => (await page.locator('.welcome').count()) === 1;
 const start = () => page.goto(withWelcome, { waitUntil: 'networkidle' });
+/** The page is filled in: ask for the code and type it. */
+const signIn = async () => {
+  await page.getByRole('button', { name: 'Email me a code' }).click();
+  await page.getByLabel('Code').fill(srv.code);
+  await page.keyboard.press('Enter');
+};
 const wide = (sel) => page.evaluate((s) => { const e = document.querySelector(s); return e ? e.scrollWidth - e.clientWidth : -1; }, sel);
 
 // ---------- sign in ----------
@@ -42,13 +51,13 @@ check('…no password box', (await page.locator('.welcome input[type=password]')
 check('…typing starts in Email', await page.evaluate(() => document.activeElement?.type === 'email'));
 await shot('signin');
 await page.keyboard.press('Enter');
-check('nothing typed: it asks for an email or a name', (await signInShown()) && /Type your email or your name/.test((await page.locator('.welcome').textContent()) ?? ''));
-await page.getByLabel('Email').fill('not an email');
+check('nothing typed: it asks for an email', (await signInShown()) && /Type your email/.test((await page.locator('.welcome').textContent()) ?? ''));
+await page.getByLabel('Email').fill('sam@example.com');
 await page.getByLabel('Your name').fill('  Sam Test ');
 await page.getByLabel(/^Company/).fill('Test Trades Ltd');
-await page.keyboard.press('Enter');
+await signIn();
 await page.waitForSelector('.dash-greeting');
-check('anything typed is accepted', !(await signInShown()));
+check('the emailed code signs in', !(await signInShown()));
 check('Home says who is signed in', /Sam Test · Test Trades Ltd/.test((await page.locator('.dash-account').textContent()) ?? ''), await page.locator('.dash-account').textContent());
 check('the company goes on the business details', JSON.parse((await store('pt:v1:business')) ?? '{}').name === 'Test Trades Ltd');
 await shot('home-empty');
@@ -79,13 +88,13 @@ check('…and a restart asks again', await signInShown());
 await page.evaluate(() => { const b = JSON.parse(localStorage.getItem('pt:v1:business')); b.name = 'Kept Name Inc'; localStorage.setItem('pt:v1:business', JSON.stringify(b)); });
 await start();
 await page.getByLabel(/^Company/).fill('Other Co');
-await page.getByRole('button', { name: 'Sign in' }).click();
+await signIn();
 await page.waitForSelector('.dash-card');
 check('signing in again keeps the project', (await page.locator('.dash-card').count()) === 1);
 check('…and leaves business details already typed alone', JSON.parse(await store('pt:v1:business')).name === 'Kept Name Inc');
 
 // Damaged saved data must not lock anyone out.
-await page.evaluate(() => localStorage.setItem('pt:v1:account', '{broken'));
+await page.evaluate(() => { localStorage.setItem('pt:v1:account', '{broken'); localStorage.setItem('pt:session', '{broken'); });
 await start();
 check('a damaged sign-in just asks again', await signInShown());
 
@@ -124,8 +133,8 @@ check('Esc goes back Home', (await page.locator('.tools-page').count()) === 0);
 await page.setViewportSize({ width: 800, height: 600 });
 await start();
 check('sign-in fits 800×600 without sideways scrolling', (await wide('.welcome')) === 0);
-await page.getByLabel('Your name').fill('A');
-await page.getByRole('button', { name: 'Sign in' }).click();
+await page.getByLabel('Email').fill('a@example.com');
+await signIn();
 await page.getByRole('button', { name: 'Choose your tools' }).click();
 check('Tools page fits 800×600 too', (await wide('.tools-page')) === 0);
 await page.setViewportSize({ width: 1400, height: 900 });

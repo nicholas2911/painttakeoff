@@ -2,9 +2,9 @@ import { useState } from 'react';
 import type { ProjectMeta } from '../pdf/projectStore';
 import type { Account } from '../account';
 import { FolderIcon, MeasureIcon, RollerIcon, RulerIcon, ToolBoxIcon } from './icons';
-import { catalogue } from '../tools/catalogue';
 import { toolsInUse } from '../tools/registry';
-import { toolsOn } from '../tools/switches';
+import { toolsAllowed, toolsOn } from '../tools/switches';
+import AccountNotice from './AccountNotice';
 import pkg from '../../package.json';
 
 function greeting(): string {
@@ -139,6 +139,8 @@ export default function Dashboard(props: {
   activeToolId: string;
   onStartInTool(id: string): void;
   account: Account | null;
+  signedIn: boolean;
+  onSignIn(): void;
   onSignOut(): void;
 }) {
   const empty = props.projects.length === 0;
@@ -157,7 +159,7 @@ export default function Dashboard(props: {
   const notes = WHATS_NEW[pkg.version];
   const mine = toolsOn();
   // Hidden on the Tools page, to bring back.
-  const hidden = catalogue().filter((t) => !mine.some((m) => m.id === t.id));
+  const hidden = toolsAllowed().filter((t) => !mine.includes(t));
 
   return (
     <div className="dashboard">
@@ -165,8 +167,8 @@ export default function Dashboard(props: {
         <div className="dash-inner">
           <div className="dash-account">
             {props.account && <span>{[props.account.name || props.account.email, props.account.company].filter(Boolean).join(' · ')}</span>}
-            <button type="button" className="dash-more-link" onClick={props.onSignOut} title={props.account ? 'Your projects stay on this computer' : undefined}>
-              {props.account ? 'Sign out' : 'Sign in'}
+            <button type="button" className="dash-more-link" onClick={props.signedIn ? props.onSignOut : props.onSignIn} title={props.signedIn ? 'Your projects stay on this computer' : undefined}>
+              {props.signedIn ? 'Sign out' : 'Sign in'}
             </button>
           </div>
           <h1 className="dash-greeting">{greeting()}</h1>
@@ -181,6 +183,7 @@ export default function Dashboard(props: {
       </div>
 
       <div className="dash-inner">
+        <AccountNotice onSignIn={props.onSignIn} />
         {props.whatsNew && notes && (
           <div className="whatsnew">
             <div className="whatsnew-title">What’s new in {pkg.version}</div>

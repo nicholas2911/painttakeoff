@@ -2,8 +2,8 @@
  * The tools this copy of the app has, which of them are in use this run,
  * and which one the workspace is showing (its tab).
  *
- * Which tools are on comes from tools/switches.ts (a local setting until
- * accounts, phase 5). App reads it once at start-up and hands it here, so
+ * Which tools are on comes from tools/switches.ts (the account's tools, less
+ * hidden ones). App reads it once at start-up and hands it here, so
  * the list never changes while the app runs: each tool's session hook is
  * called every render, and hooks can't come and go.
  */

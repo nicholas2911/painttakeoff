@@ -3,14 +3,16 @@ import pkg from '../../package.json';
 import { useEscape } from '../useEscape';
 import { RollerIcon, ToolBoxIcon } from './icons';
 import { catalogue } from '../tools/catalogue';
-import { isAlwaysOn, setToolOn, toolsOn } from '../tools/switches';
+import { isAlwaysOn, setToolOn, toolsAllowed, toolsOn } from '../tools/switches';
 
-/** Every trade tool, each with a switch. During the beta they are all open;
- *  hiding the ones you don't use keeps their tabs out of the way. */
+/** Every trade tool. The ones on the account have a switch: hiding the ones
+ *  you don't use keeps their tabs out of the way. */
 export default function ToolsPage(props: { onBack(): void }) {
   useEscape(props.onBack);
   const [onIds, setOnIds] = useState(() => new Set<string>(toolsOn().map((t) => t.id)));
   const [atStart] = useState(() => [...onIds].sort().join());
+  const allowed = new Set<string>(toolsAllowed().map((t) => t.id));
+  const all = catalogue().every((t) => allowed.has(t.id));
   const changed = [...onIds].sort().join() !== atStart;
 
   return (
@@ -20,7 +22,7 @@ export default function ToolsPage(props: { onBack(): void }) {
           ← Home
         </button>
         <h1 className="dash-greeting">Tools</h1>
-        <p className="dash-sub">Every tool is open during the beta. Hide the ones you don’t use.</p>
+        <p className="dash-sub">{all ? 'Every tool is open during the beta.' : 'These are the tools on your account.'} Hide the ones you don’t use.</p>
 
         <div className="tool-cards">
           {catalogue().map((t) => (
@@ -29,9 +31,9 @@ export default function ToolsPage(props: { onBack(): void }) {
                 <span className="tool-card-icon">{t.id === 'paint' ? <RollerIcon size={22} /> : <ToolBoxIcon size={22} />}</span>
                 <div>
                   <strong>{t.name}</strong>
-                  <span className="tool-card-status">{isAlwaysOn(t.id) ? 'Always on' : onIds.has(t.id) ? 'On' : 'Hidden'}</span>
+                  <span className="tool-card-status">{!allowed.has(t.id) ? 'Not on your account' : isAlwaysOn(t.id) ? 'Always on' : onIds.has(t.id) ? 'On' : 'Hidden'}</span>
                 </div>
-                {!isAlwaysOn(t.id) && (
+                {allowed.has(t.id) && !isAlwaysOn(t.id) && (
                   <input
                     type="checkbox"
                     className="tool-card-switch"
