@@ -540,8 +540,9 @@ Starts when the trade tools are good enough to beta test with other trades.
 - `OPEN_BETA` (server.ts): while true, nobody is locked out. People already
   using the app, or stopped by a problem on our side, can carry on without
   signing in, with every tool.
-- Before real testers can sign in: a domain and an email sender (Supabase's
-  own only reaches the project's team, about 2 an hour).
+- Before anyone can sign in: our own email sender (Resend). Supabase's own
+  one can't send codes on a new Free project, only links. Without a domain
+  Resend reaches just our own address; real testers need the domain.
 - Before charging: turn `OPEN_BETA` off, new accounts default to no tools, a
   view-only mode for tools that ended (today an account with no tools stops at
   the sign-in page), seats, and the automated-test skip of the sign-in page.
