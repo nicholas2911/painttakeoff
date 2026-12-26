@@ -123,20 +123,28 @@ const CHANNELS: { name: string; topic: string; all: [bigint[], bigint[]]; helper
   },
 ];
 
+// In a code box, where bold and headings don't work: plain text, short lines.
 const WELCOME = [
-  '# Welcome to the Tool Box beta',
-  'This is where you get help and hear what’s new.',
+  '```',
+  'WELCOME TO THE TOOL BOX BETA',
+  'Get help here, and hear what’s new.',
   '',
-  '**Found a problem, or have an idea?**',
-  'In the app, click **Report a problem** at the top and type what happened. A private ticket opens here with only you and us in it.',
+  'CAN’T SEE THE OTHER CHANNELS?',
+  'Click "Connect Discord" on the app’s home screen.',
   '',
-  '**Can’t see the other channels?**',
-  'Click **Connect Discord** on the app’s home screen.',
+  'FOUND A PROBLEM, OR HAVE AN IDEA?',
+  'Click "Report a problem" at the top of the app and',
+  'type what happened. A private ticket opens here.',
+  'Other testers can’t see it.',
   '',
-  '**A few rules**',
+  'A FEW RULES',
   '1. Be decent to each other.',
-  '2. Don’t post other people’s plans, prices or client details in the chat.',
-  '3. The beta is by invitation, so please don’t pass on the download link. Know someone who’d be a good tester? Tell us.',
+  '2. Don’t post other people’s plans, prices or',
+  '   client details in the chat.',
+  '3. The beta is by invitation, so please don’t pass',
+  '   on the download link. Know someone who’d be a',
+  '   good tester? Tell us.',
+  '```',
 ].join('\n');
 const SUPPORT = 'To get help, click **Report a problem** in the app. Your ticket opens here, and other testers can’t see it.';
 

@@ -254,7 +254,8 @@ begin
     tester_role = coalesce(done ->> 'tester_role', tester_role),
     support = coalesce(done ->> 'support', support),
     owner_only = coalesce(done ->> 'owner_only', owner_only),
-    setup_result = coalesce(done ->> 'result', '');
+    setup_result = coalesce(done ->> 'result', '')
+  where one; -- Supabase refuses an update without a where
   return '{}'::jsonb;
 end;
 $$;
@@ -268,7 +269,7 @@ security definer
 set search_path = ''
 as $$
 begin
-  update public.discord set setup_asked = now(), setup_result = 'asked';
+  update public.discord set setup_asked = now(), setup_result = 'asked' where one;
   perform public.discord_call('setup');
   return 'Started. In a few seconds: select setup_result from public.discord;';
 end;

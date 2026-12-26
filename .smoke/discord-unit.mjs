@@ -2,6 +2,7 @@
  * database: linking, tickets, building the server, and who can see what.
  * Nothing reaches the internet. Usage: node discord-unit.mjs */
 import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 if (!process.execArgv.some((a) => a.includes('transform-types'))) {
   try {
     execFileSync(process.execPath, ['--experimental-transform-types', '--no-warnings', process.argv[1]], { stdio: 'inherit' });
@@ -82,6 +83,12 @@ await import('../supabase/functions/discord-connect/index.ts');
 const post = (job) => handler(new Request('https://x.test/functions/v1/discord-connect', { method: 'POST', body: JSON.stringify({ job }) }));
 const visit = async (qs) => { const r = await handler(new Request(`https://x.test/functions/v1/discord-connect?${qs}`)); return `${r.status} ${r.headers.get('Location')}`; };
 const ends = (s, r) => s === `302 https://toolbox-beta-27t.pages.dev/discord?r=${r}`;
+
+// ---------- the database script ----------
+// Supabase refuses an update or delete with no "where" from the app or a function.
+const sql = ['reports', 'discord'].map((f) => readFileSync(new URL(`../supabase/${f}.sql`, import.meta.url), 'utf8')).join('\n').replace(/--.*/g, '');
+const loose = (sql.match(/\b(update public\.|delete from )[^;]*;/g) ?? []).filter((s) => !/\bwhere\b/.test(s));
+check('every update and delete says which rows', loose.length === 0, loose.join(' | '));
 
 // ---------- building the server ----------
 check('nobody asked for a setup: refused, and Discord isn’t touched', (await post('setup')).status === 403 && discord.calls.length === 0);
