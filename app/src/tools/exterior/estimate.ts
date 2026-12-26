@@ -96,7 +96,7 @@ export interface Takeoff {
   iceSF: number;
   soffitFt: number;
   fasciaFt: number;
-  gutters: { runs: number; ft: number; corners: number; ends: number; spouts: number };
+  gutters: { runs: number; ft: number; /** On eaves, by the job's tick. */ eaveFt: number; corners: number; ends: number; spouts: number };
   /** Doors and windows on pages with siding that come off the whole page. */
   loose: number;
   /** Areas left out because no product fits. */
@@ -147,7 +147,7 @@ export function takeoff(pages: readonly ToolPage[], job: ExteriorJob, book: Exte
     iceSF: 0,
     soffitFt: 0,
     fasciaFt: 0,
-    gutters: { runs: 0, ft: 0, corners: 0, ends: 0, spouts: 0 },
+    gutters: { runs: 0, ft: 0, eaveFt: 0, corners: 0, ends: 0, spouts: 0 },
     loose: 0,
     unpriced: 0,
   };
@@ -156,12 +156,13 @@ export function takeoff(pages: readonly ToolPage[], job: ExteriorJob, book: Exte
   let sidingFt = 0;
   let sidingHeightFt = 0;
 
-  const gutter = (m: Measurement & { kind: 'length' }) => {
+  const gutter = (m: Measurement & { kind: 'length' }, onEave = false) => {
     const ft = m.totalMeters * FT_PER_M;
     if (ft <= 0) return;
     const c = cornersOf(m.points, ft);
     t.gutters.runs++;
     t.gutters.ft += ft;
+    if (onEave) t.gutters.eaveFt += ft;
     t.gutters.corners += c.outside + c.inside;
     t.gutters.ends += c.closed ? 0 : 2;
     t.gutters.spouts += Math.max(1, up(ft / per(book.gutterFtPerSpout)));
@@ -226,7 +227,7 @@ export function takeoff(pages: readonly ToolPage[], job: ExteriorJob, book: Exte
         else if (p === 'gutter' && job.parts.gutters) gutter(m);
         else if ((EDGE_KINDS as readonly string[]).includes(p)) {
           const kind = p as EdgeKind;
-          if (kind === 'eave' && job.eaveGutters && job.parts.gutters) gutter(m);
+          if (kind === 'eave' && job.eaveGutters && job.parts.gutters) gutter(m, true);
           if (!job.parts.roof) continue;
           for (const leg of legsOf(m.points, ft)) {
             const { pitch, plane } = slopeAt(m, leg, planes, job);
@@ -239,7 +240,7 @@ export function takeoff(pages: readonly ToolPage[], job: ExteriorJob, book: Exte
             t.edgeFt[kind].plan += leg.ft;
             t.edgeFt[kind].real += real;
             if (kind === 'eave') t.iceSF += leg.ft * 3 * iceCourses(job, pitch);
-            if (kind === 'valley' && job.iceRule !== 'none') t.iceSF += real * 3;
+            if (kind === 'valley') t.iceSF += real * 3;
           }
         }
       }
@@ -454,9 +455,16 @@ export function estimate(t: Takeoff, job: ExteriorJob, book: ExteriorPriceBook):
   };
 }
 
-/** What to check before sending: too flat for shingles, edges missing. */
+/** What to check before sending: gutters twice, corners or edges missing,
+ *  too flat for shingles. */
 export function roofWarnings(t: Takeoff): string[] {
   const out: string[] = [];
+  if (t.gutters.eaveFt > 0 && t.gutters.ft - t.gutters.eaveFt > 0.5)
+    out.push('Gutters may be counted twice: some are traced with Gutter, and “Hang a gutter on every eave traced” is ticked too. Keep one of them.');
+  const walls = t.siding.filter((r) => r.place === 'wall').length;
+  const corners = Object.values(t.sidingQty).reduce((s, q) => s + (q ? q.outside.count + q.inside.count : 0), 0);
+  if (walls > 1 && corners === 0)
+    out.push('No corner posts in this price: each wall was traced on its own. Trace the walls around the house in one run, so its corners are counted.');
   const flat = t.roofs.filter((r) => r.product.kind === 'shingle' && r.pitch < 4);
   const names = (rows: RoofRow[]) => rows.map((r) => r.label).join(', ');
   const tooFlat = flat.filter((r) => r.pitch < 2);
@@ -465,6 +473,7 @@ export function roofWarnings(t: Takeoff): string[] {
   if (low.length) out.push(`${names(low)}: under 4/12, shingles need the low-slope method (extra underlayment), which isn’t in this price.`);
   if (t.roofs.length) {
     if (t.edgeFt.eave.plan <= 0) out.push('No eaves traced: starter, drip edge and ice-and-water are missing from the roofing.');
+    if (t.edgeFt.rake.plan + t.edgeFt.hip.plan <= 0) out.push('No rakes traced (the sloped edges at a gable end): their starter and drip edge are missing from the roofing.');
     if (t.roofs.length > 1 && t.edgeFt.ridge.plan + t.edgeFt.hip.plan <= 0) out.push('No ridges or hips traced: cap shingles are missing from the roofing.');
   }
   return out;

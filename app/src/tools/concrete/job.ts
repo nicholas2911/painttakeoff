@@ -191,7 +191,7 @@ const slab = (id: string, code: string, name: string, thickIn: number, over: Par
 const pad = (id: string, code: string, name: string, over: Partial<PadType> = {}): PadType => ({
   id, code, name, mix: C1, shape: 'rect', lengthIn: 36, widthIn: 36, heightIn: 12, bar: '15M', eachWay: 0, upright: 0, tieIn: 0, forms: 'form', extra: 0, ...over,
 });
-/** 112.5 block and 675 modular brick to 100 sq ft. 13 block or 45 brick to
+/** 112.5 block and 675 modular brick to 100 sq ft. 13 block or 41 brick to
  *  a 30 kg bag: the block association's 16 and 50 to an 80 lb one. */
 const unit = (id: string, code: string, name: string, thickIn: number, price: number, perHour: number, over: Partial<UnitType> = {}): UnitType => ({
   id, code, name, kind: 'block', thickIn, perSqFt: 1.125, price, perBag: 13, perHour, coreIn: 0, bar: '15M', beams: 0, wireIn: 16, tieSqFt: 0, footing: '', ...over,
@@ -225,7 +225,7 @@ export function starterJob(): ConcreteJob {
       unit('cm-m3', 'M-3', '6 in. block', 6, 3.6, 9.5),
       unit('cm-m4', 'M-4', '10 in. block', 10, 5.25, 8.5),
       unit('cm-m5', 'M-5', '12 in. block', 12, 6, 8),
-      unit('cm-b1', 'B-1', 'Brick veneer, modular', 4, 1.1, 27, { kind: 'brick', perSqFt: 6.75, perBag: 45, wireIn: 0, tieSqFt: 2.67 }),
+      unit('cm-b1', 'B-1', 'Brick veneer, modular', 4, 1.1, 27, { kind: 'brick', perSqFt: 6.75, perBag: 41, wireIn: 0, tieSqFt: 2.67 }),
     ],
     usual: { footing: 'cm-f1', concwall: 'cm-w1', slab: 'cm-s1', masonwall: 'cm-m1', masonface: 'cm-b1' },
     condition: 'normal',
@@ -252,6 +252,12 @@ export const newFooting = (all: readonly FootingType[]): FootingType => footing(
 export const newWall = (all: readonly WallType[]): WallType => wall(newId(), freeCode('W', all), '', 8);
 export const newSlab = (all: readonly SlabType[]): SlabType => slab(newId(), freeCode('S', all), '', 4);
 export const newPad = (all: readonly PadType[], name = ''): PadType => pad(newId(), freeCode('P', all), name);
+/** What laying it takes, when a type's kind is changed: block numbers under
+ *  a brick would price about half the brick. Its price stays. */
+export function kindRates(kind: UnitType['kind']): Partial<UnitType> {
+  if (kind === 'block') return { kind, thickIn: 8, perSqFt: 1.125, perBag: 13, perHour: 9, wireIn: 16, tieSqFt: 0 };
+  return { kind, thickIn: 4, perSqFt: 6.75, perBag: 41, perHour: 27, wireIn: 0, tieSqFt: 2.67, coreIn: 0, beams: 0 };
+}
 export const newUnit = (all: readonly UnitType[]): UnitType => unit(newId(), freeCode('M', all), '', 8, 0, 9);
 
 const PREFIX = 'pt:v1:concrete:';

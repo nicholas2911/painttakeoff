@@ -12,6 +12,19 @@ export const INCHES_PER_FOOT = 12;
 /** PDF user-space points per inch (PDF points are 1/72"). */
 export const POINTS_PER_INCH = 72;
 
+/**
+ * Commas in a typed number: "1,200" is 1200 (thousands, as English Canada
+ * and the US write it) and "2,4" is 2.4 (a decimal comma, as Quebec writes
+ * it). Anything unclear is left alone, so it won't read as a number.
+ */
+export function readCommas(text: string): string {
+  return text.replace(/[\d.,]*\d[\d.,]*/g, (n) => {
+    if (/^[1-9]\d{0,2}(,\d{3})+(\.\d*)?$/.test(n)) return n.replace(/,/g, '');
+    if (/^(0+,\d+|\d+,\d{0,2})$/.test(n)) return n.replace(',', '.');
+    return n;
+  });
+}
+
 /** Parses "6", "6.5", "6 1/2", "1/2" into a number. Returns null on garbage. */
 export function parseMixedNumber(text: string): number | null {
   const t = text.trim();
@@ -47,7 +60,8 @@ export function parseLengthToMeters(
 ): number | null {
   let s = input.trim().toLowerCase();
   if (!s) return null;
-  s = s.replace(/,/g, '').replace(/[–—]/g, '-');
+  // 5',6" is five foot six: that comma only separates.
+  s = readCommas(s.replace(/(['′’"″”]|ft|feet)\s*,\s*/g, '$1 ')).replace(/[–—]/g, '-');
 
   const mm = /^(\d+(?:\.\d+)?)\s*(mm|millimetres?|millimeters?)$/.exec(s);
   if (mm) return parseFloat(mm[1]) / 1000;

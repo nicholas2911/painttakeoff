@@ -1,3 +1,4 @@
+import { priceEach, qtyText, rateText } from '../../shared/lines';
 import { useEscape } from '../../../useEscape';
 import { fmtMoney } from '../../../money';
 import type { BusinessProfile } from '../../../invoice/business';
@@ -34,6 +35,7 @@ export default function FlooringEstimateView(props: {
   const materials = e.scopes.flatMap((s) => s.materials);
   const labour = e.scopes.flatMap((s) => s.labour);
   const empty = e.scopes.length === 0;
+  const odd = t.areas.filter((a) => a.roll && a.odd).map((a) => a.label);
   const anyRoll = t.areas.some((a) => a.roll);
   const unpricedPrices = t.codes.filter((q) => q.code.price <= 0).map((q) => q.code.code);
 
@@ -88,6 +90,13 @@ export default function FlooringEstimateView(props: {
             <p className="we-note we-warn">
               {t.unpriced} area{t.unpriced === 1 ? '' : 's'} left out: no finish fits (add a floor finish or wall tile in
               Floor finishes…).
+            </p>
+          )}
+
+          {odd.length > 0 && (
+            <p className="we-note we-warn">
+              {odd.join(', ')}: not a plain rectangle, so the roll may be short. Draw it as two or more rectangles, the way
+              the strips will be laid.
             </p>
           )}
 
@@ -226,7 +235,7 @@ export default function FlooringEstimateView(props: {
                       <td className="inv-right">
                         {whole(m.qty)} {m.unit}
                       </td>
-                      <td className="inv-right">{fmtMoney(m.unitCost)}</td>
+                      <td className="inv-right">{priceEach(m.unitCost)}</td>
                       <td className="inv-right">{fmtMoney(m.cost)}</td>
                     </tr>
                   ))}
@@ -249,9 +258,9 @@ export default function FlooringEstimateView(props: {
                     <tr key={l.task}>
                       <td>{l.task}</td>
                       <td className="inv-right">
-                        {whole(l.qty)} {l.unit}
+                        {qtyText(l.qty)} {l.unit}
                       </td>
-                      <td className="inv-right">{whole(l.rate)}</td>
+                      <td className="inv-right">{rateText(l.rate)}</td>
                       <td className="inv-right">{l.hours.toFixed(1)}</td>
                       <td className="inv-right">{fmtMoney(l.cost)}</td>
                     </tr>

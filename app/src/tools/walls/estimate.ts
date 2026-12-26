@@ -143,8 +143,8 @@ export function takeoff(pages: readonly ToolPage[], types: WallTypes, book: Wall
         const t = wallTypeFor(m, types.walls);
         if (t) {
           const q = wallQ(t);
-          const face = m.perimeterM * FT_PER_M * heightFt(m, t, pg.defaultHeightM);
-          q.rooms++;
+          const face = m.wallHeightM > 0 ? m.perimeterM * FT_PER_M * heightFt(m, t, pg.defaultHeightM) : 0;
+          if (face > 0) q.rooms++;
           q.grossSF += face;
           pageFace.set(t.id, (pageFace.get(t.id) ?? 0) + face);
           if (t.insulation !== 'none') q.insulSF += face;
@@ -169,6 +169,19 @@ export function takeoff(pages: readonly ToolPage[], types: WallTypes, book: Wall
       }
     }
 
+    // Two studs beside every opening placed on a framed wall, whether or
+    // not it comes off the board.
+    for (const o of pg.items) {
+      if (o.kind !== 'opening' || o.sfM2 <= 0) continue;
+      const target = o.assignedTo ? byId.get(o.assignedTo) : undefined;
+      if (target?.kind !== 'length' || !takesWallType(target)) continue;
+      const t = wallTypeFor(target, types.walls);
+      if (!t || t.framing === 'none') continue;
+      const q = wallQ(t);
+      const stock = stockLength(heightFt(target, t, pg.defaultHeightM));
+      q.studs[stock] = (q.studs[stock] ?? 0) + 2;
+    }
+
     if (!pg.deduct) continue;
     const pageTotal = [...pageFace.values()].reduce((s, x) => s + x, 0);
     for (const o of pg.items.filter((m): m is OpeningMeasurement => m.kind === 'opening')) {
@@ -184,10 +197,6 @@ export function takeoff(pages: readonly ToolPage[], types: WallTypes, book: Wall
         const faces = target.kind === 'length' ? wallSides(target) : 1;
         q.openingsSF += sf * faces;
         if (t.insulation !== 'none') q.insulSF -= sf;
-        if (target.kind === 'length' && t.framing !== 'none') {
-          const stock = stockLength(heightFt(target, t, pg.defaultHeightM));
-          q.studs[stock] = (q.studs[stock] ?? 0) + 2;
-        }
       } else if (pageTotal > 0) {
         for (const [id, face] of pageFace) {
           const q = walls.get(id)!;

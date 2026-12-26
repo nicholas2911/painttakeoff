@@ -242,7 +242,14 @@ export function takeoff(pages: readonly ToolPage[], job: ConcreteJob, book: Pick
           const laps = Math.sqrt(shapeSF) > BAR_FT ? BAR_FT / (BAR_FT - lap) : 1;
           addSteel(row.steel, type.bar, ((2 * shapeSF * 12) / type.barIn + roundFt / 2) * laps);
         }
-        if (type.jointFt > 0) row.jointFt += Math.max(0, (2 * shapeSF) / type.jointFt - roundFt / 2);
+        if (type.jointFt > 0) {
+          // Cuts across and along, for the rectangle with this area and edge.
+          const half = roundFt / 2;
+          const gap = Math.sqrt(Math.max(0, half * half - 4 * shapeSF));
+          const long = Math.max((half + gap) / 2, Math.sqrt(shapeSF));
+          const wide = shapeSF / long;
+          row.jointFt += Math.max(0, shapeSF / type.jointFt - wide) + Math.max(0, shapeSF / type.jointFt - long);
+        }
         continue;
       }
 

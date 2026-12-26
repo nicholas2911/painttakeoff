@@ -36,8 +36,20 @@ export function takesOpenings(m: Measurement): boolean {
 
 /** A page's measurements as one tool sees them: what it prices, plus every
  *  opening. A door placed on something the tool doesn't price (siding, for
- *  Walls & Ceilings) is still a door, but takes nothing off its walls. */
-export function itemsFor(tool: { measureChoices: readonly { id: string }[] }, items: readonly Measurement[]): Measurement[] {
+ *  Walls & Ceilings) is still a door, but takes nothing off its walls. The
+ *  same goes for a room whose walls are drawn on their own: it has a floor,
+ *  but no walls to price twice. */
+export function itemsFor(tool: { measureChoices: readonly { id: string }[] }, all: readonly Measurement[]): Measurement[] {
+  const bare = new Set(all.filter((m) => m.kind === 'area' && m.wallsOff).map((m) => m.id));
+  const items = !bare.size
+    ? all
+    : all.map((m) =>
+        m.kind === 'area' && m.wallsOff
+          ? { ...m, wallHeightM: 0, wallAreaM2: 0 }
+          : m.kind === 'opening' && m.assignedTo && bare.has(m.assignedTo)
+            ? { ...m, sfM2: 0 }
+            : m,
+      );
   const others = new Set(items.filter((m) => !toolKnows(tool, m)).map((m) => m.id));
   if (!others.size) return [...items];
   return items

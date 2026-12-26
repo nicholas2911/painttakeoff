@@ -1,3 +1,4 @@
+import { priceEach, qtyText, rateText } from '../../shared/lines';
 import { useEscape } from '../../../useEscape';
 import { fmtMoney } from '../../../money';
 import type { BusinessProfile } from '../../../invoice/business';
@@ -31,6 +32,7 @@ export default function WallsEstimateView(props: {
   const materials = e.scopes.flatMap((s) => s.materials);
   const labour = e.scopes.flatMap((s) => s.labour);
   const roomsOnly = t.walls.some((q) => q.rooms > 0 && q.runs === 0 && q.type.framing !== 'none');
+  const roomsAndWalls = t.walls.some((q) => q.rooms > 0) && t.walls.some((q) => q.runs > 0);
   const empty = e.scopes.length === 0;
 
   return (
@@ -79,6 +81,13 @@ export default function WallsEstimateView(props: {
               {t.unpricedWalls > 0 && `${t.unpricedWalls} wall${t.unpricedWalls === 1 ? '' : 's'} left out: the project has no wall types. `}
               {t.unpricedCeilings > 0 && `${t.unpricedCeilings} ceiling${t.unpricedCeilings === 1 ? '' : 's'} left out: the project has no ceiling types. `}
               Add one with Wall types….
+            </p>
+          )}
+
+          {roomsAndWalls && (
+            <p className="we-note we-warn">
+              This job has both Quick Area rooms and drawn walls. If a room’s own walls are also drawn, its board is
+              counted twice: right-click the room and pick “Walls drawn separately”.
             </p>
           )}
 
@@ -174,7 +183,8 @@ export default function WallsEstimateView(props: {
               {roomsOnly && (
                 <p className="we-note">
                   Rooms from Quick Area add board, finishing and insulation but no studs (two rooms share a wall, so it
-                  would count twice). Draw walls with Wall to price the framing.
+                  would count twice). To price the framing, draw the walls with Wall, then right-click the room and pick “Walls
+                  drawn separately”, so its board isn’t counted twice.
                 </p>
               )}
 
@@ -195,7 +205,7 @@ export default function WallsEstimateView(props: {
                       <td className="inv-right">
                         {whole(m.qty)} {m.unit}
                       </td>
-                      <td className="inv-right">{fmtMoney(m.unitCost)}</td>
+                      <td className="inv-right">{priceEach(m.unitCost)}</td>
                       <td className="inv-right">{fmtMoney(m.cost)}</td>
                     </tr>
                   ))}
@@ -218,9 +228,9 @@ export default function WallsEstimateView(props: {
                     <tr key={l.task}>
                       <td>{l.task}</td>
                       <td className="inv-right">
-                        {whole(l.qty)} {l.unit}
+                        {qtyText(l.qty)} {l.unit}
                       </td>
-                      <td className="inv-right">{whole(l.rate)}</td>
+                      <td className="inv-right">{rateText(l.rate)}</td>
                       <td className="inv-right">{l.hours.toFixed(1)}</td>
                       <td className="inv-right">{fmtMoney(l.cost)}</td>
                     </tr>

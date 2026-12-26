@@ -76,6 +76,7 @@ export default function QuoteView(props: {
 }) {
   const q = props.quote;
   const pb = props.priceBook;
+  const simple = pb.wallPricingMode === 'simple';
   const [showWhy, setShowWhy] = useState(false);
   const [showOrder, setShowOrder] = useState(false);
   const [orderCopied, setOrderCopied] = useState(false);
@@ -221,7 +222,7 @@ export default function QuoteView(props: {
                 checked={pb.highCeiling}
                 onChange={(e) => props.onOverrideChange({ highCeiling: e.target.checked })}
               />
-              <span>Ladders/lift for high ceilings (+{(pb.highCeilingAdder * 100).toFixed(0)}% labour)</span>
+              <span>Ladders/lift for high ceilings (+{(pb.highCeilingAdder * 100).toFixed(0)}% labour{simple ? '; not on walls at your Simple rate' : ''})</span>
             </label>
             <label className="quote-opt-field quote-opt-pct" title="Tape, plastic, caulk, filler, sandpaper, roller sleeves — as a share of the paint cost">
               <span>Sundries</span>
@@ -357,6 +358,12 @@ export default function QuoteView(props: {
               />
               <span>Offer Good / Better / Best (same job, different paint and coats — shown on the proposal)</span>
             </label>
+            {props.extras.optionsOn && simple && q.walls.qty > 0 && (
+              <p className="modal-text">
+                Walls are at one Simple rate, so better paint or another coat doesn’t change their price. Switch to
+                Detailed in the Price Book, or use Options on the proposal and type the difference.
+              </p>
+            )}
             {props.extras.optionsOn && (
               <table className="quote-tier-table">
                 <tbody>
@@ -487,6 +494,7 @@ export default function QuoteView(props: {
             </span>
             {grandTotalPrice > 0 && (
               <span className="quote-profit">
+                {simple && q.walls.qty > 0 ? 'Walls’ profit is inside your Simple rate. The rest: ' : ''}
                 Profit {fmtMoney(grandTotalPrice - q.totalCost - addOnsCost)} ·{' '}
                 {(((grandTotalPrice - q.totalCost - addOnsCost) / grandTotalPrice) * 100).toFixed(1)}% margin
               </span>

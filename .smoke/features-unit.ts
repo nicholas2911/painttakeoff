@@ -114,7 +114,8 @@ const total = computeQuote(pageTotals(items, 2.4, true), ONTARIO_DEFAULTS).total
 const sum = byCode.reduce((s, g) => s + g.totalPrice, 0);
 check('per-code groups sum exactly to the quote total', Math.abs(sum - total) < 1e-6, `${sum.toFixed(2)} vs ${total.toFixed(2)}`);
 check('groups: PT-1, PT-2, then No paint code', byCode.map((g) => g.title.split(' ·')[0]).join(',') === 'PT-1,PT-2,No paint code', byCode.map((g) => g.title).join(' | '));
-check('PT-1 holds the hall walls and the ceiling', Math.abs(byCode[0].walls.qty - 25 * 10.7639) < 1e-6 && Math.abs(byCode[0].ceilings.qty - 20 * 10.7639) < 1e-6);
+// The 2 m² door isn't placed: it comes off all 50 m² of wall, so 1 m² off the hall's 25.
+check('PT-1 holds the hall walls (less their share of the door) and the ceiling', Math.abs(byCode[0].walls.qty - 24 * 10.7639) < 1e-6 && Math.abs(byCode[0].ceilings.qty - 20 * 10.7639) < 1e-6);
 check('a deleted code falls back to No paint code (with trim + door deduction)', byCode[2].detail === '2 measurements' && byCode[2].trim.qty > 0);
 
 // ---- doors & frames ----
@@ -174,7 +175,7 @@ const codeGroups = computeGroups(pages, ONTARIO_DEFAULTS, 'code', undefined, [pt
 const order = paintOrder(codeGroups, [pt1, pt2], ONTARIO_DEFAULTS);
 check('order: PT-1 (walls + ceilings), PT-2, untagged walls', order.map((l) => `${l.label}:${l.surfaces}`).join('|') === 'PT-1:walls + ceilings|PT-2:walls|Walls (no paint code):walls', order.map((l) => `${l.label}:${l.surfaces}`).join('|'));
 const sf = (m2: number) => m2 * 10.7639;
-check('PT-1 gallons = hall walls + ceiling', Math.abs(order[0].gallons - gallonsFor(sf(25), ONTARIO_DEFAULTS, false) - gallonsFor(sf(20), ONTARIO_DEFAULTS, false)) < 1e-9);
+check('PT-1 gallons = hall walls + ceiling', Math.abs(order[0].gallons - gallonsFor(sf(24), ONTARIO_DEFAULTS, false) - gallonsFor(sf(20), ONTARIO_DEFAULTS, false)) < 1e-9);
 const twin = { ...pt2, id: 'c', code: 'PT-3', product: pt1.product, colour: pt1.colour, sheen: pt1.sheen };
 const merged = paintOrder(computeGroups(pages.map((p) => ({ ...p, items: p.items.map((m) => (m.id === 'w2' ? withPaintCode(m, 'c') : m)) })), ONTARIO_DEFAULTS, 'code', undefined, [pt1, twin]), [pt1, twin], ONTARIO_DEFAULTS);
 check('two codes with the same paint merge into one order line', merged[0].label === 'PT-1, PT-3' && merged.length === 2);

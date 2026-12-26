@@ -49,7 +49,9 @@ export function workOrder(
   for (const pg of pages) {
     const byId = new Map(pg.items.map((m) => [m.id, m]));
     const rows: WorkOrderRow[] = [];
-    for (const g of computeGroups([pg], pb, 'room', labelOfPage, codes)) {
+    // The crew's hours come from the production rates, even when the client's
+    // price is one Simple rate.
+    for (const g of computeGroups([pg], { ...pb, wallPricingMode: 'detailed' }, 'room', labelOfPage, codes)) {
       const m = byId.get(g.id);
       const outside = m ? exteriorKindOf(m) : null;
       const kind = outside

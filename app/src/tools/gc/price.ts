@@ -30,18 +30,20 @@ export const round2 = (x: number) => Math.round(x * 100 + 1e-7) / 100;
 /** The plan's quantities a line can use, in feet and square feet. */
 export type Quantities = Record<Exclude<SourceId, 'typed' | 'weeks'>, number>;
 
-export function quantities(pages: readonly Pick<ToolPage, 'items' | 'defaultHeightM'>[]): Quantities {
+export function quantities(pages: readonly Pick<ToolPage, 'items' | 'defaultHeightM' | 'deduct'>[]): Quantities {
   const q: Quantities = {
     floor: 0, walls: 0, wallft: 0, ceiling: 0, around: 0, doors: 0, windows: 0, demowall: 0, strip: 0, cabinets: 0,
   };
-  const add = (m: Measurement, defaultHeightM: number) => {
+  const add = (m: Measurement, defaultHeightM: number, items: readonly Measurement[], deduct: boolean) => {
+    const offSF = (id: string) =>
+      deduct ? items.reduce((s, o) => s + (o.kind === 'opening' && o.assignedTo === id ? o.sfM2 * SF_PER_M2 : 0), 0) : 0;
     if (m.kind === 'length') {
       const area = m.totalMeters * (m.wallHeightM ?? defaultHeightM) * SF_PER_M2;
       const purpose = m.purpose ?? 'wall';
       if (purpose === 'wall') {
         q.walls += area * wallSides(m);
         q.wallft += m.totalMeters * FT_PER_M;
-      } else if (purpose === 'demowall') q.demowall += area;
+      } else if (purpose === 'demowall') q.demowall += Math.max(0, area - offSF(m.id));
       else if (purpose === 'cabinets') q.cabinets += m.totalMeters * FT_PER_M;
     } else if (m.kind === 'ceiling') {
       const sf = m.areaM2 * SF_PER_M2;
@@ -60,7 +62,7 @@ export function quantities(pages: readonly Pick<ToolPage, 'items' | 'defaultHeig
       else if (m.countAs === 'window') q.windows += m.points.length;
     }
   };
-  for (const p of pages) for (const m of p.items) add(m, p.defaultHeightM);
+  for (const p of pages) for (const m of p.items) add(m, p.defaultHeightM, p.items, p.deduct);
   return q;
 }
 
@@ -171,7 +173,10 @@ export function priceBid(bid: Bid, q: Quantities, trades: readonly TradePrice[],
       cost = round2(c ? levelled(c) : l.budget);
       name ||= 'Subcontractor';
       if (cost <= 0 && !l.option) noPrice.push(name);
-      if (cost > 0 && !l.option && l.tradeOf && (tradeCost.get(l.tradeOf) ?? 0) > 0) twice.push(name);
+      // A sub for a trade your own tool prices: the starter ones say which;
+      // one typed in is matched by its phase.
+      const same = l.tradeOf ? [l.tradeOf] : l.phase === 'other' ? [] : trades.map((t) => t.id).filter((id) => tradePhase(id) === l.phase);
+      if (cost > 0 && !l.option && same.some((id) => (tradeCost.get(id) ?? 0) > 0)) twice.push(name);
     }
     if (cost > 0) all.push({ id: l.id, kind: l.kind, name, phase: l.phase, qty, cost, markup: l.markup, option: l.option, price: 0 });
   }

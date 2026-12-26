@@ -2,7 +2,9 @@ import { parseNumber } from './NumberBox';
 import { useEscape } from '../useEscape';
 import { useState } from 'react';
 import type { InvoiceDraft, InvoiceLine } from '../invoice/invoiceModel';
-import { invoiceMath } from '../invoice/invoiceModel';
+import { invoiceMath, ratePct } from '../invoice/invoiceModel';
+import type { Province } from '../invoice/business';
+import JobProvince from './JobProvince';
 import { fmtMoney } from '../money';
 
 export function EditableText(props: {
@@ -41,7 +43,8 @@ export function EditableText(props: {
       value={text}
       onChange={(e) => setText(e.target.value)}
       onBlur={() => {
-        props.onChange(text);
+        // Only looked at: nothing to save.
+        if (text !== props.value) props.onChange(text);
         setEditing(false);
       }}
       onKeyDown={(e) => {
@@ -55,7 +58,12 @@ export function EditableText(props: {
   );
 }
 
-function EditableMoney(props: { value: number; onChange(v: number): void }) {
+function EditableMoney(props: {
+  value: number;
+  /** Below zero too: a credit. */
+  credit?: boolean;
+  onChange(v: number): void;
+}) {
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState('');
   if (!editing) {
@@ -86,7 +94,8 @@ function EditableMoney(props: { value: number; onChange(v: number): void }) {
       onChange={(e) => setText(e.target.value)}
       onBlur={() => {
         const x = parseNumber(text);
-        if (Number.isFinite(x) && x >= 0) props.onChange(x);
+        // Only looked at: saving it would pin a total that should follow.
+        if (Number.isFinite(x) && (props.credit || x >= 0) && text !== props.value.toFixed(2)) props.onChange(x);
         setEditing(false);
       }}
       onKeyDown={(e) => {
@@ -106,6 +115,8 @@ export default function InvoiceView(props: {
   /** The quote has changed since this invoice's lines were built. */
   stale?: boolean;
   onRebuild?(): void;
+  province: Province;
+  onProvince(p: Province): void;
   onChange(d: InvoiceDraft): void;
   onSavePdf(): void;
   onClose(): void;
@@ -113,7 +124,7 @@ export default function InvoiceView(props: {
   useEscape(props.onClose);
   const d = props.draft;
   const set = (patch: Partial<InvoiceDraft>) => props.onChange({ ...d, ...patch });
-  const { subtotal, taxAmounts, total } = invoiceMath(d);
+  const { subtotal, taxAmounts, total, balance } = invoiceMath(d);
 
   const setLine = (i: number, patch: Partial<InvoiceLine>) =>
     set({ lines: d.lines.map((l, j) => (j === i ? { ...l, ...patch } : l)) });
@@ -123,7 +134,7 @@ export default function InvoiceView(props: {
       <div className="modal invoice-modal">
         {props.stale && props.onRebuild && (
           <div className="invoice-stale">
-            <span>The quote has changed since this invoice was made.</span>
+            <span>The quote or its sales tax has changed since this invoice was made.</span>
             <button className="tool" onClick={props.onRebuild}>
               Update from quote
             </button>
@@ -145,6 +156,7 @@ export default function InvoiceView(props: {
                 </div>
               ))}
               {d.taxNumber && <div className="inv-from-line">GST/HST no. {d.taxNumber}</div>}
+              {d.provTaxNumber && <div className="inv-from-line">{d.provTaxNumber}</div>}
             </div>
             <div className="inv-meta">
               <div className="inv-title">INVOICE</div>
@@ -212,7 +224,7 @@ export default function InvoiceView(props: {
                     <EditableText value={l.qty} onChange={(v) => setLine(i, { qty: v })} />
                   </td>
                   <td className="inv-right">
-                    <EditableMoney value={l.amount} onChange={(v) => setLine(i, { amount: v })} />
+                    <EditableMoney credit value={l.amount} onChange={(v) => setLine(i, { amount: v })} />
                   </td>
                   <td>
                     <button
@@ -229,10 +241,12 @@ export default function InvoiceView(props: {
           </table>
           <button
             className="unit-switch inv-add-line"
-            onClick={() => set({ lines: [...d.lines, { description: 'New item', qty: '', amount: 0 }] })}
+            onClick={() => set({ lines: [...d.lines, { description: 'New item', qty: '', amount: 0, own: true }] })}
           >
             + Add a line
           </button>
+
+          <JobProvince value={props.province} onChange={props.onProvince} />
 
           <div className="inv-totals">
             <div className="inv-total-row">
@@ -263,7 +277,7 @@ export default function InvoiceView(props: {
                     }
                   />{' '}
                   <EditableText
-                    value={`${+(t.rate * 100).toFixed(2)}%`}
+                    value={ratePct(t.rate)}
                     onChange={(v) => {
                       const x = parseNumber(v);
                       if (Number.isFinite(x) && x >= 0 && x <= 100)
@@ -294,6 +308,27 @@ export default function InvoiceView(props: {
                 onChange={(v) => set({ totalOverride: v })}
               />
             </div>
+            {d.paid === undefined ? (
+              <button className="unit-switch inv-add-tax" onClick={() => set({ paid: 0 })}>
+                + Add a deposit or payment
+              </button>
+            ) : (
+              <>
+                <div className="inv-total-row">
+                  <span>
+                    Less: already paid{' '}
+                    <button className="inv-row-del" title="Remove this" onClick={() => set({ paid: undefined })}>
+                      ✕
+                    </button>
+                  </span>
+                  <EditableMoney value={d.paid} onChange={(v) => set({ paid: v })} />
+                </div>
+                <div className="inv-total-row grand">
+                  <span>Balance due</span>
+                  <span>{fmtMoney(balance)}</span>
+                </div>
+              </>
+            )}
             {(d.subtotalOverride !== null || d.totalOverride !== null) && (
               <button
                 className="unit-switch"

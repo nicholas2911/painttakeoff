@@ -92,6 +92,24 @@ export function rollFill(areaSF: number, perimeterFt: number, rollFt: number, tr
   return a;
 }
 
+/** Whether a drawn shape fills less than 95% of the box around it, turned
+ *  to its longest side. */
+export function oddShape(points: readonly { x: number; y: number }[]): boolean {
+  if (points.length < 3) return false;
+  let area = 0;
+  let side = { len: 0, x: 1, y: 0 };
+  points.forEach((p, i) => {
+    const q = points[(i + 1) % points.length];
+    area += (p.x * q.y - q.x * p.y) / 2;
+    const len = Math.hypot(q.x - p.x, q.y - p.y);
+    if (len > side.len) side = { len, x: (q.x - p.x) / len, y: (q.y - p.y) / len };
+  });
+  const along = points.map((p) => p.x * side.x + p.y * side.y);
+  const across = points.map((p) => p.y * side.x - p.x * side.y);
+  const box = (Math.max(...along) - Math.min(...along)) * (Math.max(...across) - Math.min(...across));
+  return box > 0 && Math.abs(area) / box < 0.95;
+}
+
 export interface FloorArea {
   id: string;
   label: string;
@@ -103,6 +121,9 @@ export interface FloorArea {
   edgeFt: number;
   doorways: number;
   roll: RollFill | null;
+  /** Drawn with a corner missing or angled walls: its strips don't lay out
+   *  as one rectangle. */
+  odd: boolean;
 }
 
 export interface FloorCodeQty {
@@ -151,6 +172,8 @@ export function takeoff(pages: readonly ToolPage[], codes: FloorCode[], book: Fl
         perimFt = m.perimeterM * FT_PER_M;
       } else if (m.kind === 'length') {
         areaSF = m.totalMeters * (m.wallHeightM ?? pg.defaultHeightM) * SF_PER_M2;
+        // Doors and windows placed on a tile wall come off it.
+        if (pg.deduct) areaSF -= openings.filter((o) => o.assignedTo === m.id).reduce((s, o) => s + o.sfM2 * SF_PER_M2, 0);
       }
       if (areaSF <= 0) continue;
       const doors = place === 'room' ? openings.filter((o) => o.assignedTo === m.id && o.openType !== 'window') : [];
@@ -167,6 +190,7 @@ export function takeoff(pages: readonly ToolPage[], codes: FloorCode[], book: Fl
         edgeFt,
         doorways: doors.length,
         roll: place !== 'wall' && isRolled(code.kind) ? rollFill(areaSF, perimFt, code.rollFt, book.rollTrimIn) : null,
+        odd: m.kind === 'ceiling' && oddShape(m.points),
       });
     }
     if (floored) transitions += openings.filter((o) => o.openType !== 'window').length;

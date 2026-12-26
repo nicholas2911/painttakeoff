@@ -161,8 +161,8 @@ check('a core every 32 in. on a face goes by area', near(take([shape('masonface'
 const tv = take([shape('masonface', 40, 8)]);
 const ev = estimate(tv, job(), book);
 check('a face is brick unless you pick another', tv.units[0].type.code === 'B-1' && near(tv.units[0].units, 2160));
-// 2,160 + 5% = 2,268; / 45 → 51 bags; 320 / 2.67 → 120 ties.
-check('…brick, mortar and ties; no joint wire or core fill', line(ev, /B-1/)!.qty === 2268 && line(ev, /Mortar/)!.qty === 51 && line(ev, /ties/)!.qty === 120 && !line(ev, /Joint wire|Core fill/));
+// 2,160 + 5% = 2,268; / 41 → 56 bags; 320 / 2.67 → 120 ties.
+check('…brick, mortar and ties; no joint wire or core fill', line(ev, /B-1/)!.qty === 2268 && line(ev, /Mortar/)!.qty === 56 && line(ev, /ties/)!.qty === 120 && !line(ev, /Joint wire|Core fill/));
 check('flashing runs along a traced brick wall', line(estimate(take([run('masonwall', 40, 'cm-b1')]), job(), book), /Flashing/)!.qty === 44 && !line(ev, /Flashing/));
 
 // ---------- job settings ----------

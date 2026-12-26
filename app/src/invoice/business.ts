@@ -16,7 +16,21 @@ export interface BusinessProfile {
   /** GST/HST registration number, e.g. 123456789 RT0001. Printed on
    *  invoices when set (CRA requires it on invoices from registrants). */
   taxNumber: string;
+  /** The province's own number (QST, PST or RST), where there is one. */
+  provTaxNumber: string;
   province: Province;
+}
+
+/** Provinces with their own sales tax, and what they call it. */
+export const PROV_TAX: Partial<Record<Province, string>> = { QC: 'QST', SK: 'PST', BC: 'PST', MB: 'RST' };
+
+/** The tax numbers as printed. */
+export function taxNumberLines(b: Pick<BusinessProfile, 'taxNumber' | 'provTaxNumber' | 'province'>): string[] {
+  const own = PROV_TAX[b.province];
+  return [
+    ...(b.taxNumber ? [`GST/HST no. ${b.taxNumber}`] : []),
+    ...(own && b.provTaxNumber ? [`${own} no. ${b.provTaxNumber}`] : []),
+  ];
 }
 
 export const PROVINCES: [Province, string][] = [
@@ -35,14 +49,22 @@ export const PROVINCES: [Province, string][] = [
   ['NU', 'Nunavut'],
 ];
 
+/** Trades whose work Manitoba taxes as goods, not as part of the building
+ *  (its Bulletins 005 and 031: mechanical and electrical systems), so the
+ *  7% is charged to the customer. */
+const MECHANICAL = ['electrical', 'plumbing', 'hvac'];
+
 /**
- * Starting tax rows for an invoice by the contractor's province (rates as of
- * 2026: HST ON 13%, NS 14% since Apr 2025, NB/NL/PE 15%; GST 5% elsewhere).
- * Provincial sales taxes are included where they commonly apply to
- * contractor services (QC QST, SK PST) and added switched OFF where they
- * usually don't (BC PST, MB RST) — every row stays editable on the invoice.
+ * Starting tax rows by the province the JOB is in: work on a building is
+ * taxed where the building is, not where the contractor is (CRA memorandum
+ * 3-3-6-1). Rates as of 2026: HST ON 13%, NS 14% since Apr 2025, NB/NL/PE
+ * 15%; GST 5% elsewhere. Provincial sales taxes are included where the
+ * contractor charges them (QC QST, SK PST, and MB RST for mechanical and
+ * electrical trades) and added switched OFF where the contractor pays them
+ * on materials instead (BC PST, MB RST) — every row stays editable on the
+ * invoice.
  */
-export function taxRowsFor(province: Province): TaxRow[] {
+export function taxRowsFor(province: Province, tool = ''): TaxRow[] {
   switch (province) {
     case 'ON':
       return [{ label: 'HST', rate: 0.13, on: true }];
@@ -70,7 +92,7 @@ export function taxRowsFor(province: Province): TaxRow[] {
     case 'MB':
       return [
         { label: 'GST', rate: 0.05, on: true },
-        { label: 'RST', rate: 0.07, on: false },
+        { label: 'RST', rate: 0.07, on: MECHANICAL.includes(tool) },
       ];
     default:
       return [{ label: 'GST', rate: 0.05, on: true }];
@@ -85,6 +107,7 @@ export const EMPTY_BUSINESS: BusinessProfile = {
   phone: '',
   email: '',
   taxNumber: '',
+  provTaxNumber: '',
   province: 'ON',
 };
 

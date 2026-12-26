@@ -1,6 +1,8 @@
 import { fmtMoney } from '../../../money';
 import { useEscape } from '../../../useEscape';
-import { taxRowsFor, type BusinessProfile } from '../../../invoice/business';
+import { taxNumberLines, taxRowsFor, type BusinessProfile, type Province } from '../../../invoice/business';
+import { ratePct, taxOn } from '../../../invoice/invoiceModel';
+import JobProvince from '../../../components/JobProvince';
 import type { TradePrice } from '../../types';
 import type { Bid } from '../bid';
 import { round2, type BidPrice, type PricedLine } from '../price';
@@ -32,6 +34,8 @@ function Words(props: { value: string; label: string; className?: string; onChan
  */
 export default function ClientBid(props: {
   business: BusinessProfile;
+  province: Province;
+  onProvince(p: Province): void;
   projectName: string;
   client: string;
   bid: Bid;
@@ -47,9 +51,9 @@ export default function ClientBid(props: {
   const today = new Date().toLocaleDateString('en-CA', { year: 'numeric', month: 'long', day: 'numeric' });
   const taxes = bid.taxExempt
     ? []
-    : taxRowsFor(b.province)
+    : taxRowsFor(props.province, 'gc')
         .filter((r) => r.on)
-        .map((r) => ({ label: `${r.label} (${+(r.rate * 100).toFixed(3)}%)`, amount: round2(p.price * r.rate) }));
+        .map((r) => ({ label: `${r.label} (${ratePct(r.rate)})`, amount: taxOn(p.price, r.rate) }));
   const total = round2(p.price + taxes.reduce((s, t) => s + t.amount, 0));
   const allowances = p.lines.filter((l) => l.kind === 'allowance');
   const feeOnAllowances = allowances.some((l) => l.price !== l.cost);
@@ -71,7 +75,11 @@ export default function ClientBid(props: {
               <div className="inv-company">{b.name || 'Your business name'}</div>
               {b.address && <div className="inv-from-line">{b.address}</div>}
               {(b.phone || b.email) && <div className="inv-from-line">{[b.phone, b.email].filter(Boolean).join(' · ')}</div>}
-              {b.taxNumber && <div className="inv-from-line">GST/HST no. {b.taxNumber}</div>}
+              {taxNumberLines(b).map((x) => (
+                <div className="inv-from-line" key={x}>
+                  {x}
+                </div>
+              ))}
             </div>
             <div className="inv-meta">
               <div className="inv-title">BID</div>
@@ -131,6 +139,7 @@ export default function ClientBid(props: {
             <input type="checkbox" checked={bid.taxExempt} onChange={(e) => set({ taxExempt: e.target.checked })} /> The owner
             pays no sales tax
           </label>
+          <JobProvince value={props.province} onChange={props.onProvince} />
 
           <table className="inv-table we-table" aria-label="Total">
             <tbody>

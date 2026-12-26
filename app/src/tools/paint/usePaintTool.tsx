@@ -373,7 +373,9 @@ export function usePaintTool(host: ToolHost): ToolSession {
           unitPrices={unitPrices(effectivePriceBook, hasExterior(quote.exterior))}
           totalPrice={quote.totalPrice + addOnsPriced.price}
           options={optionRows.map((r) => ({ name: r.option.name, note: r.option.note, price: r.price, current: r.current }))}
-          taxPhrase={taxPhrase(taxRowsFor(business.province))}
+          taxPhrase={taxPhrase(taxRowsFor(host.jobProvince, 'paint'))}
+          province={host.jobProvince}
+          onProvince={host.onJobProvince}
           draft={proposal}
           onChange={setProposal}
           onSavePdf={saveProposalPdf}

@@ -2,7 +2,8 @@ import NumberBox from '../../../components/NumberBox';
 import { useEscape } from '../../../useEscape';
 import { EditableText } from '../../../components/InvoiceView';
 import { fmtMoney } from '../quote';
-import type { BusinessProfile } from '../../../invoice/business';
+import { taxNumberLines, type BusinessProfile, type Province } from '../../../invoice/business';
+import JobProvince from '../../../components/JobProvince';
 import type { ProposalDraft, UnitPrice } from '../proposal';
 
 /** Multi-line text that reads as plain text (and prints as such). */
@@ -40,6 +41,8 @@ export default function ProposalView(props: {
   /** Good / Better / Best — shown as a choice when the quote has them on. */
   options?: { name: string; note: string; price: number; current: boolean }[];
   taxPhrase: string;
+  province: Province;
+  onProvince(p: Province): void;
   draft: ProposalDraft;
   onChange(d: ProposalDraft): void;
   onSavePdf(): void;
@@ -71,7 +74,11 @@ export default function ProposalView(props: {
               {(b.phone || b.email) && (
                 <div className="inv-from-line">{[b.phone, b.email].filter(Boolean).join(' · ')}</div>
               )}
-              {b.taxNumber && <div className="inv-from-line">GST/HST no. {b.taxNumber}</div>}
+              {taxNumberLines(b).map((x) => (
+                <div className="inv-from-line" key={x}>
+                  {x}
+                </div>
+              ))}
             </div>
             <div className="inv-meta">
               <div className="inv-title">PROPOSAL</div>
@@ -154,6 +161,8 @@ export default function ProposalView(props: {
               {props.taxPhrase && <span className="prop-tax">{props.taxPhrase}</span>}
             </div>
           )}
+
+          <JobProvince value={props.province} onChange={props.onProvince} />
 
           {d.alternates.length > 0 && (
             <>

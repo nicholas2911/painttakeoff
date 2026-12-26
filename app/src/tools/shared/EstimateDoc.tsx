@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { useEscape } from '../../useEscape';
 import { fmtMoney } from '../../money';
 import type { BusinessProfile } from '../../invoice/business';
-import { mergeMaterials, whole, type Scope, type Totals } from './lines';
+import { mergeMaterials, whole, type Scope, type Totals, priceEach, qtyText, rateText } from './lines';
 
 /** Small counts by the hundredth (2.35 squares), the rest whole. */
 const amount = (x: number) => (Number.isInteger(x) ? whole(x) : (Math.round(x * 100) / 100).toLocaleString('en-CA'));
@@ -163,7 +163,7 @@ export default function EstimateDoc(props: {
                       <td className="inv-right">
                         {amount(m.qty)} {m.unit}
                       </td>
-                      <td className="inv-right">{fmtMoney(m.unitCost)}</td>
+                      <td className="inv-right">{priceEach(m.unitCost)}</td>
                       <td className="inv-right">{fmtMoney(m.cost)}</td>
                     </tr>
                   ))}
@@ -186,9 +186,9 @@ export default function EstimateDoc(props: {
                     <tr key={`${l.task}-${i}`}>
                       <td>{l.task}</td>
                       <td className="inv-right">
-                        {whole(l.qty)} {l.unit}
+                        {qtyText(l.qty)} {l.unit}
                       </td>
-                      <td className="inv-right">{l.rate < 10 ? l.rate.toFixed(1) : whole(l.rate)}</td>
+                      <td className="inv-right">{rateText(l.rate)}</td>
                       <td className="inv-right">{l.hours.toFixed(1)}</td>
                       <td className="inv-right">{fmtMoney(l.cost)}</td>
                     </tr>

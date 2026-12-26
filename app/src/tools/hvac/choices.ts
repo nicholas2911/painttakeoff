@@ -28,7 +28,7 @@ export const HVAC_CHOICES = [
     shape: 'trim',
     group: 'duct',
     color: { light: '#b45309', dark: '#fcd34d' },
-    hint: 'Click along an exhaust or outdoor air duct, double-click to finish.',
+    hint: 'Click along an exhaust or outdoor air duct, double-click to finish. Fans come with a short duct already (This job…): trace only the part past that.',
   },
   {
     id: 'flexduct',
@@ -36,7 +36,7 @@ export const HVAC_CHOICES = [
     shape: 'trim',
     group: 'duct',
     color: { light: '#9333ea', dark: '#d8b4fe' },
-    hint: 'Click along one flex run, double-click to finish. The short flex at each diffuser is added for you: trace only the ones longer than that.',
+    hint: 'Click along one flex run, double-click to finish. The short flex at each diffuser is added for you: for a longer one, trace only the part past that.',
   },
   {
     id: 'lineset',

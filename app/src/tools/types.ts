@@ -19,7 +19,7 @@ import type { CountMeasurement, Measurement } from '../measure/measureStore';
 import type { UnitSystem } from '../measure/units';
 import type { LoadedPlan } from '../pdf/pdfDocument';
 import type { ProjectMeta } from '../pdf/projectStore';
-import type { BusinessProfile } from '../invoice/business';
+import type { BusinessProfile, Province } from '../invoice/business';
 import type { InvoiceLine } from '../invoice/invoiceModel';
 
 export type ToolId = 'paint' | 'walls' | 'flooring' | 'gc' | 'exterior' | 'electrical' | 'plumbing' | 'concrete' | 'hvac';
@@ -169,6 +169,10 @@ export interface ToolHost {
   pageLabelOf(n: number): string;
   business: BusinessProfile;
   onBusinessChange(b: BusinessProfile): void;
+  /** Where the job is (sales tax goes by it): the project's own, else your
+   *  business's province. */
+  jobProvince: Province;
+  onJobProvince(p: Province): void;
   showToast(msg: string): void;
   /** Print the window on top to a PDF named after the project. */
   saveDocPdf(suffix: string, what: string): Promise<void>;
@@ -198,6 +202,8 @@ export interface ToolSession {
   jobPrice: number;
   /** Invoice lines for the job as it stands. */
   buildInvoiceLines(): InvoiceLine[];
+  /** The owner pays no sales tax on this job. */
+  taxExempt?: boolean;
   /** Its bits in the measurement list and right-click menu. */
   rowExtra(m: Measurement): ReactNode;
   panelExtra: ReactNode;

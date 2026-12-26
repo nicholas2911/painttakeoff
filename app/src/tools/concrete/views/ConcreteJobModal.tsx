@@ -4,7 +4,7 @@ import { useEscape } from '../../../useEscape';
 import { Heading, Select, two, Unit } from '../../shared/JobFields';
 import { CONCRETE_CHOICES, type ConcreteChoice } from '../choices';
 import {
-  BAR_SIZES, CONDITIONS, FINISHES, LIST_OF, newFooting, newMix, newPad, newSlab, newUnit, newWall, PAD_FORMS, REINFORCING, UNIT_KINDS, usualType,
+  BAR_SIZES, CONDITIONS, FINISHES, LIST_OF, newFooting, newMix, newPad, newSlab, kindRates, newUnit, newWall, PAD_FORMS, REINFORCING, UNIT_KINDS, usualType,
   type BarSize, type ConcreteJob, type Condition,
 } from '../job';
 
@@ -231,7 +231,7 @@ export default function ConcreteJobModal(props: {
           name="Masonry" letter="M" rows={job.units} usage={usage} gone="Walls using it go back to the usual one"
           onChange={(units) => set({ units })} onAdd={() => set({ units: [...job.units, newUnit(job.units)] })} addLabel="+ Add block or brick"
           cols={[
-            ['Kind', undefined, (u, s) => <Select label="Kind" value={u.kind} options={UNIT_KINDS} onChange={(kind) => s({ kind })} />],
+            ['Kind', undefined, (u, s) => <Select label="Kind" value={u.kind} options={UNIT_KINDS} onChange={(kind) => s(kindRates(kind))} />],
             ['Thick', 'A block’s says how much its cores take', (u, s) => inches('Thickness', u.thickIn, (thickIn) => s({ thickIn }))],
             ['Per sq ft', 'How many to 1 sq ft of wall, mortar joints included', (u, s) => <NumberBox aria-label="Per sq ft" value={u.perSqFt} format={three} onChange={(perSqFt) => s({ perSqFt })} />],
             ['Price', 'Each', (u, s) => <Unit before="$">{num('Price', u.price, (price) => s({ price }))}</Unit>],

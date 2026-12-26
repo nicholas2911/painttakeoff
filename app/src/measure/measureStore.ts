@@ -49,6 +49,15 @@ export function wallSides(m: { sides?: number }): 1 | 2 {
   return m.sides === 2 ? 2 : 1;
 }
 
+/** What an opening takes off the walls: both faces of a wall counted on
+ *  both sides, none of a room whose walls aren't counted, else its own
+ *  size. */
+export function openingFacesM2(o: OpeningMeasurement, items: readonly Measurement[]): number {
+  const on = o.assignedTo ? items.find((m) => m.id === o.assignedTo) : undefined;
+  if (on?.kind === 'area' && on.wallsOff) return 0;
+  return o.sfM2 * (on?.kind === 'length' && (on.purpose ?? 'wall') === 'wall' ? wallSides(on) : 1);
+}
+
 export interface CeilingMeasurement {
   id: string;
   kind: 'ceiling';
@@ -114,6 +123,9 @@ export interface AreaMeasurement {
   perimeterM: number;
   wallHeightM: number;
   wallAreaM2: number;
+  /** Its walls are drawn on their own (Wall), so the room's aren't counted
+   *  as well: floor and perimeter only. */
+  wallsOff?: true;
   cutouts: AreaCutout[];
   /** Tinted overlay of the filled region, and its page-space bounds. */
   maskDataUrl?: string;

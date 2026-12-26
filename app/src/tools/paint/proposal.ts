@@ -122,7 +122,7 @@ export function scopeLines(q: Quote, pb: PriceBook, codeGroups: QuoteGroup[], ad
       `${coats} coat${coats === 1 ? '' : 's'} of ${pb.paintGrade === 'contractor' ? 'contractor-grade' : pb.paintGrade === 'mid' ? 'mid-grade' : 'premium'} paint over normal prep: fill nail holes, sand, caulk, cover floors and furniture, clean up daily`,
     );
   if (pb.heavyPrep && q.heavyPrepCost > 0) lines.push('Heavy prep on walls: extra patching and sanding');
-  if (pb.highCeiling) lines.push('Ladders or lift for high ceilings');
+  if (pb.highCeiling && (pb.wallPricingMode === 'detailed' || q.ceilings.qty > 0)) lines.push('Ladders or lift for high ceilings');
   for (const a of addOns) lines.push(a.label);
   return lines;
 }
@@ -135,14 +135,15 @@ export interface UnitPrice {
 
 const ZERO_TOTALS = NO_TOTALS;
 
-/** Prices for changes and extras, at this quote's rates (markup included).
+/** Prices for changes and extras, at this quote's rates (sundries, overhead
+ *  and markup included, so an extra costs what it would in the quote).
  *  Outside rates are listed when the job has outside work. */
 export function unitPrices(pb: PriceBook, outside = false): UnitPrice[] {
   const per100 = (key: 'netWallM2' | 'ceilingM2') => {
     const q = computeQuote({ ...ZERO_TOTALS, [key]: 100 / 10.7639 }, { ...pb, heavyPrep: false });
-    return (key === 'netWallM2' ? q.walls.price : q.ceilings.price) / 100;
+    return q.totalPrice / 100;
   };
-  const m = 1 + pb.margin;
+  const m = (1 + pb.margin) * (1 + Math.max(0, pb.overheadPct ?? 0));
   const out: UnitPrice[] = [
     { label: 'Additional walls', price: per100('netWallM2'), unit: 'per SF' },
     { label: 'Additional ceilings', price: per100('ceilingM2'), unit: 'per SF' },

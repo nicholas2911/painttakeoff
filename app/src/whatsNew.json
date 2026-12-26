@@ -95,5 +95,14 @@
     "You can work without internet for 30 days at a time.",
     "Fixed: a very quick second click could put a point in the wrong place. If an old length looks wrong, measure it again.",
     "Fixed: with no internet, the update label at the top stayed on “Checking…”."
+  ],
+  "0.12.1": [
+    "We checked the math in all nine tools and every province’s sales tax, and fixed what we found. Prices on open jobs can change a little: check them before you send.",
+    "Tax goes by where the job is: pick its province on the invoice, proposal or bid. You can also add your QST, PST or RST number.",
+    "Invoices: add a deposit and see the balance due, enter a credit below zero, and your own lines stay when you update from the quote.",
+    "Typing: 2,4 now reads as 2.4, and a number box you empty goes back to what it was.",
+    "Paint: doors come off both sides of a two-sided wall and off each paint code, and a Simple rate is all-in, with no overhead added on top.",
+    "Drew a room and its walls? Right-click the room and pick “Walls drawn separately”, so they aren’t priced twice.",
+    "More warnings before you send: gutters counted twice, missing corners or rakes, sizes in the wrong unit, and items with no price."
   ]
 }

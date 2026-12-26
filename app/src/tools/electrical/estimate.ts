@@ -317,10 +317,18 @@ export function electricalWarnings(t: Takeoff, job: ElectricalJob): string[] {
   const noPrice = [
     ...t.devices.filter((r) => r.device.price <= 0 && !r.device.supplied).map((r) => r.device.code),
     ...t.wires.filter((r) => r.wire.price <= 0 && r.ft > 0).map((r) => r.wire.code),
+    ...t.breakers.filter((r) => r.breaker.price <= 0 && r.branch + r.feeder + r.typed > 0).map((r) => `Breaker ${r.breaker.name}`.trim()),
   ];
   if (noPrice.length) out.push(`${noPrice.join(', ')} ${noPrice.length === 1 ? 'has' : 'have'} no price yet: set it in This job…`);
   const noHours = t.devices.filter((r) => r.device.hours <= 0).map((r) => r.device.code);
   if (noHours.length) out.push(`${noHours.join(', ')} ${noHours.length === 1 ? 'has' : 'have'} no labour hours: set them in This job…`);
+
+  // Drops left on "Usual" while the circuits are traced in another wire.
+  const traced = t.wires.filter((r) => r.wire.use === 'branch' && r.runs > 0 && r.wire.avgFt === null).sort((a, b) => b.planFt - a.planFt)[0];
+  const usual = t.devices.filter((r) => r.device.system !== 'low' && r.device.drops > 0 && !job.wires.some((w) => w.id === r.device.wire));
+  const drops = usual.length ? dropWireOf(usual[0].device, job.wires) : null;
+  if (traced && drops && traced.wire.id !== drops.id)
+    out.push(`${usual.map((r) => r.device.code).join(', ')}: the drops at the devices are priced as ${drops.code}, but most of your circuits are traced in ${traced.wire.code}. If the drops are ${traced.wire.code} too, pick it under Drop wire in This job….`);
 
   const untraced = t.wires.filter((r) => r.devices > 0 && r.runs === 0 && r.wire.avgFt === null).map((r) => r.wire.code);
   if (untraced.length)

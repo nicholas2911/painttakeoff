@@ -1,6 +1,6 @@
 import * as XLSX from 'xlsx';
 import type { PaintOrderLine } from './materials';
-import { wallSides, type Measurement, type OpeningMeasurement } from '../../measure/measureStore';
+import { openingFacesM2, wallSides, type Measurement, type OpeningMeasurement } from '../../measure/measureStore';
 import { marginFromMarkup, type PriceBook } from './priceBook';
 import type { AddOnPriced, Quote, QuoteGroup } from './quote';
 import { ADD_ON_SOURCES, exteriorLines, pageTotals } from './quote';
@@ -56,7 +56,7 @@ function measurementRows(pages: PageInput[]): Cell[][] {
         const gross = m.totalMeters * heightM * SQFT_PER_M2 * wallSides(m);
         const openings = page.items
           .filter((o): o is OpeningMeasurement => o.kind === 'opening' && o.assignedTo === m.id)
-          .reduce((s, o) => s + o.sfM2, 0);
+          .reduce((s, o) => s + openingFacesM2(o, page.items), 0);
         const deductM2 = page.deduct ? openings : 0;
         rows.push([
           page.pageNum,

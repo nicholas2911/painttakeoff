@@ -41,8 +41,8 @@ export function useGcTool(host: ToolHost): ToolSession {
 
   const jobQty = useMemo(() => quantities(quotePages), [quotePages]);
   const pageQty = useMemo(
-    () => quantities([{ items: pageMeasurements, defaultHeightM }]),
-    [pageMeasurements, defaultHeightM],
+    () => quantities([{ items: pageMeasurements, defaultHeightM, deduct: host.deduct }]),
+    [pageMeasurements, defaultHeightM, host.deduct],
   );
   // Not memoised on `trades`: it is a new list every render, with the
   // prices as they are now.
@@ -99,6 +99,8 @@ export function useGcTool(host: ToolHost): ToolSession {
       {clientOpen && (
         <ClientBid
           business={business}
+          province={host.jobProvince}
+          onProvince={host.onJobProvince}
           projectName={currentProject?.name ?? plan?.name ?? 'project'}
           client={currentProject?.company ?? ''}
           bid={bid}
@@ -132,6 +134,7 @@ export function useGcTool(host: ToolHost): ToolSession {
     jobBar,
     jobPrice: priced.price,
     buildInvoiceLines,
+    taxExempt: bid.taxExempt,
     rowExtra: () => null,
     panelExtra: null,
     sectionNote: () => '',

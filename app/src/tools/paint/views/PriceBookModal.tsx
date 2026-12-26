@@ -2,7 +2,7 @@ import { useState } from 'react';
 import NumberBox from '../../../components/NumberBox';
 import { useEscape } from '../../../useEscape';
 import { ONTARIO_DEFAULTS, marginFromMarkup, markupFromMargin, type PriceBook } from '../priceBook';
-import { PROVINCES, type BusinessProfile, type Province } from '../../../invoice/business';
+import { PROV_TAX, PROVINCES, type BusinessProfile, type Province } from '../../../invoice/business';
 
 function Text(props: { label: string; value: string; placeholder?: string; onChange(v: string): void }) {
   return (
@@ -106,7 +106,7 @@ export default function PriceBookModal(props: {
 
         <div className="pb-group pb-group-wide pb-business">
           <div className="pb-group-title">Your business</div>
-          <p className="pb-sub">Goes on your invoices and proposals. Your province sets the starting tax lines.</p>
+          <p className="pb-sub">Goes on your invoices and proposals. Your province sets the starting tax lines; a job somewhere else can have its own.</p>
           <div className="pb-business-grid">
             <Text label="Business name" value={biz.name} placeholder="Smith Painting Ltd." onChange={(v) => setBiz({ name: v })} />
             <Text label="GST/HST number" value={biz.taxNumber} placeholder="123456789 RT0001" onChange={(v) => setBiz({ taxNumber: v })} />
@@ -122,6 +122,9 @@ export default function PriceBookModal(props: {
               </select>
             </label>
             <Text label="Phone" value={biz.phone} placeholder="416-555-0100" onChange={(v) => setBiz({ phone: v })} />
+            {PROV_TAX[biz.province] && (
+              <Text label={`${PROV_TAX[biz.province]} number`} value={biz.provTaxNumber} onChange={(v) => setBiz({ provTaxNumber: v })} />
+            )}
             <Text label="Email" value={biz.email} placeholder="you@yourbusiness.ca" onChange={(v) => setBiz({ email: v })} />
           </div>
         </div>

@@ -322,7 +322,7 @@ export function estimate(t: Takeoff, job: HvacJob, book: HvacPriceBook): Estimat
     mat('Duct liner', up(liner * (1 + book.insulation.waste)), 'sq ft', book.insulation.liner),
   ], [
     lab('Wrap duct', wrap, 'sq ft', book.insulation.wrapSfHr),
-    lab('Line duct', liner, 'sq ft', book.insulation.linerSfHr),
+    lab('Line duct', liner, 'sq ft', book.insulation.linerSfHr, !shop),
   ]);
 
   const pipeFt = sum(t.pipes, (r) => r.ft);
@@ -372,8 +372,11 @@ export function hvacWarnings(t: Takeoff, job: HvacJob): string[] {
   if (t.unpiped) out.push(`${plural(t.unpiped, 'pipe run')} left out: no pipe of that kind in This job…`);
 
   // 600 typed as inches, on a job whose drawings are in millimetres.
-  const huge = [...t.ducts.map((r) => r.size), ...t.flex.map((r) => [r.dia] as Size)].filter((s) => widest(s) > 100);
+  const huge = [...t.ducts.map((r) => r.size), ...t.flex.map((r) => [r.dia] as Size)].filter((s) => widest(s) >= 100);
   if (huge.length) out.push(`${huge.map((s) => sizeWithUnit(s, job.sizeUnit)).join(', ')}: that’s over 8 ft wide. If the drawings are in millimetres, say so in This job…, then type the size again.`);
+  // 24x12 typed as inches, on a job set to millimetres.
+  const tiny = [...t.ducts.map((r) => r.size), ...t.flex.map((r) => [r.dia] as Size)].filter((s) => Math.min(...s) < 2.5);
+  if (tiny.length) out.push(`${tiny.map((s) => sizeWithUnit(s, job.sizeUnit)).join(', ')}: that’s under 3 in. If the drawings are in inches, say so in This job…, then type the size again.`);
 
   const noPrice = [
     ...t.items.filter((r) => r.item.price <= 0 && !r.item.supplied).map((r) => r.item.code),

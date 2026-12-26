@@ -8,7 +8,7 @@ import type {
   OpeningMeasurement,
   OpeningSizes,
 } from '../measure/measureStore';
-import { wallSides } from '../measure/measureStore';
+import { openingFacesM2, wallSides } from '../measure/measureStore';
 import { activeTool } from '../tools/registry';
 import {
   formatArea,
@@ -23,6 +23,7 @@ const SQFT_PER_M2 = 10.7639;
 
 /** Gross wall area of a wall/room row, honoring per-row heights. */
 export function rowWallArea(m: Measurement, defaultHeightM: number): number {
+  if (m.kind === 'area' && m.wallsOff) return 0;
   if (m.kind === 'area') return m.perimeterM * m.wallHeightM;
   if (m.kind === 'length') return m.totalMeters * (m.wallHeightM ?? defaultHeightM) * wallSides(m);
   return 0;
@@ -215,7 +216,7 @@ export default function MeasurementsPanel(props: PanelProps) {
       (m): m is OpeningMeasurement => m.kind === 'opening' && !(m.assignedTo && sidingIds.has(m.assignedTo)),
     );
     const gross = [...ws, ...rs].reduce((s, m) => s + rowWallArea(m, props.defaultHeightM), 0);
-    const openM2 = os.reduce((s, m) => s + m.sfM2, 0);
+    const openM2 = os.reduce((s, m) => s + openingFacesM2(m, list), 0);
     return {
       gross,
       openM2,
@@ -243,7 +244,7 @@ export default function MeasurementsPanel(props: PanelProps) {
   const sidingRuns = items.filter((m) => !!sectionOf(m) && takesOpenings(m));
   /** Doors and windows taken off a wall face traced as a shape. */
   const openingsOff = (m: Measurement) =>
-    deduct && takesOpenings(m) ? openingsFor(items, m.id).reduce((s, o) => s + o.sfM2, 0) : 0;
+    deduct && takesOpenings(m) ? openingsFor(items, m.id).reduce((s, o) => s + openingFacesM2(o, items), 0) : 0;
   const rooms = items.filter((m) => m.kind === 'area').filter(matches);
   const openings = items.filter(
     (m): m is OpeningMeasurement => m.kind === 'opening',
@@ -373,9 +374,10 @@ export default function MeasurementsPanel(props: PanelProps) {
 
   /** Wall/room rows with gross → assigned openings → net. */
   const wallLikeRow = (m: Measurement & { kind: 'length' | 'area' }) => {
+    const off = m.kind === 'area' && m.wallsOff;
     const gross = rowWallArea(m, props.defaultHeightM);
     const assigned = openingsFor(items, m.id);
-    const openingsM2 = assigned.reduce((s, o) => s + o.sfM2, 0);
+    const openingsM2 = assigned.reduce((s, o) => s + openingFacesM2(o, items), 0);
     const net = deduct ? Math.max(0, gross - openingsM2) : gross;
     return rowShell(m, (
       <>
@@ -403,7 +405,9 @@ export default function MeasurementsPanel(props: PanelProps) {
             : `${formatArea(m.floorAreaM2, units)} floor · ~${formatLength(m.perimeterM, units)} around`}
           {m.kind === 'length' && m.purpose && m.purpose !== 'wall'
             ? ` · ${choiceName(m.purpose).toLowerCase()}`
-            : ' · wall area'}
+            : off
+              ? ' · walls drawn separately'
+              : ' · wall area'}
         </span>
       </>
     ));

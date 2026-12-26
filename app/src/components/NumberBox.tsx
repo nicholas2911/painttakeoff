@@ -1,13 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
+import { readCommas } from '../measure/units';
 import { useSelectOnFocus } from '../useSelectOnFocus';
 
 /**
  * Read a number the way people type it: "1,200", "$500", "12.5%", " 40 ".
- * Commas are thousands separators (Canada/US). Anything else → NaN, so a
- * typo never quietly becomes a different number (parseFloat("1,200") is 1).
+ * A comma before three digits is a thousands separator, before one or two
+ * a decimal ("2,4" in Quebec). Anything else → NaN, so a typo never quietly
+ * becomes a different number (parseFloat("1,200") is 1).
  */
 export function parseNumber(text: string): number {
-  const t = text.trim().replace(/[$,%\s]/g, '');
+  const t = readCommas(text.trim().replace(/[$%\s]/g, ''));
   if (!/^-?(\d+\.?\d*|\.\d+)$/.test(t)) return NaN;
   return parseFloat(t);
 }
@@ -42,8 +44,14 @@ export default function NumberBox(props: {
   const select = useSelectOnFocus();
   // A value changed from outside while typing (undo, reset) wins.
   const last = useRef(props.value);
+  // The last number typed out (or there to begin with), not one passed
+  // through while deleting.
+  const before = useRef(props.value);
   useEffect(() => {
-    if (editing && Math.abs(props.value - last.current) > 1e-9) setText(show(props.value));
+    if (editing && Math.abs(props.value - last.current) > 1e-9) {
+      setText(show(props.value));
+      before.current = props.value;
+    }
     last.current = props.value;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [props.value]);
@@ -61,14 +69,19 @@ export default function NumberBox(props: {
       value={editing ? text : show(props.value)}
       onFocus={(e) => {
         setText(show(props.value));
+        before.current = props.value;
         // Select the number so typing replaces it.
         select.soon(e.currentTarget);
       }}
       onChange={(e) => {
         select.cancel();
         setText(e.target.value);
-        const x = parseNumber(e.target.value);
-        if (ok(x) && Math.abs(x - props.value) > 1e-9) {
+        // Emptied or not a number: back to what it was, not to the last
+        // digits on the way there (248 → 24 → 2 → empty is not 2).
+        const typed = parseNumber(e.target.value);
+        if (ok(typed) && e.target.value.length >= (text ?? '').length) before.current = typed;
+        const x = ok(typed) ? typed : before.current;
+        if (Math.abs(x - props.value) > 1e-9) {
           last.current = x;
           props.onChange(x);
         }

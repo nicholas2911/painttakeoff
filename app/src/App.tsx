@@ -97,14 +97,14 @@ import HistoryPanel from './components/HistoryPanel';
 import CardActionSheet from './components/CardActionSheet';
 import InvoiceView from './components/InvoiceView';
 import {
+  linesCents,
   loadInvoiceDraft,
   commitInvoiceNumber,
   peekInvoiceNumber,
   saveInvoiceDraft,
   type InvoiceDraft,
-  type InvoiceLine,
 } from './invoice/invoiceModel';
-import { loadBusiness, saveBusiness, taxRowsFor, type BusinessProfile } from './invoice/business';
+import { loadBusiness, saveBusiness, taxNumberLines, taxRowsFor, type BusinessProfile, type Province } from './invoice/business';
 import TotalsBar from './components/TotalsBar';
 import MeasureMenu from './components/MeasureMenu';
 import JumpToSheet from './components/JumpToSheet';
@@ -1549,6 +1549,18 @@ export default function App() {
     [measurements, pageNum, persistMeasurements],
   );
 
+  const toggleRoomWalls = useCallback(
+    (id: string) => {
+      const items = (measurements[pageNum] ?? []).map((m) => {
+        if (m.id !== id || m.kind !== 'area') return m;
+        const { wallsOff: off, ...rest } = m;
+        return off ? rest : { ...rest, wallsOff: true as const };
+      });
+      persistMeasurements(pageNum, items);
+    },
+    [measurements, pageNum, persistMeasurements],
+  );
+
   // Right-click menu on a measurement (plan or list).
   const [measureMenu, setMeasureMenu] = useState<{ id: string; x: number; y: number } | null>(null);
   useEffect(() => setMeasureMenu(null), [pageNum, plan]);
@@ -2181,7 +2193,10 @@ export default function App() {
       .filter(
         (pg) => pg.items.length > 0 && (selectedPages.length === 0 || selectedPages.includes(pg.pageNum - 1)),
       );
-  }, [plan, measurements, defaultHeightM, selectedPages]);
+    // `deduct` is this page's tick, saved above: reading it again when it
+    // changes keeps the job's price in step.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [plan, measurements, defaultHeightM, selectedPages, deduct]);
 
   const pageLabelOf = useCallback((n: number) => pageLabel(pagePropsMap, n), [pagePropsMap]);
   const saveDocPdf = useCallback(async (suffix: string, what: string) => {
@@ -2208,6 +2223,18 @@ export default function App() {
     setBusiness(b);
     saveBusiness(b);
   }, []);
+  const jobProvince = currentProject?.province ?? business.province;
+  const setJobProvince = useCallback(
+    (province: Province) => {
+      if (!currentProject) return;
+      const updated = { ...currentProject, province };
+      const next = loadProjects().map((p) => (p.id === updated.id ? { ...p, province } : p));
+      saveProjects(next);
+      setProjects(next);
+      setCurrentProject(updated);
+    },
+    [currentProject],
+  );
   const toolHost: Omit<ToolHost, 'trades'> = {
     plan,
     currentProject,
@@ -2219,6 +2246,8 @@ export default function App() {
     pageLabelOf,
     business,
     onBusinessChange,
+    jobProvince,
+    onJobProvince: setJobProvince,
     showToast,
     saveDocPdf,
     onCreateInvoice: createInvoice,
@@ -2794,11 +2823,23 @@ export default function App() {
   /** Does a saved invoice still match the quote it was made from? */
   const invoiceIsStale = useCallback(
     (d: InvoiceDraft) => {
-      const fresh = trade.buildInvoiceLines();
-      const sum = (ls: InvoiceLine[]) => Math.round(ls.reduce((s, l) => s + l.amount, 0) * 100);
-      return sum(fresh) !== sum(d.lines);
+      const now = linesCents(trade.buildInvoiceLines());
+      return (
+        now !== (d.quoteCents ?? linesCents(d.lines)) ||
+        (d.province !== undefined && d.province !== jobProvince) ||
+        !!d.taxExempt !== !!trade.taxExempt
+      );
     },
-    [trade],
+    [trade, jobProvince],
+  );
+  /** The tax part of an invoice for where the job is. */
+  const invoiceTaxes = useCallback(
+    (province: Province) => ({
+      province,
+      taxExempt: !!trade.taxExempt,
+      taxRows: taxRowsFor(province, tradeTool.id).map((r) => (trade.taxExempt ? { ...r, on: false } : r)),
+    }),
+    [trade, tradeTool],
   );
 
   /** Build an invoice draft from the current quote + project. */
@@ -2826,17 +2867,19 @@ export default function App() {
       fromCompany: business.name,
       fromDetails: [business.address, [business.phone, business.email].filter(Boolean).join(' · ')].filter(Boolean).join('\n'),
       taxNumber: business.taxNumber,
+      provTaxNumber: taxNumberLines({ ...business, taxNumber: '' })[0],
       billTo: currentProject.company,
       projectName: currentProject.name,
       lines,
-      taxRows: taxRowsFor(business.province),
+      quoteCents: linesCents(lines),
+      ...invoiceTaxes(jobProvince),
       notes: 'Payment due within 30 days. Thank you for your business!',
       subtotalOverride: null,
       totalOverride: null,
     };
     setInvoiceDraft(draft);
     saveInvoiceDraft(currentProject.id, draft, tradeTool.id);
-  }, [currentProject, trade, tradeTool, business]);
+  }, [currentProject, trade, tradeTool, business, jobProvince, invoiceTaxes]);
   startInvoiceRef.current = startInvoice;
 
   const saveInvoicePdf = useCallback(async () => {
@@ -3049,7 +3092,7 @@ export default function App() {
               : measureKind === 'trim'
                 ? 'Click along the baseboard or casing, double-click to finish. Drag moves the plan.'
                 : measureKind === 'fascia' || measureKind === 'soffit'
-                  ? `Click along the ${measureKind} (on the roof plan or an elevation), double-click to finish. Priced per foot.`
+                  ? `Click along the ${measureKind}, double-click to finish. Priced per foot. Along the eaves, the roof plan is fine; up a gable’s slope, trace it on the elevation, where its real length shows.`
                   : measureKind === 'siding'
                     ? `Click along the wall on the plan or elevation; it is priced as length × the height above (${formatLength(defaultHeightM, units)}). Doors and windows you assign to it come off.`
                     : 'Click to start a line, keep clicking to add segments, double-click to finish. Drag always moves the plan. Ctrl+Z undoes.'}
@@ -3672,6 +3715,7 @@ export default function App() {
             extra={(act) => (toolKnows(tradeTool, m) ? trade.menuExtra(m, act) : null)}
             onSetPurpose={(p) => setMeasurementPurpose(m.id, p)}
             onSetSides={(n) => setMeasurementSides(m.id, n)}
+            onToggleWalls={() => toggleRoomWalls(m.id)}
             onSetAssign={(r) => setOpeningAssignment(m.id, r)}
             onSetCountAs={(c) => setCountAs(m.id, c)}
             onZoomTo={() => void zoomToMeasurement(m)}
@@ -3894,11 +3938,29 @@ export default function App() {
           draft={invoiceDraft}
           stale={invoiceIsStale(invoiceDraft)}
           onRebuild={() => {
-            const d = { ...invoiceDraft, lines: trade.buildInvoiceLines(), subtotalOverride: null, totalOverride: null };
+            const lines = trade.buildInvoiceLines();
+            const d = {
+              ...invoiceDraft,
+              lines: [...lines, ...invoiceDraft.lines.filter((l) => l.own)],
+              quoteCents: linesCents(lines),
+              subtotalOverride: null,
+              totalOverride: null,
+              // Tax lines changed by hand stay, unless the job moved.
+              ...((invoiceDraft.province ?? jobProvince) !== jobProvince || !!invoiceDraft.taxExempt !== !!trade.taxExempt
+                ? invoiceTaxes(jobProvince)
+                : {}),
+            };
             setInvoiceDraft(d);
             saveInvoiceDraft(currentProject.id, d, tradeTool.id);
           }}
           onChange={(d) => {
+            setInvoiceDraft(d);
+            saveInvoiceDraft(currentProject.id, d, tradeTool.id);
+          }}
+          province={jobProvince}
+          onProvince={(p) => {
+            setJobProvince(p);
+            const d = { ...invoiceDraft, ...invoiceTaxes(p) };
             setInvoiceDraft(d);
             saveInvoiceDraft(currentProject.id, d, tradeTool.id);
           }}

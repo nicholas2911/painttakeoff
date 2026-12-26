@@ -15,6 +15,7 @@ interface Props {
   extra?(act: (f: () => void) => () => void): React.ReactNode;
   onSetPurpose(purpose: MeasureChoice): void;
   onSetSides(sides: 1 | 2): void;
+  onToggleWalls(): void;
   onSetAssign(roomId: string | null): void;
   onSetCountAs(c: CountAs): void;
   onZoomTo(): void;
@@ -127,6 +128,11 @@ export default function MeasureMenu(props: Props) {
             : m.sides === 2
               ? 'One side only'
               : 'Both sides (× 2)'}
+        </button>
+      )}
+      {m.kind === 'area' && (
+        <button role="menuitem" title="For a room whose walls you also drew with Wall" onClick={act(props.onToggleWalls)}>
+          {m.wallsOff ? 'Count this room’s walls again' : 'Walls drawn separately: don’t count them here'}
         </button>
       )}
       {props.extra?.(act)}

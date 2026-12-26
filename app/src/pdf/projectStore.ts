@@ -7,11 +7,15 @@
  * page index — untouched by this layer.
  */
 
+import type { Province } from '../invoice/business';
+
 export interface ProjectMeta {
   id: string;
   name: string;
   company: string;
   notes: string;
+  /** Where the job is, when it isn't your own province (sales tax). */
+  province?: Province;
   fingerprint: string;
   /** Original page indices (0-based) selected into the project, in order. */
   pages: number[];

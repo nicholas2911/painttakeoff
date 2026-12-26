@@ -1,5 +1,5 @@
 import { fmtMoney } from '../../money';
-import { wallSides, type Measurement, type OpeningMeasurement } from '../../measure/measureStore';
+import { openingFacesM2, wallSides, type Measurement, type OpeningMeasurement } from '../../measure/measureStore';
 import { addExterior, exteriorKindOf, exteriorQtyOf, NO_EXTERIOR, pageExterior, type ExteriorQty } from './exterior';
 import type { PriceBook } from './priceBook';
 import { describePaintCode, paintCodeOf, type PaintCode } from './paintCodes';
@@ -111,7 +111,7 @@ export function pageTotals(
   // Doors and windows assigned to a siding run come off the siding.
   const { sidingOpeningsM2, ...exterior } = pageExterior(items, defaultHeightM, deduct);
   const openingsM2 =
-    items.filter((m): m is OpeningMeasurement => m.kind === 'opening').reduce((s, m) => s + m.sfM2, 0) -
+    items.filter((m): m is OpeningMeasurement => m.kind === 'opening').reduce((s, m) => s + openingFacesM2(m, items), 0) -
     sidingOpeningsM2;
   return {
     exterior,
@@ -298,8 +298,9 @@ function paintMathLinear(
   };
 }
 
-/** Sundries on the paint cost, then overhead on everything — both linear,
- *  so grouped breakdowns still add up to the grand total. */
+/** Sundries on the paint cost, then overhead on everything but walls at a
+ *  Simple rate (that one is all-in) — both linear, so grouped breakdowns
+ *  still add up to the grand total. */
 function extrasOn(paintCost: number, cost: number, pb: PriceBook): { sundriesCost: number; overheadCost: number } {
   const sundriesCost = paintCost * Math.max(0, pb.sundriesPct ?? 0);
   const overheadCost = (cost + sundriesCost) * Math.max(0, pb.overheadPct ?? 0);
@@ -332,7 +333,8 @@ export function computeQuote(
   const items = eachItems(totals.doorCount ?? 0, totals.windowCount ?? 0, pb);
   const exterior = priceExterior(totals.exterior ?? NO_EXTERIOR, pb);
   const base = walls.cost + ceilings.cost + trim.cost + items.cost + heavyPrepCost + exterior.cost;
-  const { sundriesCost, overheadCost } = extrasOn(walls.materialCost + ceilings.materialCost, base, pb);
+  const allIn = pb.wallPricingMode === 'simple' ? walls.cost : 0;
+  const { sundriesCost, overheadCost } = extrasOn(walls.materialCost + ceilings.materialCost, base - allIn, pb);
   const totalCost = base + sundriesCost + overheadCost;
   const totalPrice =
     walls.price +
@@ -471,7 +473,8 @@ function priceQuantities(
   const items = eachItems(doors, windows, pb);
   const exterior = priceExterior(ext, pb);
   const base = walls.cost + ceilings.cost + trim.cost + items.cost + heavyPrepCost + exterior.cost;
-  const { sundriesCost, overheadCost } = extrasOn(walls.materialCost + ceilings.materialCost, base, pb);
+  const allIn = pb.wallPricingMode === 'simple' ? walls.cost : 0;
+  const { sundriesCost, overheadCost } = extrasOn(walls.materialCost + ceilings.materialCost, base - allIn, pb);
   return {
     walls,
     ceilings,
@@ -550,7 +553,7 @@ export function computeGroups(
         const openings = pg.deduct
           ? pg.items
               .filter((o): o is OpeningMeasurement => o.kind === 'opening' && o.assignedTo === m.id)
-              .reduce((s, o) => s + o.sfM2, 0)
+              .reduce((s, o) => s + openingFacesM2(o, pg.items), 0)
           : 0;
         // Clamp per room, same as the page-level total: a room whose own
         // assigned openings outweigh its own gross area reads 0, not a
@@ -605,8 +608,7 @@ export function computeGroups(
 
 /**
  * Per paint code: the per-room partition, summed by each row's code. Rows
- * without a code (and the unassigned-deduction leftovers) land in "No paint
- * code". Quantities are re-priced per bucket — pricing is linear, so the
+ * without a code land in "No paint code". Quantities are re-priced per bucket — pricing is linear, so the
  * buckets still sum exactly to the grand total.
  */
 function groupByCode(rooms: QuoteGroup[], pages: QuotePageInput[], pb: PriceBook, codes: PaintCode[]): QuoteGroup[] {
@@ -621,6 +623,18 @@ function groupByCode(rooms: QuoteGroup[], pages: QuotePageInput[], pb: PriceBook
     string,
     { netWallM2: number; ceilingM2: number; trimM: number; doors: number; windows: number; rows: number; ext: ExteriorQty }
   >();
+  // Doors and windows not placed on a wall come off all of the page's walls,
+  // each by its share, so every code's area (and paint) is the net one.
+  const restOf = new Map(rooms.filter((g) => g.id.endsWith('-rest')).map((g) => [g.id, g.walls.qty]));
+  const wallQty = new Map(rooms.map((g) => [g.id, g.walls.qty]));
+  for (const pg of pages) {
+    const rest = restOf.get(`page-${pg.pageNum}-rest`) ?? 0;
+    const own = rooms.filter((g) => g.walls.qty > 0 && pg.items.some((m) => m.id === g.id));
+    const sum = own.reduce((s, g) => s + g.walls.qty, 0);
+    if (rest === 0 || sum <= 0) continue;
+    for (const g of own) wallQty.set(g.id, g.walls.qty * (1 + rest / sum));
+    wallQty.set(`page-${pg.pageNum}-rest`, 0);
+  }
   for (const g of rooms) {
     const id = codeOf.get(g.id);
     const key = id && known.has(id) ? id : '';
@@ -628,7 +642,7 @@ function groupByCode(rooms: QuoteGroup[], pages: QuotePageInput[], pb: PriceBook
     b.ext = addExterior(b.ext, g.exterior);
     b.doors += g.items.doors;
     b.windows += g.items.windows;
-    b.netWallM2 += g.walls.qty / SQFT_PER_M2;
+    b.netWallM2 += wallQty.get(g.id)! / SQFT_PER_M2;
     b.ceilingM2 += g.ceilings.qty / SQFT_PER_M2;
     b.trimM += g.trim.qty / FT_PER_M;
     if (!g.id.endsWith('-rest')) b.rows++;
