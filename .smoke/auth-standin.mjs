@@ -27,6 +27,9 @@ export async function standin() {
     invites: null,
     code: '12345678',
     calls: [],
+    /** What send_report filed, newest last. rest: ok | missing | full | lost */
+    reports: [],
+    rest: 'ok',
     refresh: new Map(),
     n: 0,
     async token(email, { signedAt = Date.now(), badKey = false, claims = {} } = {}) {
@@ -62,6 +65,19 @@ export async function standin() {
         if (s.mode === 'offline') return route.abort('internetdisconnected');
         if (s.mode === 'down') return say(503, { message: 'down' });
         if (s.mode === 'wifi') return route.fulfill({ status: 200, headers: cors, contentType: 'text/html', body: '<html>Log in to Wi-Fi</html>' });
+        const rest = q.url().split('/rest/v1')[1];
+        if (rest) {
+          s.calls.at(-1).path = rest;
+          const claims = JSON.parse(Buffer.from((q.headers().authorization ?? '').split('.')[1] ?? '', 'base64url').toString() || 'null');
+          if (s.rest === 'missing') return say(404, { code: 'PGRST202', message: 'no such function' });
+          if (s.rest === 'full') return say(429, { code: 'PT429', message: 'too_many_reports' });
+          if (!claims || claims.exp * 1000 < Date.now()) return say(401, { code: 'PGRST301', message: 'JWT expired' });
+          const had = s.reports.find((x) => x.key === body.report.key);
+          if (!had) s.reports.push({ ...body.report, from: claims.email, id: s.reports.length + 1 });
+          // The answer gets lost on the way back.
+          if (s.rest === 'lost') return route.abort('connectionreset');
+          return say(200, { id: had?.id ?? s.reports.length });
+        }
         if (path === '/otp') {
           if (s.mode === 'busy') return no(429, 'over_email_send_rate_limit');
           if (s.mode === 'nolist') return no(400, 'email_address_not_authorized');

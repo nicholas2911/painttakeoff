@@ -111,6 +111,9 @@ const WHATS_NEW: Record<string, string[]> = {
     'Fixed: a very quick second click could put a point in the wrong place. If an old length looks wrong, measure it again.',
     'Fixed: with no internet, the update label at the top stayed on “Checking…”.',
   ],
+  '0.12.0': [
+    'New: Report a problem, at the top of the window. Tell us what broke or what would help, and we get it right away. Your plan and prices are never sent.',
+  ],
   // Right after 0.11.0, so it repeats it for people coming from 0.10.
   '0.11.1': [
     'The beta is now by invitation: sign in with the email you were invited with. If yours isn’t on the list, ask whoever sent you the app. Your projects stay on this computer either way.',

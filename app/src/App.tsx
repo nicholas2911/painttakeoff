@@ -70,6 +70,8 @@ import { useEscape } from './useEscape';
 import { localDay } from './dates';
 import TitleBar from './components/TitleBar';
 import Welcome from './components/Welcome';
+import ReportModal from './components/ReportForm';
+import { flushReports } from './reports';
 import ToolsPage from './components/ToolsPage';
 import Viewer, { type ViewerHandle, type PageRaster } from './components/Viewer';
 import StepBar from './components/StepBar';
@@ -115,7 +117,7 @@ import type { CardPage, ToolHost, ToolSession, TradePrice } from './tools/types'
 import { TOOL_SESSIONS } from './tools/sessions';
 import { showNewTools, toolsOn } from './tools/switches';
 import { forgetAccount, loadAccount, saveAccount } from './account';
-import { currentPass, endSession, renew } from './auth/session';
+import { currentPass, endSession, renew, whenRenewed } from './auth/session';
 import { passState } from './auth/pass';
 
 // The trade tools switched on, read once at start-up. Each one's session
@@ -384,10 +386,11 @@ export default function App() {
   // Keep the pass fresh in the background. Nothing waits for it.
   const [, setPassSeen] = useState(0);
   useEffect(() => {
+    whenRenewed(showNewTools);
     const check = () => {
-      const before = currentPass()?.tools ?? null;
-      void renew().then((came) => {
-        if (came) showNewTools(before, currentPass()?.tools ?? null);
+      void renew().then(() => {
+        // Reports written without internet.
+        void flushReports();
         // Home says so when the tools changed or a new code is needed.
         setPassSeen((n) => n + 1);
       });
@@ -412,6 +415,7 @@ export default function App() {
   const [firstPointPlaced, setFirstPointPlaced] = useState(false);
   const [toolHint, setToolHint] = useState<'measure' | 'quickArea' | null>(null);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [reportOpen, setReportOpen] = useState(false);
   const [jumpOpen, setJumpOpen] = useState(false);
   const [templateOpen, setTemplateOpen] = useState(false);
   const [winMaximized, setWinMaximized] = useState(false);
@@ -3226,6 +3230,7 @@ export default function App() {
           onCheckUpdates={() => void checkUpdatesNow()}
           theme={theme}
           onToggleTheme={() => setTheme((t) => (t === 'light' ? 'dark' : 'light'))}
+          onReport={currentPass() && (plan || !welcomeOpen) ? () => setReportOpen(true) : undefined}
         />
       )}
       <input
@@ -3598,6 +3603,7 @@ export default function App() {
           company={business.name}
           onBack={stillIn() ? () => setWelcomeOpen(false) : undefined}
           onSignedIn={(a) => {
+            void flushReports();
             const me = saveAccount(a);
             setAccount(me);
             // A company already typed under Your business is left alone.
@@ -3898,6 +3904,13 @@ export default function App() {
           }}
           onSavePdf={() => void saveInvoicePdf()}
           onClose={() => setInvoiceDraft(null)}
+        />
+      )}
+      {reportOpen && (
+        <ReportModal
+          trade={tradeTool.name}
+          place={invoiceDraft ? 'the invoice' : plan ? 'a plan open' : homePage === 'tools' ? 'the Tools page' : 'Home'}
+          onClose={() => setReportOpen(false)}
         />
       )}
     </div>

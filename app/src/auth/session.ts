@@ -5,7 +5,7 @@
  * starts (no internet needed), and renewing happens in the background. A
  * failed renewal changes nothing; the pass simply keeps its own date.
  */
-import { AUTH_KEY, AUTH_URL } from './server';
+import { AUTH_KEY, AUTH_URL, REST_URL } from './server';
 import { readPass, type Pass } from './pass';
 
 /** Not under `pt:v1:`, so a project backup can never carry a sign-in. */
@@ -74,13 +74,13 @@ export class AuthError extends Error {
 const NOT_INVITED = 'not_invited';
 const OFFLINE = 'Can’t reach the sign-in service. Check your internet and try again.';
 
-async function ask(path: string, body: unknown, access?: string, method = 'POST'): Promise<Record<string, unknown>> {
+async function ask(path: string, body: unknown, access?: string, method = 'POST', base = AUTH_URL): Promise<Record<string, unknown>> {
   const stop = new AbortController();
   const timer = window.setTimeout(() => stop.abort(), TIMEOUT_MS);
   let status = 0;
   let data: Record<string, unknown> | null = null;
   try {
-    const r = await fetch(AUTH_URL + path, {
+    const r = await fetch(base + path, {
       method,
       headers: {
         apikey: AUTH_KEY,
@@ -156,6 +156,12 @@ export async function checkCode(email: string, code: string, name: string, compa
 const OVER = new Set(['refresh_token_not_found', 'refresh_token_already_used', 'session_not_found', 'session_expired', 'user_not_found', 'user_banned', 'validation_failed']);
 
 let renewing: Promise<boolean> | null = null;
+let onRenew: ((before: string[] | null, after: string[] | null) => void) | null = null;
+/** Told the tools before and after each new pass. */
+export function whenRenewed(cb: typeof onRenew): void {
+  onRenew = cb;
+}
+
 /** Get a new pass if this one is over an hour old (or `now`). True when it
  *  came. Never throws. */
 export function renew(now = false): Promise<boolean> {
@@ -164,7 +170,13 @@ export function renew(now = false): Promise<boolean> {
   if (!s?.refresh || !pass || (!now && Date.now() - pass.signedAt < FRESH_MS)) return Promise.resolve(false);
   renewing = ask('/token?grant_type=refresh_token', { refresh_token: s.refresh })
     // Signed out, or in as someone else, while this was on its way.
-    .then(async (r) => saved === s && !!(await take(r)))
+    .then(async (r) => {
+      if (saved !== s) return false;
+      const before = pass?.tools ?? null;
+      const p = await take(r);
+      if (p) onRenew?.(before, p.tools);
+      return !!p;
+    })
     .catch((e) => {
       if (saved === s && e instanceof AuthError && OVER.has(e.code)) store({ ...s, refresh: null }, pass);
       return false;
@@ -173,6 +185,25 @@ export function renew(now = false): Promise<boolean> {
       renewing = null;
     });
   return renewing;
+}
+
+/** The server takes a pass for an hour; get a new one a little before. */
+const USABLE_MS = 55 * 60 * 1000;
+
+/** Call one of the database functions open to signed-in people. */
+export async function callServer(fn: string, body: unknown): Promise<Record<string, unknown>> {
+  if (pass && Date.now() - pass.signedAt > USABLE_MS) await renew(true);
+  const go = () => {
+    if (!saved) throw new AuthError('Sign in first.', false, 'signed_out', 401);
+    return ask(`/rpc/${fn}`, body, saved.access, 'POST', REST_URL);
+  };
+  try {
+    return await go();
+  } catch (e) {
+    // Too old after all (this computer's clock may be off).
+    if (e instanceof AuthError && e.status === 401 && (await renew(true))) return go();
+    throw e;
+  }
 }
 
 export function endSession(): void {

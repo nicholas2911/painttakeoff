@@ -5320,3 +5320,27 @@ input.hv-size.hv-bad {
 }
 .crash-screen { height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 24px; text-align: center; }
 .crash-screen .crash-detail { max-width: 560px; font-size: 12px; opacity: 0.75; user-select: text; }
+
+/* ---------- report a problem ---------- */
+.tb-report {
+  align-self: center;
+  flex: none;
+  margin-right: 4px;
+  padding: 4px 10px;
+  background: none;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  color: var(--text-dim);
+  font: inherit;
+  font-size: 12.5px;
+  white-space: nowrap;
+  cursor: pointer;
+  -webkit-app-region: no-drag;
+}
+.tb-report:hover { color: var(--accent-strong); border-color: var(--accent); }
+/* Over the invoice too. */
+.report-backdrop { z-index: 80; }
+.report-kinds { margin: 6px 0 14px; }
+.report-form textarea { resize: vertical; min-height: 96px; line-height: 1.45; }
+.report-with { margin: 0; font-size: 12.5px; line-height: 1.5; color: var(--text-dim); }
+.crash-report { width: 480px; max-width: calc(100vw - 40px); text-align: left; }

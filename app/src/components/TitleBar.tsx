@@ -17,6 +17,8 @@ export default function TitleBar(props: {
   onCheckUpdates(): void;
   theme: 'light' | 'dark';
   onToggleTheme(): void;
+  /** Missing until someone is signed in. */
+  onReport?(): void;
 }) {
   const controls = window.painttakeoff?.windowControls;
   const updates = window.painttakeoff?.updates;
@@ -68,6 +70,11 @@ export default function TitleBar(props: {
             onCheckUpdates={props.onCheckUpdates}
           />
         </div>
+      )}
+      {props.onReport && (
+        <button className="tb-report" onClick={props.onReport} title="Tell us what went wrong, or what would help">
+          Report a problem
+        </button>
       )}
       <button
         className="tb-theme"

@@ -4,6 +4,8 @@
  * keys can check a pass but not make one. Secret keys never go in the app.
  */
 export const AUTH_URL = 'https://jfqoswblgevjhrddbada.supabase.co/auth/v1';
+/** The database's own door. Only what supabase/*.sql opens to signed-in people works. */
+export const REST_URL = 'https://jfqoswblgevjhrddbada.supabase.co/rest/v1';
 export const AUTH_KEY = 'sb_publishable_Dy0Poh15pPzwA6HxucKAqQ_TMR9DErp';
 
 /** From AUTH_URL/.well-known/jwks.json. Before the server changes its signing

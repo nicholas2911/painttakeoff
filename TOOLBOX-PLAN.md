@@ -550,6 +550,11 @@ Starts when the trade tools are good enough to beta test with other trades.
   next check. No way past the sign-in page any more, even when our side is
   down; someone signed in still has their 30 days. Versions before 0.11 have
   no sign-in check at all, and 0.11.0 could be skipped with the internet off.
+- Report a problem since 0.12.0 (title bar and crash screen): kept on the
+  computer until the server has it, then `send_report` files it in `reports`
+  (`supabase/reports.sql`). With a webhook address in Vault, each one also
+  opens a Discord or Slack ticket. The webhook address never goes in the app
+  or the repo. Plans, their names and prices are never sent.
 - Before anyone can sign in: our own email sender (Resend). Supabase's own
   one can't send codes on a new Free project, only links. Without a domain
   Resend reaches just our own address; real testers need the domain.
