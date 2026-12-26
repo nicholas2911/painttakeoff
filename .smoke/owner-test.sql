@@ -24,9 +24,11 @@ begin
   insert into public.invites (email) values ('owner-test@example.invalid');
   -- The trigger would open a real ticket.
   alter table public.reports disable trigger report_filed;
-  insert into public.reports (key, member, kind, message, status, closed)
-  select gen_random_uuid(), me, 'idea', 'old ' || g, 'closed', now() from generate_series(1, 150) as g;
-  insert into public.reports (key, member, kind, message) values (gen_random_uuid(), me, 'broken', 'open one');
+  -- Own ids: numbers taken from the counter are not given back by the undo.
+  insert into public.reports (id, key, member, kind, message, status, closed)
+  overriding system value
+  select 1000000000 + g, gen_random_uuid(), me, 'idea', 'old ' || g, 'closed', now() from generate_series(1, 150) as g;
+  insert into public.reports (id, key, member, kind, message) overriding system value values (1000000999, gen_random_uuid(), me, 'broken', 'open one');
   set local role authenticated;
   out := out || ' owner_link=' || (public.am_owner() ->> 'owner');
   r := public.owner_activity();
