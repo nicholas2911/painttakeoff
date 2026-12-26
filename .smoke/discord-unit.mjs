@@ -96,6 +96,8 @@ globalThis.fetch = async (url, o = {}) => {
   if ((q = path.match(/^\/channels\/(\d+)\/messages$/))) {
     const l = (discord.messages[q[1]] ??= []);
     if (m === 'GET') { const before = u.searchParams.get('before'); return reply(200, [...l].reverse().filter((x) => !before || BigInt(x.id) < BigInt(before)).slice(0, +u.searchParams.get('limit'))); }
+    // Discord refuses the same person twice.
+    if (new Set(b.allowed_mentions?.users).size !== (b.allowed_mentions?.users?.length ?? 0)) return reply(400, { code: 50035 });
     if (b.components?.length && b.components[0].components[0].type !== 2) return reply(400, {});
     const x = { id: id(next++), type: 0, author: { id: BOT, bot: true }, timestamp: '2026-12-25T10:00:01+00:00', ...b }; l.push(x); return reply(200, x);
   }
@@ -208,6 +210,9 @@ check('not linked: it goes to owner-only and tags only you', own?.allowed_mentio
 data.reports = [rep({ id: 9, discord: KIM })];
 await post('tickets');
 check('left the server: you still get the ticket, and it says so', /has left this server/.test(discord.messages[data.tickets[9]][0].content) && !discord.threads[data.tickets[9]].people.includes(KIM));
+data.reports = [rep({ id: 11, discord: OWNER })];
+await post('tickets');
+check('your own report opens a ticket too', discord.threads[data.tickets[11]]?.people.includes(OWNER) && discord.messages[data.tickets[11]][0].allowed_mentions.users.join() === OWNER);
 const had = Object.keys(discord.threads).length;
 discord.fail = /POST .*\/messages/;
 data.reports = [rep({ id: 10 })];

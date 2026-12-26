@@ -262,7 +262,8 @@ async function ticket(r: Json, s: Json): Promise<{ thread: string; private: bool
     footer: { text: aboutOf(r).slice(0, 300) || ' ' },
   }];
   // Nobody can be tagged by what someone typed, or by their name.
-  const tag = (...users: string[]) => ({ parse: [], users: users.filter(isId) });
+  // Your own reports tag you once: Discord refuses the same person twice.
+  const tag = (...users: string[]) => ({ parse: [], users: [...new Set(users.filter(isId))] });
 
   if (!linked) {
     const m = await bot('POST', `/channels/${s.owner_only}/messages`, {
