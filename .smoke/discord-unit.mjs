@@ -159,6 +159,8 @@ check('the bot can write in all of them', all.every((c) => can(c, [], 'write', B
 check('your own “general” is left alone, and mentioned', !discord.channels[0].permission_overwrites && /general/.test(data.setup.result));
 check('the bot can read messages for the logs, and buttons reach it', discord.app.flags === 1 << 19 && /discord-connect$/.test(discord.app.interactions_endpoint_url));
 check('…and nothing is left for you to turn on', !/Turn on|Couldn/.test(data.setup.result));
+const hello = discord.messages[discord.channels.find((x) => x.name === 'start-here').id][0].content;
+check('the welcome fits in one message, with the privacy note', hello.length <= 2000 && /YOUR PRIVACY/.test(hello) && hello.startsWith('```') && hello.endsWith('```') && hello.split('\n').every((l) => l.length <= 54), `${hello.length} characters`);
 const count = () => [discord.roles.length, discord.channels.length, Object.values(discord.messages).flat().length].join();
 const before = count();
 data.asked = true;

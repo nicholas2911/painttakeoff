@@ -162,6 +162,21 @@ const WELCOME = [
   '3. The beta is by invitation, so please don’t pass',
   '   on the download link. Know someone who’d be a',
   '   good tester? Tell us.',
+  '',
+  // Must stay true: check it against reports.ts and the download page's note.
+  'YOUR PRIVACY',
+  'Your plans, measurements and prices stay on your',
+  'computer. We can’t see them, even when you open a',
+  'ticket. We only see:',
+  '- what you write or attach yourself',
+  '- what the app lists before you send a report: your',
+  '  name, email, app version, and the tool, screen and',
+  '  any error you had open',
+  '- your account: name, email, company, tools, Discord',
+  '  name if you connect it, and when you last used the',
+  '  app',
+  'We keep a copy of closed tickets. We never sell any',
+  'of this.',
   '```',
 ].join('\n');
 const SUPPORT = 'To get help, click **Report a problem** in the app. Your ticket opens here, and other testers can’t see it.';
