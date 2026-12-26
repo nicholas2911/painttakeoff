@@ -52,3 +52,16 @@ jobs:
           # No code signing certificate — make sure signing is skipped.
           CSC_LINK: ''
           WIN_CSC_LINK: ''
+
+      # Tells testers on Discord. The release is already out, so a problem here
+      # must not fail it: the daily check on Supabase posts it later.
+      - name: Post what's new on Discord
+        continue-on-error: true
+        shell: bash
+        run: |
+          node -e "const v=require('./package.json').version;require('fs').writeFileSync('notes.json',JSON.stringify({version:v,notes:require('./src/whatsNew.json')[v]||[]}))"
+          gh release upload "$GITHUB_REF_NAME" notes.json --clobber
+          sleep 10
+          curl -sS --fail -m 60 -X POST -H 'Content-Type: application/json' -d '{"job":"release"}' https://jfqoswblgevjhrddbada.supabase.co/functions/v1/discord-connect
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

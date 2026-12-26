@@ -560,6 +560,13 @@ Starts when the trade tools are good enough to beta test with other trades.
   Function `supabase/functions/discord-connect` does the talking and holds the
   bot's keys as secrets (never in the app or the repo). `discord_setup()`
   builds the channels, roles and permissions, and is safe to run again.
+  - Close ticket (a button) saves the conversation as a text file in
+    #ticket-logs and locks it; a ticket silent for a week is logged by the
+    daily check (pg_cron, `discord-daily`).
+  - A release posts `app/src/whatsNew.json` to #announcements (x.y.0) or
+    #small-updates (x.y.1 and up) and pings the Update pings role, which people
+    turn on with a button in #start-here.
+  - Taking an email off `invites` removes that person from the server.
 - Before anyone can sign in: our own email sender (Resend). Supabase's own
   one can't send codes on a new Free project, only links. Without a domain
   Resend reaches just our own address; real testers need the domain.

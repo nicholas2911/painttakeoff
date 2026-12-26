@@ -11,6 +11,7 @@
 --   select setup_result from public.discord;
 
 create extension if not exists pg_net;
+create extension if not exists pg_cron;
 
 alter table public.members add column if not exists discord_id text not null default '';
 alter table public.members add column if not exists discord_name text not null default '';
@@ -18,6 +19,11 @@ alter table public.members add column if not exists discord_name text not null d
 alter table public.reports add column if not exists ticket text not null default '';
 alter table public.reports add column if not exists ticket_tried timestamptz;
 alter table public.reports add column if not exists ticket_tries int not null default 0;
+-- True when the ticket is a private thread, not a post in owner-only.
+alter table public.reports add column if not exists in_thread boolean not null default false;
+-- When its ticket was closed and logged.
+alter table public.reports add column if not exists closed timestamptz;
+alter table public.reports add column if not exists closing timestamptz;
 
 -- One row: which server and channels. Nothing in it is secret.
 create table if not exists public.discord (
@@ -31,6 +37,12 @@ create table if not exists public.discord (
   setup_asked timestamptz,
   setup_result text not null default ''
 );
+alter table public.discord add column if not exists updates_role text not null default '';
+alter table public.discord add column if not exists announcements text not null default '';
+alter table public.discord add column if not exists small_updates text not null default '';
+alter table public.discord add column if not exists ticket_logs text not null default '';
+-- The newest version already posted.
+alter table public.discord add column if not exists last_release text not null default '0.11.1';
 insert into public.discord (app_id) values ('1586222496733069397') on conflict do nothing;
 
 -- Someone partway through linking. Each works once, for 15 minutes.
@@ -216,14 +228,118 @@ begin
 end;
 $$;
 
-create or replace function public.set_ticket(report bigint, thread text)
+drop function if exists public.set_ticket(bigint, text);
+create or replace function public.set_ticket(report bigint, thread text, private boolean)
 returns jsonb
 language plpgsql
 security definer
 set search_path = ''
 as $$
 begin
-  update public.reports set ticket = thread where id = report;
+  update public.reports set ticket = thread, in_thread = private where id = report;
+  return '{}'::jsonb;
+end;
+$$;
+
+-- Take one open ticket to close it, so two presses don't log it twice.
+create or replace function public.claim_close(thread text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  one jsonb;
+begin
+  update public.reports as r set closing = now()
+  from public.members as m
+  where m.id = r.member and r.in_thread and r.ticket = thread and r.closed is null
+    and (r.closing is null or r.closing < now() - interval '5 minutes')
+  returning jsonb_build_object(
+    'id', r.id, 'kind', r.kind, 'message', r.message, 'trade', r.trade, 'place', r.place,
+    'version', r.version, 'detail', r.detail, 'sent', r.sent, 'name', m.name
+  ) into one;
+  return jsonb_build_object('report', one);
+end;
+$$;
+
+create or replace function public.set_closed(report bigint)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  update public.reports set closed = now(), status = case when status in ('new', 'fixing') then 'closed' else status end where id = report;
+  return '{}'::jsonb;
+end;
+$$;
+
+-- Tickets nobody closed, for the daily look at which have gone quiet.
+create or replace function public.open_tickets()
+returns jsonb
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select jsonb_build_object('threads', coalesce(jsonb_agg(t.ticket), '[]'::jsonb))
+  from (select r.ticket from public.reports as r where r.in_thread and r.closed is null order by r.id limit 50) as t;
+$$;
+
+-- Linked people who are no longer on the invite list.
+create or replace function public.to_remove()
+returns jsonb
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select jsonb_build_object('people', coalesce(jsonb_agg(jsonb_build_object('member', m.id, 'name', m.name, 'discord', m.discord_id)), '[]'::jsonb))
+  from public.members as m
+  where m.discord_id <> '' and not public.is_invited(m.email);
+$$;
+
+create or replace function public.set_removed(who uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  update public.members set discord_id = '', discord_name = '' where id = who;
+  return '{}'::jsonb;
+end;
+$$;
+
+-- True once for each new version, so it is posted once.
+create or replace function public.take_release(version text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  was text;
+begin
+  select d.last_release into was from public.discord as d where d.one for update;
+  if version !~ '^\d{1,4}\.\d{1,4}\.\d{1,4}$' or string_to_array(version, '.')::int[] <= string_to_array(was, '.')::int[] then
+    return jsonb_build_object('go', false);
+  end if;
+  update public.discord set last_release = version where one;
+  return jsonb_build_object('go', true, 'was', was);
+end;
+$$;
+
+-- Posting it failed: put the old one back, to try again.
+create or replace function public.undo_release(version text, was text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  update public.discord set last_release = was where one and last_release = version;
   return '{}'::jsonb;
 end;
 $$;
@@ -254,6 +370,10 @@ begin
     tester_role = coalesce(done ->> 'tester_role', tester_role),
     support = coalesce(done ->> 'support', support),
     owner_only = coalesce(done ->> 'owner_only', owner_only),
+    updates_role = coalesce(done ->> 'updates_role', updates_role),
+    announcements = coalesce(done ->> 'announcements', announcements),
+    small_updates = coalesce(done ->> 'small_updates', small_updates),
+    ticket_logs = coalesce(done ->> 'ticket_logs', ticket_logs),
     setup_result = coalesce(done ->> 'result', '')
   where one; -- Supabase refuses an update without a where
   return '{}'::jsonb;
@@ -294,6 +414,28 @@ drop trigger if exists report_filed on public.reports;
 create trigger report_filed after insert on public.reports
 for each row execute function public.report_filed();
 
+-- Runs when someone is taken off the invite list, or their email there changes.
+create or replace function public.invite_gone()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  perform public.discord_call('removals');
+  return null;
+exception when others then
+  raise warning 'the invite was changed, but Discord was not told: %', sqlstate;
+  return null;
+end;
+$$;
+drop trigger if exists invite_gone on public.invites;
+create trigger invite_gone after delete or update of email on public.invites
+for each statement execute function public.invite_gone();
+
+-- Once a day: log tickets that went quiet, and catch up on anything missed.
+select cron.schedule('discord-daily', '17 13 * * *', $$select public.discord_call('daily')$$);
+
 -- Who may call what. Supabase opens new functions to everyone, so close them
 -- all, then open each to the one that needs it.
 do $$
@@ -301,8 +443,8 @@ declare
   f text;
 begin
   foreach f in array array[
-    'discord_call(text)', 'discord_me()', 'my_discord()', 'start_discord()', 'stop_discord()', 'discord_settings()',
-    'take_discord_link(text)', 'save_discord(uuid, text, text)', 'claim_reports()', 'set_ticket(bigint, text)',
+    'invite_gone()', 'discord_call(text)', 'discord_me()', 'my_discord()', 'start_discord()', 'stop_discord()', 'discord_settings()',
+    'take_discord_link(text)', 'save_discord(uuid, text, text)', 'claim_reports()', 'set_ticket(bigint, text, boolean)', 'claim_close(text)', 'set_closed(bigint)', 'open_tickets()', 'to_remove()', 'set_removed(uuid)', 'take_release(text)', 'undo_release(text, text)',
     'take_setup()', 'save_setup(jsonb)', 'discord_setup()', 'report_filed()'
   ] loop
     execute 'revoke execute on function public.' || f || ' from public, anon, authenticated, service_role';
@@ -312,7 +454,7 @@ begin
   end loop;
   foreach f in array array[
     'discord_settings()', 'take_discord_link(text)', 'save_discord(uuid, text, text)', 'claim_reports()',
-    'set_ticket(bigint, text)', 'take_setup()', 'save_setup(jsonb)'
+    'set_ticket(bigint, text, boolean)', 'claim_close(text)', 'set_closed(bigint)', 'open_tickets()', 'to_remove()', 'set_removed(uuid)', 'take_release(text)', 'undo_release(text, text)', 'take_setup()', 'save_setup(jsonb)'
   ] loop
     execute 'grant execute on function public.' || f || ' to service_role';
   end loop;

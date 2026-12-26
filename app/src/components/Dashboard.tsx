@@ -6,6 +6,7 @@ import { toolsInUse } from '../tools/registry';
 import { toolsAllowed, toolsOn } from '../tools/switches';
 import AccountNotice from './AccountNotice';
 import DiscordLink from './DiscordLink';
+import whatsNew from '../whatsNew.json';
 import pkg from '../../package.json';
 
 function greeting(): string {
@@ -24,108 +25,7 @@ function fmtDate(ts: number): string {
 }
 
 /** Per-version "what's new" bullets — plain English, updated at release time. */
-const WHATS_NEW: Record<string, string[]> = {
-  '0.6.0': [
-    'Projects! Your plans live on the home screen — pick up where you left off.',
-    'Page picker: measure only the pages you need.',
-    'Price Book + Quote + Excel export: measurements turn into a price.',
-  ],
-  '0.7.0': [
-    'Project cards now have their own menu — open, go straight to the quote, edit details, or delete.',
-    'Create a real invoice from a quote, with your own tax rows (HST, GST + PST, or none).',
-  ],
-  '0.8.0': [
-    'Quote view: flip paint grade, heavy prep, and high-ceiling add-ons right on the quote, plus drop in extra price-book line items by hand.',
-    'A "Simple $/SF" pricing mode for walls, for quick jobs that don’t need the full build-up.',
-    'Scratch overlay: measure something on a page without it ever counting toward the total. Undo, Clear, and History are all in the toolbar now.',
-  ],
-  '0.8.1': [
-    'A visual refresh — refined colors, friendlier buttons and dialogs, and a cleaner first-run screen.',
-    'Fixed: invoice numbers no longer skip ahead when you re-save the same invoice, and deleting a project now cleans up everything it left behind.',
-  ],
-  '0.8.2': [
-    'New look: forest green and cream, with a light/dark switch (moon/sun) at the top of the window.',
-    'Measuring fixes: each wall keeps the height it was drawn at, plan dimensions like 7’-0″ fill in correctly, 15/16″ reads right, and rotated pages line up with your clicks.',
-    'Quote and invoice fixes: add-ons now appear on the invoice, tax lines add up to the cent, and an invoice tells you when the quote has changed since.',
-    'Quick Area room sizes are more accurate, and opening a PDF while the app is already running now uses the same window.',
-  ],
-  '0.8.3': [
-    'The quote is now one clean line-item table, with the price in a green band and add-ons right in the list.',
-    'Invoices get a classic letterhead look — your company name in serif, a green rule, and the total boxed in green.',
-    'The Price Book, page picker and Measurements panel match the new forest-and-cream style, in light and dark.',
-  ],
-  '0.8.4': [
-    'Quick Area is about 10× faster, and measures rooms more accurately — it now sees past furniture and dimension lines, and stops at doorways on large-scale house plans.',
-    'The app reads the scale written on each sheet and offers it with one click — and catches “1:100 @ A1” notes on A3 PDFs (really 1:200).',
-    'No more giant “rooms” when a click escapes across the whole sheet, and the app uses far less memory with big plan sets.',
-  ],
-  '0.8.5': [
-    'Client proposal: a scope letter from your quote, with exclusions, options, prices for changes and a signature line, saved as a PDF. Paint codes (PT-1…) and a paint order list by product, colour and sheen.',
-    'Count tool: box one symbol, such as a door tag, and every copy on the page is found. Counts can be priced as doors and frames, which the quote now prices per door, frame and window casing.',
-    'Your business on invoices with the right taxes for your province, markup vs profit margin side by side, a check of the plan’s printed room area in Quick Area, and warnings for half-size and “not to scale” sheets.',
-  ],
-  '0.8.6': [
-    'Scale check from the plan itself: the dimensions written on the drawing confirm your scale, or tell you which scale they actually fit, with a one-click fix.',
-    'Details at their own scale: box a drawing on the sheet (e.g. a 1:20 detail beside a 1:100 plan) and measurements inside it use its scale.',
-    'Quick Area also gives the room to the wall centres and to the outside of the walls, so it lines up with the area printed on the plan. Scanned sheets are now flagged up front.',
-  ],
-  '0.8.7': [
-    'Hold Shift and scroll to zoom in and out — on a trackpad, Shift and a two-finger swipe. Pinch and Ctrl + scroll still work.',
-    'New lock button by the zoom controls (or press L): the page stays put while you work, so a stray scroll or drag can’t move it.',
-  ],
-  '0.8.8': [
-    'Floors that repeat: in Measurements, “Copy to other pages…” copies a page’s measurements onto the floors you pick. Set a scale and it offers to use it on the other sheets the same size.',
-    'Quick Area “Keep going”: click room after room and each one is kept, then Enter keeps the last. Quote → Work order makes a sheet for the crew: rooms, colours and paint to bring, no prices.',
-  ],
-  '0.9.0': [
-    'Running totals along the bottom, a right-click menu on every measurement, real Undo/Redo (Ctrl+Z / Ctrl+Y), Go to sheet (G) and more shortcuts — press ? for the list.',
-    'Outside work: siding, fascia, soffit and decks, each at its own Price Book rate. Interior walls can count both sides, and Quick Area names rooms from the plan.',
-    'Quotes get sundries and overhead lines and Good / Better / Best options on the proposal. Save a job as a template, back a project up to one file, and see “Saved” in the corner.',
-  ],
-  '0.10.0': [
-    'Beta: eight more trades are open. Walls & Ceilings, Flooring & Tile, General Contractor, Exterior, Electrical, Plumbing, Concrete & Masonry and HVAC each price the plan you measured. Pick one with the tabs at the top. Their starting prices and hours are guesses to replace with your own. Tools you don’t use can be hidden: Home, “Choose your tools”.',
-    'Count tells look-alike symbols apart, offers the near matches to add, and can search the other sheets.',
-    'Quick Area follows walls and doors better on real drawings. Still check each room before you price it.',
-    'Sign in once and you stay signed in. No password, and what you type stays on this computer.',
-  ],
-  // Out the same day as 0.10.0, so it repeats what 0.9.0 updaters missed.
-  '0.10.1': [
-    'Click a trade at the top of a plan to see what it measures: pick Circuit, Cold water or Footing and start. The trade cards on this page start a project in that trade.',
-    'Fixed: on a busy computer, typing a rate or markup right after clicking its box could drop the first digits (12.5 became 5). If a rate looks wrong, type it again.',
-    'Beta: eight more trades are open. Walls & Ceilings, Flooring & Tile, General Contractor, Exterior, Electrical, Plumbing, Concrete & Masonry and HVAC each price the plan you measured. Their starting prices and hours are guesses to replace with your own. Tools you don’t use can be hidden: “Choose your tools”, below.',
-    'Count tells look-alike symbols apart, offers the near matches to add, and can search the other sheets.',
-    'Quick Area follows walls and doors better on real drawings. Still check each room before you price it.',
-    'Sign in once and you stay signed in. No password, and what you type stays on this computer.',
-  ],
-  // Also the same day: the last two lines are for people coming from 0.9.0.
-  '0.10.2': [
-    'Safer saves: your work is on disk within about a second, so a crash or power cut no longer loses the last things you measured. If something saved gets damaged, the rest of the job still opens.',
-    'Count is much better on scanned plans, and faster. Symbols it isn’t sure about are offered for you to add. If you counted on a scan before this version, count it again: it could include wrong symbols.',
-    'Big scanned plans open much faster, and a plan that won’t open now says why.',
-    'Click a trade at the top of a plan to see what it measures. Beta: eight more trades are open, and their starting prices and hours are guesses to replace with your own.',
-    'Sign in once and you stay signed in. No password, and what you type stays on this computer.',
-  ],
-  '0.11.0': [
-    'Sign in with a code we email you, once on each computer. It can land in junk mail. Every tool is still open and free during the beta.',
-    'New: your email, name, company, tools and when you last used the app are now kept online. Your plans, measurements and prices still stay on this computer.',
-    'You can work without internet for 30 days at a time.',
-    'Fixed: a very quick second click could put a point in the wrong place. If an old length looks wrong, measure it again.',
-    'Fixed: with no internet, the update label at the top stayed on “Checking…”.',
-  ],
-  '0.12.0': [
-    'New: Report a problem, at the top of the window. Tell us what broke or what would help, and we get it right away. Your plan and prices are never sent.',
-    'If you use Discord, you can connect it on this page. Each report then opens a private chat with us. It’s optional.',
-  ],
-  // Right after 0.11.0, so it repeats it for people coming from 0.10.
-  '0.11.1': [
-    'The beta is now by invitation: sign in with the email you were invited with. If yours isn’t on the list, ask whoever sent you the app. Your projects stay on this computer either way.',
-    'Sign in with a code we email you, once on each computer. It can land in junk mail. Every tool is still open and free during the beta.',
-    'New: your email, name, company, tools and when you last used the app are now kept online. Your plans, measurements and prices still stay on this computer.',
-    'You can work without internet for 30 days at a time.',
-    'Fixed: a very quick second click could put a point in the wrong place. If an old length looks wrong, measure it again.',
-    'Fixed: with no internet, the update label at the top stayed on “Checking…”.',
-  ],
-};
+const WHATS_NEW: Record<string, string[]> = whatsNew;
 
 const TIPS = [
   'Start a wall where the last one ended — the line snaps into place for you.',

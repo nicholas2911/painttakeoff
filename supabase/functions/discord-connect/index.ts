@@ -1,8 +1,12 @@
 /**
- * Everything that talks to Discord. Three jobs:
- *   GET  ?code&state     someone pressed Connect Discord and said yes
- *   POST {job:"tickets"} open a private ticket for each report without one
- *   POST {job:"setup"}   build the server's roles and channels
+ * Everything that talks to Discord:
+ *   GET  ?code&state      someone pressed Connect Discord and said yes
+ *   POST signed by Discord someone pressed a button in the server
+ *   POST {job:"tickets"}  open a private ticket for each report without one
+ *   POST {job:"removals"} take out people who are off the invite list
+ *   POST {job:"release"}  post the newest version, if it hasn't been
+ *   POST {job:"daily"}    log tickets that went quiet, and all of the above
+ *   POST {job:"setup"}    build the server's roles and channels
  *
  * Anyone can call this address, so it takes no orders: it only does what it
  * finds waiting in the database (supabase/discord.sql). The keys are Edge
@@ -14,8 +18,11 @@ const API = 'https://discord.com/api/v10';
 const SELF = 'https://jfqoswblgevjhrddbada.supabase.co/functions/v1/discord-connect';
 /** Edge Functions can't show a web page, so people land on one of ours. */
 const PAGE = 'https://toolbox-beta-27t.pages.dev/discord';
+/** What's in the newest version, put there by the release workflow. */
+const NOTES = 'https://github.com/nicholas2911/painttakeoff/releases/latest/download/notes.json';
 
 type Json = Record<string, any>;
+declare const EdgeRuntime: { waitUntil(work: Promise<unknown>): void };
 const env = (k: string) => Deno.env.get(k) ?? '';
 
 class Refused extends Error {
@@ -38,15 +45,16 @@ async function db(fn: string, args: Json = {}): Promise<Json> {
 
 /** Ask Discord as the bot. Waits and tries again when told to slow down. */
 async function bot(method: string, path: string, body?: unknown): Promise<any> {
+  const file = body instanceof FormData;
   for (let go = 0; ; go++) {
     const r = await fetch(API + path, {
       method,
       headers: {
         Authorization: `Bot ${env('DISCORD_BOT_TOKEN').trim()}`,
         'User-Agent': 'DiscordBot (https://toolbox-beta-27t.pages.dev, 1)',
-        ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+        ...(body === undefined || file ? {} : { 'Content-Type': 'application/json' }),
       },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: file ? (body as FormData) : body === undefined ? undefined : JSON.stringify(body),
     });
     const text = await r.text();
     let v: any = null;
@@ -77,6 +85,8 @@ const ROLES = [
   { name: 'Owner', color: 0x1f5c45, hoist: true },
   { name: 'Helper', color: 0x3d8f6c, hoist: true },
   { name: 'Tester', color: 0xb08d57, hoist: false },
+  // Only for people who press the button in start-here.
+  { name: 'Update pings', color: 0, hoist: false },
 ];
 
 /** What each channel is for, and who can do what. `all` is everyone in the
@@ -121,6 +131,11 @@ const CHANNELS: { name: string; topic: string; all: [bigint[], bigint[]]; helper
     topic: 'Reports from people who haven’t linked Discord. Answer them by email.',
     all: [[], [P.view, ...TALK, P.invite]],
   },
+  {
+    name: 'ticket-logs',
+    topic: 'A copy of every closed ticket, to download',
+    all: [[], [P.view, ...TALK, P.invite]],
+  },
 ];
 
 // In a code box, where bold and headings don't work: plain text, short lines.
@@ -137,6 +152,9 @@ const WELCOME = [
   'type what happened. A private ticket opens here.',
   'Other testers can’t see it.',
   '',
+  'WANT TO KNOW WHEN THERE’S AN UPDATE?',
+  'Press the button below. Press it again to stop.',
+  '',
   'A FEW RULES',
   '1. Be decent to each other.',
   '2. Don’t post other people’s plans, prices or',
@@ -147,6 +165,22 @@ const WELCOME = [
   '```',
 ].join('\n');
 const SUPPORT = 'To get help, click **Report a problem** in the app. Your ticket opens here, and other testers can’t see it.';
+
+const button = (custom_id: string, label: string, style: number) => [{ type: 1, components: [{ type: 2, style, label, custom_id }] }];
+
+/** The bot's own settings: where button presses go, and being allowed to
+ *  read what people write, for the ticket logs. */
+async function appSettings(): Promise<string> {
+  const app = (await bot('GET', '/applications/@me')).v;
+  const readsMessages = 1 << 19;
+  const want: Json = {};
+  if (app.interactions_endpoint_url !== SELF) want.interactions_endpoint_url = SELF;
+  if (!(app.flags & (readsMessages | (1 << 18)))) want.flags = app.flags | readsMessages;
+  const failed: string[] = [];
+  // One at a time, so one being refused doesn't stop the other.
+  for (const k of Object.keys(want)) await bot('PATCH', '/applications/@me', { [k]: want[k] }).catch(() => failed.push(k === 'flags' ? 'reading messages for the logs' : 'the buttons'));
+  return failed.length ? ` Couldn’t turn on: ${failed.join(', ')}.` : '';
+}
 
 async function setup(): Promise<Json> {
   const me = (await bot('GET', '/users/@me')).v;
@@ -183,13 +217,16 @@ async function setup(): Promise<Json> {
   }
 
   // One message of ours in each, kept up to date.
-  for (const [name, content] of [['start-here', WELCOME], ['support', SUPPORT]] as const) {
+  for (const [name, content, components] of [['start-here', WELCOME, button('pings', 'Update pings on / off', 1)], ['support', SUPPORT, []]] as const) {
     const at = `/channels/${channel[name]}/messages`;
     const ours = ((await bot('GET', `${at}?limit=50`)).v as Json[]).filter((m) => m.author?.id === me.id && m.type === 0).at(-1);
-    if (!ours) await bot('POST', at, { content, allowed_mentions: { parse: [] } });
-    else if (ours.content !== content) await bot('PATCH', `${at}/${ours.id}`, { content, allowed_mentions: { parse: [] } });
+    if (!ours) await bot('POST', at, { content, components, allowed_mentions: { parse: [] } });
+    else if (ours.content !== content || (ours.components?.length ?? 0) !== components.length) await bot('PATCH', `${at}/${ours.id}`, { content, components, allowed_mentions: { parse: [] } });
   }
 
+  const can = BigInt(guilds[0].permissions ?? '0');
+  const lacks = can & 8n ? [] : [can & 2n ? '' : 'Kick Members', can & (1n << 17n) ? '' : 'Mention @everyone, @here and All Roles'].filter(Boolean);
+  const settings = await appSettings();
   const extra = here.filter((x) => !CHANNELS.some((c) => c.name === x.name && x.type === 0)).map((x) => x.name);
   return {
     guild: g,
@@ -197,7 +234,11 @@ async function setup(): Promise<Json> {
     tester_role: role.Tester,
     support: channel.support,
     owner_only: channel['owner-only'],
-    result: `done. Made: ${did.join(', ') || 'nothing new'}.${extra.length ? ` Not ours, left alone: ${extra.join(', ')}.` : ''}`,
+    updates_role: role['Update pings'],
+    announcements: channel.announcements,
+    small_updates: channel['small-updates'],
+    ticket_logs: channel['ticket-logs'],
+    result: `done. Made: ${did.join(', ') || 'nothing new'}.${extra.length ? ` Not ours, left alone: ${extra.join(', ')}.` : ''}${settings}${lacks.length ? ` Turn on for the bot’s role: ${lacks.join('; ')}.` : ''}`,
   };
 }
 
@@ -206,18 +247,19 @@ async function setup(): Promise<Json> {
 const KIND: Record<string, string> = { broken: 'Broken', numbers: 'Numbers look wrong', idea: 'Idea' };
 const isId = (v: unknown): v is string => typeof v === 'string' && /^\d{15,20}$/.test(v);
 
+const aboutOf = (r: Json) => [r.trade, r.place, r.version && `version ${r.version}`].filter(Boolean).join(' · ');
+
 /** Open one, and say where. */
-async function ticket(r: Json, s: Json): Promise<string> {
+async function ticket(r: Json, s: Json): Promise<{ thread: string; private: boolean }> {
   const label = KIND[r.kind] ?? 'Report';
   const title = `#${r.id} ${label}`;
   const first = String(r.message).trim().split(/[\r\n]/)[0];
   const linked = isId(r.discord);
   const who = String(r.name || 'A tester').slice(0, 100);
-  const about = [r.trade, r.place, r.version && `version ${r.version}`].filter(Boolean).join(' · ');
   const embeds = [{
     title,
     description: `${r.message}${r.detail ? `\n\n**Error:** ${r.detail}` : ''}`.slice(0, 4000),
-    footer: { text: about.slice(0, 300) || ' ' },
+    footer: { text: aboutOf(r).slice(0, 300) || ' ' },
   }];
   // Nobody can be tagged by what someone typed, or by their name.
   const tag = (...users: string[]) => ({ parse: [], users: users.filter(isId) });
@@ -228,7 +270,7 @@ async function ticket(r: Json, s: Json): Promise<string> {
       embeds,
       allowed_mentions: tag(s.owner),
     });
-    return m.v.id;
+    return { thread: m.v.id, private: false };
   }
 
   const t = (await bot('POST', `/channels/${s.support}/threads`, { name: `${title}: ${first}`.slice(0, 100), type: 12, invitable: false, auto_archive_duration: 10080 })).v.id;
@@ -241,9 +283,10 @@ async function ticket(r: Json, s: Json): Promise<string> {
     await bot('PUT', `/channels/${t}/thread-members/${s.owner}`);
     await bot('POST', `/channels/${t}/messages`, {
       content: here
-        ? `Thanks <@${r.discord}>. This ticket is private: write here if there’s more to add, and <@${s.owner}> will answer you here.`
+        ? `Thanks <@${r.discord}>. This ticket is private: write here if there’s more to add, and <@${s.owner}> will answer you here. When it’s sorted, press Close ticket. We keep a copy of the conversation.`
         : `<@${s.owner}> From **${who}**, who has left this server. Answer them by email.`,
       embeds,
+      components: button('close', 'Close ticket', 2),
       allowed_mentions: tag(s.owner, ...(here ? [r.discord] : [])),
     });
   } catch (e) {
@@ -251,7 +294,135 @@ async function ticket(r: Json, s: Json): Promise<string> {
     await bot('DELETE', `/channels/${t}`).catch(() => {});
     throw e;
   }
-  return t;
+  return { thread: t, private: true };
+}
+
+/** Everything said in a ticket, as plain text. */
+async function transcript(r: Json, thread: string, by: string): Promise<string> {
+  const said: Json[] = [];
+  for (let before = ''; said.length < 2000; ) {
+    const page = (await bot('GET', `/channels/${thread}/messages?limit=100${before && `&before=${before}`}`)).v as Json[];
+    said.push(...page);
+    if (page.length < 100) break;
+    before = page[page.length - 1].id;
+  }
+  const when = (t: string) => `${new Date(t).toISOString().slice(0, 16).replace('T', ' ')} UTC`;
+  const lines = said.reverse().filter((m) => !m.author?.bot && (m.type === 0 || m.type === 19)).map((m) => {
+    const names = new Map(((m.mentions ?? []) as Json[]).map((u) => [u.id, u.global_name || u.username]));
+    const text = String(m.content ?? '').replace(/<@!?(\d+)>/g, (all, id) => (names.has(id) ? `@${names.get(id)}` : all));
+    const files = ((m.attachments ?? []) as Json[]).map((a) => `[file: ${a.filename}]`);
+    const what = [text, ...files].filter(Boolean).join('\n') || '[something that isn’t text]';
+    return `[${when(m.timestamp)}] ${m.author?.global_name || m.author?.username || 'Someone'}:\n${what}\n`;
+  });
+  return [
+    `Ticket #${r.id}: ${KIND[r.kind] ?? 'Report'}`,
+    `From:   ${r.name || 'A tester'}`,
+    `Sent:   ${when(r.sent)}`,
+    `About:  ${aboutOf(r) || '-'}`,
+    `Closed: ${when(new Date().toISOString())}, ${by}`,
+    '',
+    '--- THE REPORT ---',
+    r.message,
+    ...(r.detail ? [`Error: ${r.detail}`] : []),
+    '',
+    '--- THE CONVERSATION ---',
+    ...(lines.length ? lines : ['Nobody wrote anything else.']),
+    '',
+  ].join('\r\n').replace(/\r?\n/g, '\r\n');
+}
+
+/** Put a copy in ticket-logs, then close it for good. */
+async function close(r: Json, thread: string, by: string, tell?: (text: string) => Promise<unknown>): Promise<void> {
+  const s = await db('discord_settings');
+  const form = new FormData();
+  form.append('payload_json', JSON.stringify({
+    content: `**#${r.id} ${KIND[r.kind] ?? 'Report'}** from ${String(r.name || 'a tester').slice(0, 100)}, ${by}. <#${thread}>`,
+    allowed_mentions: { parse: [] },
+    attachments: [{ id: 0, filename: `ticket-${r.id}.txt` }],
+  }));
+  // The mark at the start makes Windows show accents and quotes properly.
+  form.append('files[0]', new Blob(['\ufeff', await transcript(r, thread, by)], { type: 'text/plain; charset=utf-8' }), `ticket-${r.id}.txt`);
+  await bot('POST', `/channels/${s.ticket_logs}/messages`, form);
+  await db('set_closed', { report: r.id });
+  // Before it is locked, or this would open it again.
+  await tell?.('This ticket is closed. If it happens again, send a new report from the app.');
+  await bot('PATCH', `/channels/${thread}`, { archived: true, locked: true });
+}
+
+/** Discord puts a ticket away after a week of silence. Log those too. */
+async function quiet(): Promise<void> {
+  for (const thread of (await db('open_tickets')).threads as string[]) {
+    try {
+      const gone = await bot('GET', `/channels/${thread}`).then((x) => !!x.v.thread_metadata?.archived, (e) => {
+        if (e instanceof Refused && e.status === 404) return null;
+        throw e;
+      });
+      if (gone === false) continue;
+      const { report } = await db('claim_close', { thread });
+      if (!report) continue;
+      // Deleted by hand: there is nothing left to copy.
+      if (gone === null) await db('set_closed', { report: report.id });
+      else await close(report, thread, 'after a week with no messages');
+    } catch (e) {
+      console.error(`quiet ticket: ${(e as Error).message}`);
+    }
+  }
+}
+
+// ---------- people and news ----------
+
+async function removals(): Promise<void> {
+  const s = await db('discord_settings');
+  for (const p of (await db('to_remove')).people as Json[]) {
+    try {
+      const at = `/guilds/${s.guild}/members/${p.discord}`;
+      const who = `**${String(p.name || 'Someone').slice(0, 100)}** (<@${p.discord}>)`;
+      let said = `${who} is off the invite list, so I removed them from this server.`;
+      if (p.discord === s.owner) said = '';
+      else {
+        await bot('DELETE', at).catch(async (e) => {
+          if (!(e instanceof Refused) || e.status >= 500) throw e;
+          // They had left already.
+          if (e.status === 404) return void (said = '');
+          for (const r of [s.tester_role, s.updates_role]) await bot('DELETE', `${at}/roles/${r}`).catch(() => {});
+          said = `${who} is off the invite list. I took their Tester role away but I’m not allowed to remove them: right-click their name and choose Kick.`;
+        });
+      }
+      await db('set_removed', { who: p.member });
+      if (said) await bot('POST', `/channels/${s.owner_only}/messages`, { content: said, allowed_mentions: { parse: [] } });
+    } catch (e) {
+      console.error(`removal: ${(e as Error).message}`);
+    }
+  }
+}
+
+async function release(): Promise<void> {
+  const s = await db('discord_settings');
+  if (!s.announcements || !s.small_updates) return;
+  const r = await fetch(NOTES);
+  // Older versions have no notes file.
+  if (r.status === 404) return;
+  if (!r.ok) throw new Error(`notes: ${r.status}`);
+  const { version, notes } = await r.json();
+  if (typeof version !== 'string' || !/^\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(version) || !Array.isArray(notes)) throw new Error('notes: not as expected');
+  const { go, was } = await db('take_release', { version });
+  if (!go) return;
+  // 0.12.0 is big news, 0.12.1 is a small update.
+  const small = !version.endsWith('.0');
+  try {
+    await bot('POST', `/channels/${small ? s.small_updates : s.announcements}/messages`, {
+      content: s.updates_role ? `<@&${s.updates_role}>` : '',
+      embeds: [{
+        title: `Version ${version} is out`,
+        description: `${notes.map((n) => `• ${n}`).join('\n')}`.slice(0, 3800) + '\n\nOpen the app and it offers the update at the top of the window.',
+        color: 0x1f5c45,
+      }],
+      allowed_mentions: { parse: [], roles: s.updates_role ? [s.updates_role] : [] },
+    });
+  } catch (e) {
+    await db('undo_release', { version, was });
+    throw e;
+  }
 }
 
 async function tickets(): Promise<number> {
@@ -261,7 +432,7 @@ async function tickets(): Promise<number> {
     const { reports } = await db('claim_reports');
     for (const r of reports as Json[]) {
       try {
-        await db('set_ticket', { report: r.id, thread: await ticket(r, s) });
+        await db('set_ticket', { report: r.id, ...(await ticket(r, s)) });
         n++;
       } catch (e) {
         console.error(`report ${r.id}: ${(e as Error).message}`);
@@ -303,6 +474,51 @@ async function link(url: URL): Promise<string> {
   }
 }
 
+// ---------- buttons ----------
+
+let verifyKey: Promise<CryptoKey> | null = null;
+const hex = (s: string) => new Uint8Array((s.match(/../g) ?? []).map((x) => parseInt(x, 16)));
+
+/** Did Discord really send this? */
+async function fromDiscord(signature: string, time: string, body: string): Promise<boolean> {
+  if (!/^[0-9a-f]{128}$/i.test(signature)) return false;
+  verifyKey ??= bot('GET', '/applications/@me').then((x) => crypto.subtle.importKey('raw', hex(x.v.verify_key), { name: 'Ed25519' }, false, ['verify']));
+  // Not remembered if it failed.
+  verifyKey.catch(() => (verifyKey = null));
+  return crypto.subtle.verify({ name: 'Ed25519' }, await verifyKey, hex(signature), new TextEncoder().encode(time + body));
+}
+
+/** What to answer, within Discord's 3 seconds. */
+async function pressed(i: Json): Promise<Json> {
+  if (i.type === 1) return { type: 1 };
+  const whisper = (content: string) => ({ type: 4, data: { content, flags: 64, allowed_mentions: { parse: [] } } });
+  const who = i.member?.user;
+  if (i.type !== 3 || !who) return whisper('That button doesn’t do anything any more.');
+
+  if (i.data?.custom_id === 'pings') {
+    const s = await db('discord_settings');
+    const on = !(i.member.roles as string[]).includes(s.updates_role);
+    await bot(on ? 'PUT' : 'DELETE', `/guilds/${s.guild}/members/${who.id}/roles/${s.updates_role}`);
+    return whisper(on ? 'Done. You’ll get a ping when there’s an update. Press the button again to stop.' : 'Done. No more update pings.');
+  }
+  if (i.data?.custom_id === 'close') {
+    const { report } = await db('claim_close', { thread: i.channel_id });
+    if (!report) return whisper('This ticket is already closed, or is closing now.');
+    const answer = (content: string) =>
+      fetch(`${API}/webhooks/${i.application_id}/${i.token}/messages/@original`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ content }) }).catch(() => {});
+    const name = String(who.global_name || who.username).slice(0, 100);
+    // Copying it takes longer than 3 seconds.
+    EdgeRuntime.waitUntil(
+      close(report, i.channel_id, `closed by ${name}`, answer).catch(async (e) => {
+        console.error(`close: ${(e as Error).message}`);
+        await answer('That didn’t work. Please try again in five minutes.');
+      }),
+    );
+    return { type: 5 };
+  }
+  return whisper('That button doesn’t do anything any more.');
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === 'GET') {
     let how = 'error';
@@ -315,9 +531,31 @@ Deno.serve(async (req: Request) => {
   }
   const say = (status: number, v: Json) => new Response(JSON.stringify(v), { status, headers: { 'Content-Type': 'application/json' } });
   if (req.method !== 'POST') return say(405, {});
-  const job = await req.json().then((v) => v?.job, () => '');
+  const text = await req.text();
+  const signature = req.headers.get('X-Signature-Ed25519');
+  if (signature !== null) {
+    try {
+      if (!(await fromDiscord(signature, req.headers.get('X-Signature-Timestamp') ?? '', text))) return say(401, {});
+      return say(200, await pressed(JSON.parse(text)));
+    } catch (e) {
+      console.error(`button: ${(e as Error).message}`);
+      return say(500, {});
+    }
+  }
+  let job: unknown = '';
+  try {
+    job = JSON.parse(text)?.job;
+  } catch {
+    /* not for us */
+  }
   try {
     if (job === 'tickets') return say(200, { opened: await tickets() });
+    if (job === 'removals') return await removals(), say(200, {});
+    if (job === 'release') return await release(), say(200, {});
+    if (job === 'daily') {
+      for (const part of [tickets, quiet, removals, release]) await part().catch((e) => console.error(`daily: ${(e as Error).message}`));
+      return say(200, {});
+    }
     if (job === 'setup') {
       if (!(await db('take_setup')).go) return say(403, { error: 'nobody asked' });
       const done = await setup().catch((e) => ({ result: `failed: ${(e as Error).message}` }));
