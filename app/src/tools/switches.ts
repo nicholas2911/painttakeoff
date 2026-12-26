@@ -1,8 +1,7 @@
 /**
  * Which tools are on, on this computer: the ones on the person's account
- * (their pass), less any they hid on the Tools page. Without a pass every
- * tool is open while the beta is. Changes apply the next time the app
- * starts.
+ * (their pass), less any they hid on the Tools page. Without a pass the app
+ * stops at the sign-in page. Changes apply the next time the app starts.
  */
 import type { TradeTool } from './types';
 import { TOOLS } from './registry';

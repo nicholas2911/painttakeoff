@@ -545,14 +545,16 @@ Starts when the trade tools are good enough to beta test with other trades.
   The app checks the signature offline and accepts a token for 30 days.
 - `supabase/members.sql`: one row per person, a tick per tool, last day, last
   used. The owner edits it in Supabase's Table Editor.
-- `OPEN_BETA` (server.ts): while true, nobody is locked out. People already
-  using the app, or stopped by a problem on our side, can carry on without
-  signing in, with every tool.
+- By invitation since 0.11.1: only emails in the `invites` table can sign in
+  (`only_invited` hook), and taking one off stops that person's tools at their
+  next check. No way past the sign-in page any more, even when our side is
+  down; someone signed in still has their 30 days. Versions before 0.11 have
+  no sign-in check at all, and 0.11.0 could be skipped with the internet off.
 - Before anyone can sign in: our own email sender (Resend). Supabase's own
   one can't send codes on a new Free project, only links. Without a domain
   Resend reaches just our own address; real testers need the domain.
 - First real sign-in and a tool turned off and on again: worked 2026-12-25.
-- Before charging: turn `OPEN_BETA` off, new accounts default to no tools, a
+- Before charging: new accounts default to no tools, a
   view-only mode for tools that ended (today an account with no tools stops at
   the sign-in page), seats, and the automated-test skip of the sign-in page.
 

@@ -71,6 +71,7 @@ export class AuthError extends Error {
   }
 }
 
+const NOT_INVITED = 'not_invited';
 const OFFLINE = 'Can’t reach the sign-in service. Check your internet and try again.';
 
 async function ask(path: string, body: unknown, access?: string, method = 'POST'): Promise<Record<string, unknown>> {
@@ -104,11 +105,14 @@ async function ask(path: string, body: unknown, access?: string, method = 'POST'
   }
   if (!data) throw new AuthError(OFFLINE, true, '', status);
   if (status >= 200 && status < 300) return data;
-  const code = String(data.error_code ?? data.code ?? '');
+  // Our own answer for an email that isn't on the invite list (members.sql).
+  const uninvited = String(data.msg ?? data.message ?? '').includes(NOT_INVITED);
+  const code = uninvited ? NOT_INVITED : String(data.error_code ?? data.code ?? '');
   throw new AuthError(plain(code, status), status >= 500 || status === 429 || code === 'email_address_not_authorized', code, status);
 }
 
 function plain(code: string, status: number): string {
+  if (code === NOT_INVITED) return 'This email isn’t on the beta’s invite list. Use the one you were invited with, or ask whoever sent you the app to add it.';
   if (code === 'otp_expired') return 'That code isn’t right, or it’s too old. Check it, or send a new one.';
   if (code === 'over_email_send_rate_limit') return 'Too many codes were sent. Wait a few minutes, then try again.';
   if (code === 'email_address_invalid' || code === 'validation_failed') return 'That email address doesn’t look right. Check it and try again.';

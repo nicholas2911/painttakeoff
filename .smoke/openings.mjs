@@ -34,17 +34,21 @@ await page.waitForSelector('.modal');
 await skipDoubleCheck(page);
 await page.locator('.unit-toggle button', { hasText: 'ft & in' }).click();
 
-const zoom = parseInt(await page.locator('.zoom-pct').textContent(), 10) / 100;
 const pxToFt = (px) => (px / zoom / 72) * 75 / 12;
 const px2ToM2 = (a, b) => ((a / zoom) * (b / zoom)) / (37.795 * 37.795);
 const m2ToSf = (m2) => m2 * 10.7639;
 const box = await page.locator('.viewer').boundingBox();
 const cx = box.x + 650, cy = box.y + 380;
-console.log(`  zoom ${zoom}`);
 
 // ---------- kinds: wall (default), trim, ceiling ----------
 await page.getByRole('button', { name: 'Measure', exact: true }).click();
 check('kind picker shown', (await page.locator('.kind-picker').first().textContent())?.includes('Trim'));
+// The plan can still be settling into its fit until now: the zoom the clicks
+// are made at is the one to compare with, and it must not change between them.
+await page.waitForTimeout(300);
+const readZoom = async () => parseInt(await page.locator('.zoom-pct').textContent(), 10) / 100;
+const zoom = await readZoom();
+console.log(`  zoom ${zoom}`);
 // wall chain, 200px
 await page.mouse.click(cx - 300, cy - 150);
 await page.mouse.click(cx - 100, cy - 150);
@@ -64,6 +68,8 @@ await page.mouse.click(cx - 100, cy + 180);
 await page.mouse.click(cx - 300, cy + 180);
 await page.mouse.dblclick(cx - 300, cy + 180);
 await page.waitForTimeout(300);
+
+check('the zoom stays the same from the first click to the last', (await readZoom()) === zoom);
 
 await page.getByRole('button', { name: /Measurements/ }).click();
 await page.waitForSelector('.measure-panel');

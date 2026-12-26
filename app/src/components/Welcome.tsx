@@ -5,7 +5,6 @@ import { toolsOn } from '../tools/switches';
 import { lastAccount, type Account } from '../account';
 import { AuthError, checkCode, currentPass, needsNewCode, renew, sendCode } from '../auth/session';
 import { passState } from '../auth/pass';
-import { OPEN_BETA } from '../auth/server';
 
 /** Seconds before another code can be asked for (the server's own limit). */
 const AGAIN_AFTER = 60;
@@ -16,10 +15,9 @@ const AGAIN_AFTER = 60;
 export default function Welcome(props: {
   projectCount: number;
   company: string;
-  /** Someone already used the app here, so they can carry on without it. */
-  canSkip: boolean;
   onSignedIn(a: Account): void;
-  onSkip(): void;
+  /** Back to Home, for someone still signed in who came here to renew. */
+  onBack?: () => void;
 }) {
   const on = new Set<string>(toolsOn().map((t) => t.id));
   const tools = catalogue();
@@ -36,8 +34,6 @@ export default function Welcome(props: {
   });
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState('');
-  /** Something on our side or the internet stopped them: let them carry on. */
-  const [stuck, setStuck] = useState(false);
   const [sentAt, setSentAt] = useState(0);
   const [now, setNow] = useState(Date.now());
   const wait = Math.max(0, Math.ceil((sentAt + AGAIN_AFTER * 1000 - now) / 1000));
@@ -62,7 +58,6 @@ export default function Welcome(props: {
       await what();
     } catch (e) {
       setProblem(e instanceof AuthError ? e.message : 'That didn’t work. Try again.');
-      if (!(e instanceof AuthError) || e.server) setStuck(true);
       first.current?.focus();
     } finally {
       setBusy(false);
@@ -131,9 +126,9 @@ export default function Welcome(props: {
       {problem}
     </p>
   );
-  const skip = OPEN_BETA && step !== 'ended' && (props.canSkip || stuck) && (
-    <button type="button" className="dash-more-link welcome-link" onClick={props.onSkip}>
-      Carry on without signing in
+  const back = props.onBack && (
+    <button type="button" className="dash-more-link welcome-link" onClick={props.onBack}>
+      Not now
     </button>
   );
   const other = (label: string) => (
@@ -190,7 +185,7 @@ export default function Welcome(props: {
             <>
               <h2>{props.projectCount > 0 ? 'Welcome back' : 'Welcome'}</h2>
               <p className="welcome-card-text">
-                {here ? `Sign in once to carry on. ${here}` : 'Sign in once and you stay signed in on this computer.'}
+                {here ? `Sign in once to carry on. ${here}` : 'Use the email you were invited with. You sign in once and stay signed in on this computer.'}
               </p>
               <label className="np-field">
                 <span>Email</span>
@@ -208,7 +203,7 @@ export default function Welcome(props: {
               <button type="submit" className="welcome-start" disabled={busy}>
                 {busy ? 'Sending…' : 'Email me a code'}
               </button>
-              {skip}
+              {back}
               <div className="welcome-note">
                 No password: we email you a code. Your email, name, company, tools and when you last used the app are
                 kept online. Your plans, measurements and prices stay on this computer.
@@ -244,7 +239,7 @@ export default function Welcome(props: {
                 </button>
                 {other('Change the email')}
               </div>
-              {skip}
+              {back}
             </>
           )}
           {step === 'stale' && (
@@ -258,7 +253,6 @@ export default function Welcome(props: {
               <button type="submit" className="welcome-start" disabled={busy}>
                 {busy ? 'Checking…' : 'Try again'}
               </button>
-              {skip}
             </>
           )}
           {step === 'ended' && (

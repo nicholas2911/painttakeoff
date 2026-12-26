@@ -78,8 +78,10 @@ if ((await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsW
 const newV = ((await page.locator('.tb-version').first().textContent()) ?? '').replace('v', '');
 await page.locator('.welcome').waitFor();
 check(`${newV}: asks to sign in, and says the project is still here`, /project is still here/.test((await page.locator('.welcome').textContent()) ?? ''));
-// Signing in for real needs an emailed code; people with projects can carry on.
-await page.getByRole('button', { name: 'Carry on without signing in' }).click();
+check('…with no way round it', (await page.getByRole('button', { name: /Carry on|Not now/ }).count()) === 0);
+await close();
+// Signing in for real needs an emailed code, so the rest runs automated.
+({ app, page } = await launch(NEW));
 await page.locator('.dash-card').first().waitFor();
 check('the project is on Home', (await page.locator('.dash-card').count()) === 1);
 // The same version twice (a build before its number changes) has no news.
@@ -93,13 +95,11 @@ check('same totals', after.bar === before.bar, after.bar);
 check('every tool has its tab', (await page.locator('.tool-tabs [role=tab]').count()) === 9);
 await page.locator('.tool-tabs').getByRole('tab', { name: 'Electrical', exact: true }).click();
 check('a trade tab opens its bar', /^Electrical.*Home run/.test((await page.locator('.trade-bar').textContent()) ?? ''));
-await close();
+await app.close();
 
-({ page, close } = await launchPlain(NEW));
-await page.locator('.welcome').waitFor();
-await page.getByRole('button', { name: 'Carry on without signing in' }).click();
+({ app, page } = await launch(NEW));
 await page.locator('.dash-card').first().waitFor();
 check('opened again: the project is still there', (await page.locator('.dash-card').count()) === 1);
-await close();
+await app.close();
 console.log('errors:', errors.length ? errors : 'none');
 process.exit(errors.length ? 1 : 0);

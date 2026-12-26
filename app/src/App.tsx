@@ -228,6 +228,12 @@ function describeChange(before: Measurement[], after: Measurement[]): string {
 /** How often an app left open asks for a fresh pass. */
 const RENEW_EVERY = 6 * 60 * 60 * 1000;
 
+/** Signed in, with a pass that's still good. */
+const stillIn = () => {
+  const p = currentPass();
+  return !!p && passState(p) === 'ok';
+};
+
 const BOTH_SIDES_KEY = 'pt:v1:both-sides';
 
 export default function App() {
@@ -373,11 +379,8 @@ export default function App() {
   // out (or their pass gets too old). Automated tests (the browser reports
   // navigator.webdriver) skip it unless the address asks for it.
   const [welcomeOpen, setWelcomeOpen] = useState(() => {
-    const p = currentPass();
-    return (!p || passState(p) !== 'ok') && (!navigator.webdriver || new URLSearchParams(window.location.search).has('welcome'));
+    return !stillIn() && (!navigator.webdriver || new URLSearchParams(window.location.search).has('welcome'));
   });
-  /** Sign in was clicked on Home, so there is a Home to go back to. */
-  const [askedToSignIn, setAskedToSignIn] = useState(false);
   // Keep the pass fresh in the background. Nothing waits for it.
   const [, setPassSeen] = useState(0);
   useEffect(() => {
@@ -3593,8 +3596,7 @@ export default function App() {
         <Welcome
           projectCount={projects.length}
           company={business.name}
-          canSkip={!!account || projects.length > 0 || askedToSignIn}
-          onSkip={() => setWelcomeOpen(false)}
+          onBack={stillIn() ? () => setWelcomeOpen(false) : undefined}
           onSignedIn={(a) => {
             const me = saveAccount(a);
             setAccount(me);
@@ -3624,15 +3626,11 @@ export default function App() {
           }}
           account={account}
           signedIn={!!currentPass()}
-          onSignIn={() => {
-            setAskedToSignIn(true);
-            setWelcomeOpen(true);
-          }}
+          onSignIn={() => setWelcomeOpen(true)}
           onSignOut={() => {
             endSession();
             forgetAccount();
             setAccount(null);
-            setAskedToSignIn(false);
             setWelcomeOpen(true);
           }}
           projects={projects}

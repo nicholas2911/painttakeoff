@@ -23,6 +23,8 @@ export async function standin() {
     mode: 'ok',
     /** email -> { tools, ends, name, company } */
     members: {},
+    /** Emails that may sign in, or null for anyone. */
+    invites: null,
     code: '12345678',
     calls: [],
     refresh: new Map(),
@@ -63,6 +65,7 @@ export async function standin() {
         if (path === '/otp') {
           if (s.mode === 'busy') return no(429, 'over_email_send_rate_limit');
           if (s.mode === 'nolist') return no(400, 'email_address_not_authorized');
+          if (s.invites && !s.members[body.email] && !s.invites.includes(body.email)) return say(403, { code: 403, msg: 'not_invited' });
           const m = (s.members[body.email] ??= { tools: ALL_TOOLS, ends: null });
           m.name ??= body.data?.name;
           m.company ??= body.data?.company;

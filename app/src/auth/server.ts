@@ -15,10 +15,3 @@ export const SIGNING_KEYS: readonly { kid: string; x: string; y: string }[] = [
     y: '7fuvzAYw6MyTynqc69Snu5kJlyIpzP0bY_Pq-_J4QPQ',
   },
 ];
-
-/**
- * While the beta is open, nobody is stopped: someone who hasn't signed in
- * (or can't, because the server or their internet is down) can carry on,
- * with every tool. Turn off when tools are paid for.
- */
-export const OPEN_BETA = true;

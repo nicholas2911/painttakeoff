@@ -111,6 +111,15 @@ const WHATS_NEW: Record<string, string[]> = {
     'Fixed: a very quick second click could put a point in the wrong place. If an old length looks wrong, measure it again.',
     'Fixed: with no internet, the update label at the top stayed on “Checking…”.',
   ],
+  // Right after 0.11.0, so it repeats it for people coming from 0.10.
+  '0.11.1': [
+    'The beta is now by invitation: sign in with the email you were invited with. If yours isn’t on the list, ask whoever sent you the app. Your projects stay on this computer either way.',
+    'Sign in with a code we email you, once on each computer. It can land in junk mail. Every tool is still open and free during the beta.',
+    'New: your email, name, company, tools and when you last used the app are now kept online. Your plans, measurements and prices still stay on this computer.',
+    'You can work without internet for 30 days at a time.',
+    'Fixed: a very quick second click could put a point in the wrong place. If an old length looks wrong, measure it again.',
+    'Fixed: with no internet, the update label at the top stayed on “Checking…”.',
+  ],
 };
 
 const TIPS = [

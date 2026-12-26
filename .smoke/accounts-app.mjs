@@ -45,7 +45,8 @@ await start();
 await clear();
 await start();
 check('a new computer starts on the sign-in page', await signIn());
-check('…with no way round it until something fails', (await btn('Carry on without signing in').count()) === 0);
+const wayRound = () => page.getByRole('button', { name: /Carry on|Not now|Skip/ }).count();
+check('…with no way round it', (await wayRound()) === 0);
 await shot('email');
 await page.keyboard.press('Enter');
 check('no email: it asks for one', /Type your email/.test(await text('.welcome-ask')));
@@ -126,8 +127,8 @@ await start();
 await page.locator('.account-notice').waitFor();
 check('a sign-in the server ended keeps working until its date', !(await signIn()) && /Sign in again before/.test(await text('.account-notice')), await text('.account-notice'));
 await page.locator('.account-notice').getByRole('button', { name: 'Sign in' }).click();
-check('…with a way to sign in, or go back', (await signIn()) && (await btn('Carry on without signing in').count()) === 1);
-await btn('Carry on without signing in').click();
+check('…with a way to sign in, or go back', (await signIn()) && (await btn('Not now').count()) === 1);
+await btn('Not now').click();
 await home();
 
 // ---------- tools on the account ----------
@@ -184,8 +185,11 @@ srv.members['ely@example.com'].tools = [];
 await have('ely@example.com', 0);
 await start();
 check('access ended: says so, and the project is still here', /access has ended/.test(await text('.welcome-card')) && /project is still here/.test(await text('.welcome-card')));
-check('…with no way round it', (await btn('Carry on without signing in').count()) === 0);
+check('…with no way round it', (await wayRound()) === 0);
 await shot('ended');
+await btn('Use a different email').click();
+check('…nor from a different email', (await wayRound()) === 0);
+await start();
 srv.members['ely@example.com'] = { tools: ['electrical'], ends: null, name: 'Ely' };
 await btn('Check again').click();
 await home();
@@ -213,7 +217,25 @@ await page.evaluate(() => localStorage.setItem('pt:session', '{broken'));
 await start();
 check('a damaged sign-in just asks again', await signIn());
 
-// ---------- when sign-in itself is broken, nobody is locked out ----------
+// ---------- by invitation ----------
+await clear();
+srv.invites = ['asked@example.com'];
+await start();
+await page.getByLabel('Email').fill('stranger@example.com');
+await page.keyboard.press('Enter');
+await page.locator('.welcome-ask').waitFor();
+check('not invited: says so, and how to get in', /invite list.*ask whoever sent you the app/.test(await text('.welcome-ask')), await text('.welcome-ask'));
+check('…no code page, no way round it', (await page.getByLabel('Code').count()) === 0 && (await wayRound()) === 0);
+await shot('not-invited');
+await page.getByLabel('Email').fill('asked@example.com');
+await page.keyboard.press('Enter');
+await page.getByLabel('Code').fill(srv.code);
+await page.keyboard.press('Enter');
+await home();
+check('invited: gets a code and signs in', !(await signIn()));
+srv.invites = null;
+
+// ---------- when sign-in itself is broken ----------
 for (const [mode, say] of [['offline', /Can’t reach/], ['down', /problem right now|Can’t reach/], ['wifi', /Can’t reach/], ['busy', /Too many codes/], ['nolist', /can’t be sent to this address yet/]]) {
   await clear();
   srv.mode = mode;
@@ -221,20 +243,16 @@ for (const [mode, say] of [['offline', /Can’t reach/], ['down', /problem right
   await page.getByLabel('Email').fill('new@example.com');
   await page.keyboard.press('Enter');
   await page.locator('.welcome-ask').waitFor();
-  check(`${mode}: says what happened, and offers to carry on`, say.test(await text('.welcome-ask')) && (await btn('Carry on without signing in').count()) === 1, await text('.welcome-ask'));
+  check(`${mode}: says what happened, and doesn’t let a stranger in`, say.test(await text('.welcome-ask')) && (await wayRound()) === 0, await text('.welcome-ask'));
 }
 await shot('nolist');
-await btn('Carry on without signing in').click();
-await home();
-check('…which opens the app with every tool', (await page.locator('.dash-tools .tool-card').count()) === 9);
-check('…and offers Sign in', (await btn('Sign in').count()) === 1);
 
 // ---------- people from before accounts ----------
 await clear();
 await page.evaluate(() => localStorage.setItem('pt:v1:account', JSON.stringify({ email: 'old@example.com', name: 'Old Hand', company: 'Old Co' })));
 await start();
 check('typed details from before: asked to sign in, email filled in', (await signIn()) && (await page.getByLabel('Email').inputValue()) === 'old@example.com', await page.getByLabel('Email').inputValue());
-check('…or carry on', (await btn('Carry on without signing in').count()) === 1);
+check('…with no way round it', (await wayRound()) === 0);
 await btn('Email me a code').click();
 await page.getByLabel('Code').fill(srv.code);
 await page.keyboard.press('Enter');
