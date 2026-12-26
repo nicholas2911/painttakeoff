@@ -64,7 +64,8 @@
   .notes { padding-block: 60px; }
   .notes ul { margin: 20px 0 0; padding-left: 20px; max-width: 44em; }
   .notes li { margin-bottom: 10px; }
-  footer { padding-block: 28px 44px; color: var(--dim); font-size: 15px; }
+  footer.wrap { padding-block: 28px 44px; color: var(--dim); font-size: 15px; }
+  footer p { max-width: 46em; margin-bottom: 12px; }
 
   @media (max-width: 820px) {
     .hero { grid-template-columns: 1fr; gap: 36px; padding-block: 14px 52px; }
@@ -124,7 +125,7 @@
       <ol class="steps">
         <li><b>Open the file you downloaded</b><span>It&rsquo;s in your Downloads folder. Its name starts with PaintTakeoff, the app&rsquo;s working name for now.</span></li>
         <li><b>If Windows shows a warning</b><span>Click <strong>More info</strong>, then <strong>Run anyway</strong>. Windows does this with new apps it hasn&rsquo;t seen much yet.</span></li>
-        <li><b>Type your name and email</b><span>The app installs and opens by itself. You only do this once.</span></li>
+        <li><b>Sign in with your email</b><span>The app opens by itself and emails you a code. Check junk mail if you don&rsquo;t see it. You only do this once.</span></li>
       </ol>
     </div>
   </section>
@@ -158,12 +159,13 @@
 </main>
 
 <footer class="wrap">
-  <span id="contact" hidden>Something wrong or confusing? Email <a id="mail"></a>.</span>
+  <p>Your email, name, company, tools and when you last used the app are kept online, on a server in Canada, so you can sign in and we can see who is testing. We don&rsquo;t sell them. Your plans, measurements and prices are never sent to us.<span id="erase" hidden> To have your details deleted, email us.</span></p>
+  <p id="contact" hidden>Something wrong or confusing? Email <a id="mail"></a>.</p>
 </footer>
 
 <script>
   // Put the beta email address here and the "Something wrong?" line appears.
-  const CONTACT = '';
+  const CONTACT = 'leafsfan1113@gmail.com';
 
   const get = document.getElementById('get');
 
@@ -201,6 +203,7 @@
     mail.textContent = CONTACT;
     mail.href = 'mailto:' + CONTACT;
     document.getElementById('contact').hidden = false;
+    document.getElementById('erase').hidden = false;
   }
 </script>
 </body>
