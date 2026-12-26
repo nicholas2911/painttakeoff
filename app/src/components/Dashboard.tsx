@@ -104,6 +104,13 @@ const WHATS_NEW: Record<string, string[]> = {
     'Click a trade at the top of a plan to see what it measures. Beta: eight more trades are open, and their starting prices and hours are guesses to replace with your own.',
     'Sign in once and you stay signed in. No password, and what you type stays on this computer.',
   ],
+  '0.11.0': [
+    'Sign in with a code we email you, once on each computer. It can land in junk mail. Every tool is still open and free during the beta.',
+    'New: your email, name, company, tools and when you last used the app are now kept online. Your plans, measurements and prices still stay on this computer.',
+    'You can work without internet for 30 days at a time.',
+    'Fixed: a very quick second click could put a point in the wrong place. If an old length looks wrong, measure it again.',
+    'Fixed: with no internet, the update label at the top stayed on “Checking…”.',
+  ],
 };
 
 const TIPS = [

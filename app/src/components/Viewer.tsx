@@ -3,6 +3,7 @@ import {
   useCallback,
   useEffect,
   useImperativeHandle,
+  useLayoutEffect,
   useRef,
   useState,
 } from 'react';
@@ -233,24 +234,33 @@ const Viewer = forwardRef<ViewerHandle, ViewerProps>(function Viewer(props, ref)
   }, [plan, pageNum]);
 
   // ---------- container sizing ----------
+  /** Keep the plan still on screen: shift the pan by however far the top
+   *  edge moved (no clamping — a page that fits would re-centre and jump). */
+  const followTop = useCallback((top: number) => {
+    const dTop = topRef.current === null ? 0 : top - topRef.current;
+    topRef.current = top;
+    if (dTop !== 0 && !needsFitRef.current && dimsRef.current.w > 0) onPanByRef.current?.(0, -dTop);
+  }, []);
+  // The bars above come from the same render as this one, so shift with them
+  // at once. Left to the observer, a click landing before it ran was read
+  // against the old position and put a point in the wrong place.
+  useLayoutEffect(() => {
+    if (topRef.current !== null && containerRef.current) followTop(containerRef.current.getBoundingClientRect().top);
+  });
   useEffect(() => {
     const el = containerRef.current;
     if (!el) return;
     const ro = new ResizeObserver(() => {
       const r = el.getBoundingClientRect();
-      const dTop = topRef.current === null ? 0 : r.top - topRef.current;
-      topRef.current = r.top;
       setSize({ w: r.width, h: r.height });
-      // Keep the plan still on screen: shift the pan by however far the top
-      // edge moved (no clamping — a page that fits would re-centre and jump).
-      if (dTop !== 0 && !needsFitRef.current && dimsRef.current.w > 0) onPanByRef.current?.(0, -dTop);
+      followTop(r.top);
     });
     ro.observe(el);
     const r = el.getBoundingClientRect();
     topRef.current = r.top;
     setSize({ w: r.width, h: r.height });
     return () => ro.disconnect();
-  }, []);
+  }, [followTop]);
 
   // ---------- page loading ----------
   useEffect(() => {

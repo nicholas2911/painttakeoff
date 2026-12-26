@@ -516,6 +516,14 @@ on a plan with nothing measured only the highlight moved.
 - Tests: `scan-match-unit`, `safe-saves-app`, and `desktop-safety` (real Electron
   on a throwaway profile; run it on its own).
 
+### 0.11.0 — sign-in, and a misplaced click (branch `accounts`, 2026-12-25)
+
+- Emailed-code sign-in and tools per person (see the accounts notes below).
+- Fixed: the bar above the plan can change height while measuring. The plan
+  was shifted to match a moment later, so a click in between landed as far off
+  as the bar had moved (27 px on screen in the test). Viewer now shifts in the
+  same render. `.smoke/plan-still-app.mjs` clicks in that gap on purpose.
+
 ### Phase 5 — accounts and payments (only when Nicholas says go)
 Starts when the trade tools are good enough to beta test with other trades.
 - Website: sign-up, company, users/seats, add/cancel tools, trials, invoices.
