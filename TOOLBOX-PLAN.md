@@ -567,6 +567,11 @@ Starts when the trade tools are good enough to beta test with other trades.
     #small-updates (x.y.1 and up) and pings the Update pings role, which people
     turn on with a button in #start-here.
   - Taking an email off `invites` removes that person from the server.
+- Activity page (owner only, link on Home): who is testing, when each was last
+  online, who hasn't signed in yet, and their reports. Read only, and only what
+  we already held. The server decides who may see it: `owners` and
+  `owner_activity()` in `supabase/owner.sql`. Anything new to collect goes in
+  the privacy wording first (sign-in page, download page, #start-here).
 - Before anyone can sign in: our own email sender (Resend). Supabase's own
   one can't send codes on a new Free project, only links. Without a domain
   Resend reaches just our own address; real testers need the domain.

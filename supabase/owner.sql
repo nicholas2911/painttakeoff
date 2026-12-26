@@ -1,0 +1,100 @@
+-- The Activity page in the app: who is testing, and what they've reported.
+-- Only the people in public.owners can open it, and it can only be read.
+--
+-- Run once in the SQL Editor, after discord.sql (safe to run again). Then
+-- make yourself an owner, with the email you sign in to the app with:
+--   insert into public.owners (member)
+--   select id from public.members where lower(email) = lower('YOUR EMAIL')
+--   on conflict do nothing;
+-- Deleting a row there closes the page to them straight away.
+--
+-- It shows only what members, invites and reports already hold. Before
+-- adding anything new about people, change what the app's sign-in page, the
+-- download page and #start-here say we keep.
+
+create table if not exists public.owners (
+  member uuid primary key references public.members (id) on delete cascade
+);
+alter table public.owners enable row level security;
+revoke all on table public.owners from anon, authenticated;
+
+create or replace function public.is_owner()
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (select 1 from public.owners as o where o.member = auth.uid());
+$$;
+
+-- Whether to show the app's Activity link. Says nothing about anyone else.
+create or replace function public.am_owner()
+returns jsonb
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select jsonb_build_object('owner', public.is_owner());
+$$;
+
+create or replace function public.owner_activity()
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if not public.is_owner() then
+    raise exception 'not_owner' using errcode = 'PT403';
+  end if;
+  return jsonb_build_object(
+    'latest', (select d.last_release from public.discord as d),
+    'people', (
+      select coalesce(jsonb_agg(jsonb_build_object(
+        'id', m.id, 'name', m.name, 'company', m.company, 'email', m.email,
+        'joined', m.joined, 'used', m.last_used, 'ends', m.ends_on, 'discord', m.discord_name,
+        'invited', public.is_invited(m.email),
+        'owner', exists (select 1 from public.owners as o where o.member = m.id),
+        'tools', array_remove(array[
+          case when m.paint then 'paint' end,
+          case when m.walls then 'walls' end,
+          case when m.flooring then 'flooring' end,
+          case when m.gc then 'gc' end,
+          case when m.exterior then 'exterior' end,
+          case when m.electrical then 'electrical' end,
+          case when m.plumbing then 'plumbing' end,
+          case when m.concrete then 'concrete' end,
+          case when m.hvac then 'hvac' end
+        ], null)
+      ) order by m.last_used desc), '[]'::jsonb)
+      from public.members as m
+    ),
+    -- Invited, and never signed in.
+    'waiting', (
+      select coalesce(jsonb_agg(jsonb_build_object('email', btrim(i.email), 'invited', i.invited) order by i.invited desc, i.email), '[]'::jsonb)
+      from public.invites as i
+      where not exists (select 1 from public.members as m where lower(btrim(m.email)) = lower(btrim(i.email)))
+    ),
+    -- Every open one, and the newest 100 of the rest.
+    'reports', (
+      select coalesce(jsonb_agg(to_jsonb(t) order by t.id desc), '[]'::jsonb)
+      from (
+        select r.id, r.member, r.kind, r.message, r.trade, r.place, r.version, r.sent, r.status,
+          r.closed is null and r.status in ('new', 'fixing') as open
+        from public.reports as r
+        order by (r.closed is null and r.status in ('new', 'fixing')) desc, r.id desc
+        limit 100 + (select count(*) from public.reports as o where o.closed is null and o.status in ('new', 'fixing'))
+      ) as t
+    )
+  );
+end;
+$$;
+
+revoke execute on function public.is_owner() from public, anon, authenticated, service_role;
+revoke execute on function public.am_owner() from public, anon, authenticated, service_role;
+revoke execute on function public.owner_activity() from public, anon, authenticated, service_role;
+grant execute on function public.am_owner() to authenticated;
+grant execute on function public.owner_activity() to authenticated;

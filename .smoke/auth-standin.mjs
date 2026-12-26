@@ -32,6 +32,9 @@ export async function standin() {
     rest: 'ok',
     /** null: not set up on the server. Else { ready, name } */
     discord: null,
+    /** What owner_activity answers, and the only email it answers. */
+    owner: '',
+    activity: null,
     refresh: new Map(),
     n: 0,
     async token(email, { signedAt = Date.now(), badKey = false, claims = {} } = {}) {
@@ -76,6 +79,11 @@ export async function standin() {
             if (rest === '/rpc/start_discord') return say(200, { url: 'https://discord.com/oauth2/authorize?state=abc' });
             if (rest === '/rpc/stop_discord') s.discord.name = '';
             return say(200, rest === '/rpc/my_discord' ? s.discord : {});
+          }
+          if (rest === '/rpc/am_owner') return say(200, { owner: !!s.owner && claims?.email === s.owner });
+          if (rest === '/rpc/owner_activity') {
+            if (!s.owner || claims?.email !== s.owner) return say(403, { code: 'PT403', message: 'not_owner' });
+            return say(200, s.activity);
           }
           if (s.rest === 'missing') return say(404, { code: 'PGRST202', message: 'no such function' });
           if (s.rest === 'full') return say(429, { code: 'PT429', message: 'too_many_reports' });

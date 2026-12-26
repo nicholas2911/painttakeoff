@@ -73,6 +73,7 @@ import Welcome from './components/Welcome';
 import ReportModal from './components/ReportForm';
 import { flushReports } from './reports';
 import ToolsPage from './components/ToolsPage';
+import ActivityPage from './components/ActivityPage';
 import Viewer, { type ViewerHandle, type PageRaster } from './components/Viewer';
 import StepBar from './components/StepBar';
 import Dashboard from './components/Dashboard';
@@ -404,7 +405,7 @@ export default function App() {
     };
   }, []);
   /** Home, or the Tools page. */
-  const [homePage, setHomePage] = useState<'home' | 'tools'>('home');
+  const [homePage, setHomePage] = useState<'home' | 'tools' | 'activity'>('home');
   const [pendingPlan, setPendingPlan] = useState<LoadedPlan | null>(null);
   const [showPagePicker, setShowPagePicker] = useState<'create' | 'edit' | null>(null);
   const [deletingProject, setDeletingProject] = useState<ProjectMeta | null>(null);
@@ -3664,9 +3665,11 @@ export default function App() {
         />
       )}
       {!plan && !welcomeOpen && homePage === 'tools' && <ToolsPage onBack={() => setHomePage('home')} />}
+      {!plan && !welcomeOpen && homePage === 'activity' && <ActivityPage onBack={() => setHomePage('home')} />}
       {!plan && !welcomeOpen && homePage === 'home' && (
         <Dashboard
           onOpenTools={() => setHomePage('tools')}
+          onOpenActivity={() => setHomePage('activity')}
           activeToolId={tradeTool.id}
           onStartInTool={(id) => {
             switchToolTab(id);
@@ -3971,7 +3974,7 @@ export default function App() {
       {reportOpen && (
         <ReportModal
           trade={tradeTool.name}
-          place={invoiceDraft ? 'the invoice' : plan ? 'a plan open' : homePage === 'tools' ? 'the Tools page' : 'Home'}
+          place={invoiceDraft ? 'the invoice' : plan ? 'a plan open' : homePage === 'tools' ? 'the Tools page' : homePage === 'activity' ? 'the Activity page' : 'Home'}
           onClose={() => setReportOpen(false)}
         />
       )}

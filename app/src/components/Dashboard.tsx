@@ -1,9 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { ProjectMeta } from '../pdf/projectStore';
 import type { Account } from '../account';
 import { FolderIcon, MeasureIcon, RollerIcon, RulerIcon, ToolBoxIcon } from './icons';
 import { toolsInUse } from '../tools/registry';
 import { toolsAllowed, toolsOn } from '../tools/switches';
+import { askOwner, knownOwner } from '../activity';
 import AccountNotice from './AccountNotice';
 import DiscordLink from './DiscordLink';
 import whatsNew from '../whatsNew.json';
@@ -56,6 +57,8 @@ export default function Dashboard(props: {
   onDeleteProject(id: string): void;
   /** The Tools page: what's on, what's coming. */
   onOpenTools(): void;
+  /** Who is testing: only offered to the app's owner. */
+  onOpenActivity(): void;
   /** The trade plans open in, and starting a project in another. */
   activeToolId: string;
   onStartInTool(id: string): void;
@@ -65,6 +68,14 @@ export default function Dashboard(props: {
   onSignOut(): void;
 }) {
   const empty = props.projects.length === 0;
+  const [owner, setOwner] = useState(knownOwner);
+  useEffect(() => {
+    let on = true;
+    void askOwner().then((yes) => on && setOwner(yes));
+    return () => {
+      on = false;
+    };
+  }, []);
   const [query, setQuery] = useState('');
   const shown = query.trim()
     ? props.projects.filter(
@@ -89,6 +100,11 @@ export default function Dashboard(props: {
           <div className="dash-account">
             {props.account && <span>{[props.account.name || props.account.email, props.account.company].filter(Boolean).join(' · ')}</span>}
             {props.signedIn && <DiscordLink />}
+            {props.signedIn && owner && (
+              <button type="button" className="dash-more-link" onClick={props.onOpenActivity}>
+                Activity
+              </button>
+            )}
             <button type="button" className="dash-more-link" onClick={props.signedIn ? props.onSignOut : props.onSignIn} title={props.signedIn ? 'Your projects stay on this computer' : undefined}>
               {props.signedIn ? 'Sign out' : 'Sign in'}
             </button>
