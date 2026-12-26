@@ -5,6 +5,7 @@ import { FolderIcon, MeasureIcon, RollerIcon, RulerIcon, ToolBoxIcon } from './i
 import { toolsInUse } from '../tools/registry';
 import { toolsAllowed, toolsOn } from '../tools/switches';
 import AccountNotice from './AccountNotice';
+import DiscordLink from './DiscordLink';
 import pkg from '../../package.json';
 
 function greeting(): string {
@@ -113,6 +114,7 @@ const WHATS_NEW: Record<string, string[]> = {
   ],
   '0.12.0': [
     'New: Report a problem, at the top of the window. Tell us what broke or what would help, and we get it right away. Your plan and prices are never sent.',
+    'If you use Discord, you can connect it on this page. Each report then opens a private chat with us. It’s optional.',
   ],
   // Right after 0.11.0, so it repeats it for people coming from 0.10.
   '0.11.1': [
@@ -186,6 +188,7 @@ export default function Dashboard(props: {
         <div className="dash-inner">
           <div className="dash-account">
             {props.account && <span>{[props.account.name || props.account.email, props.account.company].filter(Boolean).join(' · ')}</span>}
+            {props.signedIn && <DiscordLink />}
             <button type="button" className="dash-more-link" onClick={props.signedIn ? props.onSignOut : props.onSignIn} title={props.signedIn ? 'Your projects stay on this computer' : undefined}>
               {props.signedIn ? 'Sign out' : 'Sign in'}
             </button>

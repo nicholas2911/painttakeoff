@@ -139,6 +139,10 @@ ipcMain.on('window-toggle-maximize', (e) => {
   else win.maximize();
 });
 ipcMain.on('window-close', (e) => winFrom(e)?.close());
+// Linking Discord happens in the person's own browser. Only that one page.
+ipcMain.on('open-discord', (_e, url) => {
+  if (typeof url === 'string' && url.startsWith('https://discord.com/oauth2/authorize?')) shell.openExternal(url).catch(() => {});
+});
 ipcMain.handle('window-is-maximized', (e) => winFrom(e)?.isMaximized() ?? false);
 
 // Renderer asks for the bytes of a PDF path (command-line open / association).

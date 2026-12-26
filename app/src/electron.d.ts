@@ -17,6 +17,8 @@ export interface PaintTakeoffBridge {
     restart(): void;
     checkNow(): Promise<{ ok: boolean; latest?: boolean; busy?: boolean }>;
   };
+  /** Open Discord's "connect" page in the browser. */
+  openDiscord?(url: string): void;
   /** Write the saves out to disk now. */
   flushSaves?(): void;
   printPdf?(fileName: string): Promise<string>;

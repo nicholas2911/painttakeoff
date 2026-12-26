@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Tool Box beta: Discord</title>
+<style>
+  :root { --bg: #f6f2ea; --panel: #fffdf8; --line: #e4ddcf; --text: #26302b; --dim: #6d6a60; --accent: #1f5c45; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #131915; --panel: #1b221d; --line: #2e3931; --text: #ece6d8; --dim: #a7a08f; --accent: #6fbf98; } }
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: var(--bg); color: var(--text); font: 17px/1.55 'Segoe UI', system-ui, -apple-system, sans-serif; }
+  main { max-width: 26em; margin: 20px; padding: 36px 40px; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; }
+  h1 { margin: 0 0 10px; font: 400 30px/1.2 Georgia, 'Times New Roman', serif; color: var(--accent); }
+  p { margin: 0; color: var(--dim); }
+</style>
+</head>
+<body>
+<main>
+  <h1 id="title">Go back to the app</h1>
+  <p id="text">It shows whether Discord is connected.</p>
+</main>
+<script>
+  // Only these words can appear: nothing from the address is shown.
+  var say = {
+    ok: ['You\u2019re connected', 'Close this page and go back to the app. Next time you report a problem, a private ticket opens on Discord.'],
+    no: ['Not connected', 'You said no on Discord\u2019s page, so nothing changed. You can still report problems from the app, and we\u2019ll answer by email.'],
+    old: ['That took too long', 'Go back to the app and click Connect Discord again.'],
+    error: ['That didn\u2019t work', 'Go back to the app and try Connect Discord again. If it keeps happening, use Report a problem and tell us.']
+  }[new URLSearchParams(location.search).get('r')];
+  if (say) { document.getElementById('title').textContent = say[0]; document.getElementById('text').textContent = say[1]; }
+</script>
+</body>
+</html>

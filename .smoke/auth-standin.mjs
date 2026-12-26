@@ -30,6 +30,8 @@ export async function standin() {
     /** What send_report filed, newest last. rest: ok | missing | full | lost */
     reports: [],
     rest: 'ok',
+    /** null: not set up on the server. Else { ready, name } */
+    discord: null,
     refresh: new Map(),
     n: 0,
     async token(email, { signedAt = Date.now(), badKey = false, claims = {} } = {}) {
@@ -69,6 +71,12 @@ export async function standin() {
         if (rest) {
           s.calls.at(-1).path = rest;
           const claims = JSON.parse(Buffer.from((q.headers().authorization ?? '').split('.')[1] ?? '', 'base64url').toString() || 'null');
+          if (rest.endsWith('_discord')) {
+            if (!s.discord) return say(404, { code: 'PGRST202', message: 'no such function' });
+            if (rest === '/rpc/start_discord') return say(200, { url: 'https://discord.com/oauth2/authorize?state=abc' });
+            if (rest === '/rpc/stop_discord') s.discord.name = '';
+            return say(200, rest === '/rpc/my_discord' ? s.discord : {});
+          }
           if (s.rest === 'missing') return say(404, { code: 'PGRST202', message: 'no such function' });
           if (s.rest === 'full') return say(429, { code: 'PT429', message: 'too_many_reports' });
           if (!claims || claims.exp * 1000 < Date.now()) return say(401, { code: 'PGRST301', message: 'JWT expired' });

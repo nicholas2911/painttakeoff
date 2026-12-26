@@ -25,6 +25,7 @@ await srv.install(ctx);
 await ctx.addInitScript(() => {
   const no = () => {};
   window.painttakeoff = {
+    openDiscord: (u) => (window.__opened = u),
     onOpenPdfPath: no, readPdf: async () => new Uint8Array(),
     windowControls: { minimize: no, toggleMaximize: no, close: no, isMaximized: async () => false, onMaximizeChange: no },
     updates: { onState: (cb) => cb({ phase: 'available', version: '9.9.9' }), download: no, restart: no, checkNow: async () => ({ ok: true }) },
@@ -149,6 +150,39 @@ const p = srv.reports.at(-1);
 check('…it says a plan was open, not which one', p.place === 'a plan open' && !/Architectural|\.pdf/i.test(JSON.stringify(p)), JSON.stringify(p));
 await done();
 check('no page errors', pageErrors.length === 0, pageErrors.join(' | '));
+
+// ---------- Discord ----------
+await page.evaluate(() => localStorage.clear());
+await have('sam@example.com', 0);
+await start();
+await page.waitForTimeout(400);
+const account = page.locator('.dash-account');
+check('Discord not set up on our side: nothing about it shows', (await account.getByText(/Discord/).count()) === 0);
+srv.discord = { ready: true, name: '' };
+await start();
+await account.getByRole('button', { name: 'Connect Discord' }).waitFor();
+await shot('discord-home');
+check('after a report it’s offered, as a choice', /report number/.test(await write('With Discord on')) && (await box().getByRole('button', { name: 'Connect Discord' }).count()) === 1 && /we’ll email you/.test(await box().innerText()));
+await shot('discord-offer');
+await box().getByRole('button', { name: 'Connect Discord' }).click();
+await box().getByText('Finish in your browser').waitFor();
+check('Connect opens Discord’s own page in the browser', (await page.evaluate(() => window.__opened)) === 'https://discord.com/oauth2/authorize?state=abc');
+srv.discord.name = 'sammy';
+await box().getByText('private ticket on Discord').waitFor();
+check('…and it notices by itself when that’s done', true);
+await done();
+await start();
+await account.getByText('Discord: sammy').waitFor();
+check('Home says who is connected', true);
+await account.getByRole('button', { name: 'Disconnect' }).click();
+await account.getByRole('button', { name: 'Connect Discord' }).waitFor();
+check('Disconnect undoes it', srv.discord.name === '');
+srv.mode = 'offline';
+await account.getByRole('button', { name: 'Connect Discord' }).click();
+check('no internet: it says so', /Check your internet/.test(await account.getByRole('alert').innerText()));
+srv.mode = 'ok';
+srv.discord = null;
+check('no page errors with Discord', pageErrors.length === 0, pageErrors.join(' | '));
 
 // ---------- the app stopped ----------
 // Break Home on purpose, on its way to the browser.

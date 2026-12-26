@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import pkg from '../../package.json';
 import { useEscape } from '../useEscape';
+import DiscordLink from './DiscordLink';
 import { MAX_MESSAGE, REPORT_KINDS, sendReport, type ReportKind, type SendResult } from '../reports';
 
 /** Kept while the app is open, so closing the window doesn't lose it. */
@@ -24,7 +25,7 @@ export function ReportForm(props: About & { onClose(): void }) {
   if (result) {
     const text =
       'id' in result
-        ? `Thanks. It’s report number ${result.id}. We’ll get back to you if we need more.`
+        ? `Thanks. It’s report number ${result.id}.`
         : result.waiting === 'offline'
           ? 'You’re not online. It’s saved here and will send by itself when you are.'
           : result.waiting === 'signin'
@@ -33,6 +34,7 @@ export function ReportForm(props: About & { onClose(): void }) {
     return (
       <div role="status">
         <p className="modal-text">{text}</p>
+        {!crashed && <DiscordLink offer />}
         <div className="modal-actions">
           <button type="button" className="tool go-button" autoFocus onClick={props.onClose}>
             Done

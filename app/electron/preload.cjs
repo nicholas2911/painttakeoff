@@ -63,6 +63,10 @@ contextBridge.exposeInMainWorld('painttakeoff', {
       return ipcRenderer.invoke('update-check-now');
     },
   },
+  /** Open Discord's "connect" page in the browser (checked in main). */
+  openDiscord(url) {
+    ipcRenderer.send('open-discord', url);
+  },
   /** Write the saves out to disk now. */
   flushSaves() {
     ipcRenderer.send('flush-saves');

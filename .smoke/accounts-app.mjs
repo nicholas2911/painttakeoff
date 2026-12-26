@@ -120,7 +120,7 @@ check('online: the pass is renewed quietly', (await saved()).refresh !== was.ref
 srv.calls.length = 0;
 await start();
 await page.waitForTimeout(400);
-check('…but not on every start', srv.calls.length === 0);
+check('…but not on every start', !srv.calls.some((c) => c.path.startsWith('/token')));
 await have('sam@example.com', 24, { refresh: 'gone' });
 srv.calls.length = 0;
 await start();

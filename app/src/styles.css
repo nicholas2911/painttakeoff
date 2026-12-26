@@ -5344,3 +5344,6 @@ input.hv-size.hv-bad {
 .report-form textarea { resize: vertical; min-height: 96px; line-height: 1.45; }
 .report-with { margin: 0; font-size: 12.5px; line-height: 1.5; color: var(--text-dim); }
 .crash-report { width: 480px; max-width: calc(100vw - 40px); text-align: left; }
+.discord-link { display: inline-flex; align-items: baseline; gap: 8px; }
+.discord-offer { margin-top: 12px; padding-top: 8px; border-top: 1px solid var(--border); }
+.discord-offer .dash-more-link { margin-top: 0; font-size: 15px; }

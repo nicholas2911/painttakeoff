@@ -552,9 +552,14 @@ Starts when the trade tools are good enough to beta test with other trades.
   no sign-in check at all, and 0.11.0 could be skipped with the internet off.
 - Report a problem since 0.12.0 (title bar and crash screen): kept on the
   computer until the server has it, then `send_report` files it in `reports`
-  (`supabase/reports.sql`). With a webhook address in Vault, each one also
-  opens a Discord or Slack ticket. The webhook address never goes in the app
-  or the repo. Plans, their names and prices are never sent.
+  (`supabase/reports.sql`). Plans, their names and prices are never sent.
+- Discord (optional for testers): Connect Discord links their account to their
+  sign-in and adds them to our server; each report then opens a private ticket
+  with them and the owner. Without it the report goes to #owner-only and is
+  answered by email. `supabase/discord.sql` holds the queue, and the Edge
+  Function `supabase/functions/discord-connect` does the talking and holds the
+  bot's keys as secrets (never in the app or the repo). `discord_setup()`
+  builds the channels, roles and permissions, and is safe to run again.
 - Before anyone can sign in: our own email sender (Resend). Supabase's own
   one can't send codes on a new Free project, only links. Without a domain
   Resend reaches just our own address; real testers need the domain.
