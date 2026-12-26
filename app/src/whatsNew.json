@@ -104,5 +104,8 @@
     "Paint: doors come off both sides of a two-sided wall and off each paint code, and a Simple rate is all-in, with no overhead added on top.",
     "Drew a room and its walls? Right-click the room and pick “Walls drawn separately”, so they aren’t priced twice.",
     "More warnings before you send: gutters counted twice, missing corners or rakes, sizes in the wrong unit, and items with no price."
+  ],
+  "0.12.2": [
+    "Behind the scenes: a page that helps us run the beta. Nothing changes in how you measure, price or invoice."
   ]
 }
