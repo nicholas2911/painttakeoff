@@ -40,6 +40,8 @@ export interface ViewerHandle {
   getPageRaster(maxDim?: number): Promise<PageRaster | null>;
   /** Page size in page points (original orientation), or null. */
   pageSize(): { w: number; h: number } | null;
+  /** A small picture of this page, once all of it is on screen. */
+  snapshot(pageNum: number, width: number): string | null;
 }
 
 interface ViewerProps {
@@ -71,6 +73,10 @@ interface ViewerProps {
   /** User rotation (clockwise degrees) — the viewer works in rotated space;
    *  measurements stay in original page space (the Overlay transforms). */
   rotation: PageRotation;
+  /** The page's saved picture, shown until the page itself is drawn. */
+  poster?: string;
+  /** Pages likely to be opened next: drawn ahead while nothing else happens. */
+  nextPages?: { page: number; rotation: PageRotation }[];
   /** Highlight box around dimension text read off the plan (page space). */
   dimHighlight: { x: number; y: number; w: number; h: number } | null;
   areaOverlays: AreaOverlay[];
@@ -115,6 +121,12 @@ const Viewer = forwardRef<ViewerHandle, ViewerProps>(function Viewer(props, ref)
   const [baseDims, setBaseDims] = useState({ w: 0, h: 0 }); // original (unrotated) page space
   const [committedZoom, setCommittedZoom] = useState(1);
   const pageRef = useRef<PDFPageProxy | null>(null);
+  /** The page number `pageRef` holds: until a new page has loaded, that is
+   *  still the last one, and must not be drawn under the new number. */
+  const pageLoaded = useRef(0);
+  /** What is on the canvas (page and turn). */
+  const shownKey = useRef('');
+  const [drawn, setDrawn] = useState('');
   const renderInfo = useRef<RenderedRegion | null>(null);
   const renderSeq = useRef(0);
   const taskSlot = useRef<RenderTask | null>(null);
@@ -225,6 +237,21 @@ const Viewer = forwardRef<ViewerHandle, ViewerProps>(function Viewer(props, ref)
       const dims = baseDimsRef.current;
       return pageRef.current && dims.w > 0 ? { w: dims.w, h: dims.h } : null;
     },
+    snapshot(page: number, width: number) {
+      const r = renderInfo.current;
+      const dims = dimsRef.current;
+      const key = `${planRef.current?.fingerprint}:${page}:r0`;
+      // Only a whole page, the right way up: the picture is of the sheet.
+      if (!r || shownKey.current !== key || r.qx > 0 || r.qy > 0 || r.qw < dims.w || r.qh < dims.h) return null;
+      const c = document.createElement('canvas');
+      c.width = width;
+      c.height = Math.max(1, Math.round((dims.h / dims.w) * width));
+      const ctx = c.getContext('2d');
+      if (!ctx) return null;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(r.canvas, 0, 0, c.width, c.height);
+      return c.toDataURL('image/jpeg', 0.7);
+    },
   }));
 
   // Full-page raster cache for Quick Area (one entry, per page).
@@ -267,6 +294,7 @@ const Viewer = forwardRef<ViewerHandle, ViewerProps>(function Viewer(props, ref)
     let cancelled = false;
     if (!plan) {
       pageRef.current = null;
+      pageLoaded.current = 0;
       setPageDims({ w: 0, h: 0 });
       return;
     }
@@ -276,6 +304,7 @@ const Viewer = forwardRef<ViewerHandle, ViewerProps>(function Viewer(props, ref)
         if (cancelled) return;
         loaded = page;
         pageRef.current = page;
+        pageLoaded.current = pageNum;
         // Page space = inherent orientation + the user's rotation.
         const vp = page.getViewport({ scale: 1, rotation: (page.rotate + rotation) % 360 });
         setPageDims({ w: vp.width, h: vp.height });
@@ -312,6 +341,9 @@ const Viewer = forwardRef<ViewerHandle, ViewerProps>(function Viewer(props, ref)
       planRef.current = plan;
       cache.current.clear();
       renderInfo.current = null;
+      shownKey.current = '';
+      setDrawn('');
+      pageLoaded.current = 0; // the same page number, but of another plan
       needsFitRef.current = true;
     }
   }, [plan]);
@@ -396,7 +428,7 @@ const Viewer = forwardRef<ViewerHandle, ViewerProps>(function Viewer(props, ref)
   }, []);
 
   const drawRegion = useCallback(
-    (region: RenderedRegion) => {
+    (region: RenderedRegion, pageKey: string) => {
       const canvas = canvasRef.current;
       if (!canvas) return;
       const dpr = window.devicePixelRatio || 1;
@@ -411,6 +443,8 @@ const Viewer = forwardRef<ViewerHandle, ViewerProps>(function Viewer(props, ref)
       canvas.style.width = `${region.qw * cssScale}px`;
       canvas.style.height = `${region.qh * cssScale}px`;
       renderInfo.current = region;
+      shownKey.current = pageKey;
+      setDrawn(pageKey);
       setCommittedZoom(cssScale);
     },
     [],
@@ -419,7 +453,7 @@ const Viewer = forwardRef<ViewerHandle, ViewerProps>(function Viewer(props, ref)
   const doRender = useCallback(async () => {
     const page = pageRef.current;
     const currentPlan = planRef.current;
-    if (!page || !currentPlan || dimsRef.current.w === 0) return;
+    if (!page || pageLoaded.current !== pageNum || !currentPlan || dimsRef.current.w === 0) return;
     const dpr = window.devicePixelRatio || 1;
     const v = viewRef.current;
 
@@ -433,11 +467,21 @@ const Viewer = forwardRef<ViewerHandle, ViewerProps>(function Viewer(props, ref)
     }
 
     const pageKey = `${currentPlan.fingerprint}:${pageNum}:r${rotation}`;
-    const cached = cache.current.get(pageKey, scale, rect);
+    let cached = cache.current.get(pageKey, scale, rect);
+    if (!cached && ahead.current?.key === pageKey) {
+      // Already being drawn ahead: let it finish rather than start over.
+      const seq = ++renderSeq.current;
+      await ahead.current.done;
+      if (seq !== renderSeq.current) return;
+      cached = cache.current.get(pageKey, scale, rect);
+    }
     if (cached) {
-      drawRegion(cached);
+      taskSlot.current?.cancel();
+      renderSeq.current++;
+      drawRegion(cached, pageKey);
       return;
     }
+    ahead.current?.task?.cancel();
 
     taskSlot.current?.cancel();
     const mySeq = ++renderSeq.current;
@@ -446,11 +490,71 @@ const Viewer = forwardRef<ViewerHandle, ViewerProps>(function Viewer(props, ref)
       const region = await promise;
       if (mySeq !== renderSeq.current) return; // superseded while rendering
       cache.current.put(pageKey, region);
-      drawRegion(region);
+      drawRegion(region, pageKey);
     } catch (err) {
       if (!isRenderingCancelled(err)) console.error('Render failed', err);
     }
   }, [pageNum, rotation, visibleRect, expandAndClamp, drawRegion]);
+
+  // ---------- drawing the next page ahead ----------
+  const ahead = useRef<{ key: string; task: RenderTask | null; done: Promise<void> } | null>(null);
+  const nextKey = (props.nextPages ?? []).map((n) => `${n.page}:${n.rotation}`).join();
+  useEffect(() => {
+    // Only once this page is up and has been left alone for a moment.
+    if (!plan || !nextKey || drawn !== `${plan.fingerprint}:${pageNum}:r${rotation}`) return;
+    let off = false;
+    const stop = () => {
+      off = true;
+      ahead.current?.task?.cancel();
+    };
+    const draw = async (n: number, turn: PageRotation) => {
+      const key = `${plan.fingerprint}:${n}:r${turn}`;
+      const page = await plan.doc.getPage(n);
+      if (off || pageLoaded.current === n) return;
+      const vp = page.getViewport({ scale: 1, rotation: (page.rotate + turn) % 360 });
+      const s = sizeRef.current;
+      // Until the user zooms, each page is fitted; after that the zoom stays.
+      const zoom = needsFitRef.current ? Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Math.min((s.w - 24) / vp.width, (s.h - 24) / vp.height))) : viewRef.current.zoom;
+      const scale = zoom * (window.devicePixelRatio || 1);
+      // What going to it will show: centred, from its top edge (see below).
+      const want = { x: (s.w - vp.width * zoom) / 2, y: vp.height * zoom <= s.h ? (s.h - vp.height * zoom) / 2 : 12 };
+      const w = s.w / zoom;
+      const h = s.h / zoom;
+      const x1 = Math.max(0, -want.x / zoom - w * MARGIN);
+      const y1 = Math.max(0, -want.y / zoom - h * MARGIN);
+      const rect = { qx: x1, qy: y1, qw: Math.min(vp.width, -want.x / zoom + w * (1 + MARGIN)) - x1, qh: Math.min(vp.height, -want.y / zoom + h * (1 + MARGIN)) - y1 };
+      if (rect.qw * rect.qh * scale * scale > PIXEL_BUDGET / 2 || cache.current.get(key, scale, rect)) return;
+      const slot: { current: RenderTask | null } = { current: null };
+      const { promise, task } = renderPageRegion(page, rect, scale, slot, turn);
+      const done = promise.then(
+        (region) => {
+          if (planRef.current === plan) cache.current.put(key, region);
+        },
+        () => {},
+      );
+      ahead.current = { key, task, done };
+      await done;
+      ahead.current = null;
+      if (pageLoaded.current !== n) page.cleanup();
+    };
+    const timer = window.setTimeout(async () => {
+      for (const part of nextKey.split(',')) {
+        if (off) return;
+        const [n, turn] = part.split(':').map(Number);
+        await draw(n, turn as PageRotation).catch(() => {});
+      }
+    }, 350);
+    // Working on the plan comes first.
+    const el = containerRef.current;
+    el?.addEventListener('pointerdown', stop);
+    el?.addEventListener('wheel', stop, { passive: true });
+    return () => {
+      off = true;
+      window.clearTimeout(timer);
+      el?.removeEventListener('pointerdown', stop);
+      el?.removeEventListener('wheel', stop);
+    };
+  }, [plan, pageNum, rotation, nextKey, drawn, size]);
 
   // Schedule renders: zoom changes settle after 160ms (crisp re-render on
   // zoom end), pans after 90ms, page changes immediately-ish.
@@ -459,12 +563,12 @@ const Viewer = forwardRef<ViewerHandle, ViewerProps>(function Viewer(props, ref)
     const cur = renderInfo.current;
     const zoomSettled =
       cur !== null && Math.abs(view.zoom - committedZoom) / committedZoom < 0.015;
-    if (cur && zoomSettled) {
-      const curRect: PageRect = { qx: cur.qx, qy: cur.qy, qw: cur.qw, qh: cur.qh };
-      if (rectContains(curRect, visibleRect())) return; // already covered
-    }
+    const isShown = shownKey.current === `${plan.fingerprint}:${pageNum}:r${rotation}`;
+    // Already covered: all of the page that is in view has been drawn.
+    if (cur && zoomSettled && isShown && rectContains(cur, expandAndClamp(visibleRect(), 0))) return;
     if (renderTimer.current) clearTimeout(renderTimer.current);
-    const delay = zoomSettled ? 90 : 160;
+    // A new page goes up at once; moving and zooming settle first.
+    const delay = !isShown ? 0 : zoomSettled ? 90 : 160;
     renderTimer.current = setTimeout(() => {
       void doRender();
     }, delay);
@@ -535,6 +639,9 @@ const Viewer = forwardRef<ViewerHandle, ViewerProps>(function Viewer(props, ref)
       {plan && (
         <div ref={layerRef} className="page-layer">
           <canvas ref={canvasRef} className="pdf-canvas" />
+          {props.poster && !drawn && rotation === 0 && pageDims.w > 0 && (
+            <img className="pdf-poster" src={props.poster} alt="" style={{ width: pageDims.w * committedZoom, height: pageDims.h * committedZoom }} />
+          )}
         </div>
       )}
       {plan && (

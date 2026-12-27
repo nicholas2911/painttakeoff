@@ -1,7 +1,10 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ModalShell } from './Modals';
+import type { PlanDoc } from '../pdf/pdfDocument';
+import { sheetOf } from '../pdf/sheetNumbers';
 
 interface Props {
+  doc: PlanDoc;
   pages: { pageNum: number; label: string; count: number }[];
   current: number;
   onGo(pageNum: number): void;
@@ -12,16 +15,34 @@ interface Props {
 export default function JumpToSheet(props: Props) {
   const [q, setQ] = useState('');
   const [pick, setPick] = useState(0);
+  // Sheet numbers off the title blocks, so "A2.01" works without naming it.
+  const [nos, setNos] = useState<Record<number, string>>({});
+  const { doc } = props;
+  const nums = props.pages.map((p) => p.pageNum).join();
+  useEffect(() => {
+    let on = true;
+    void (async () => {
+      for (const n of nums.split(',').map(Number)) {
+        if (!on) return;
+        const no = await sheetOf(doc, n).then((s) => s.no, () => null);
+        if (on && no) setNos((m) => ({ ...m, [n]: no }));
+      }
+    })();
+    return () => {
+      on = false;
+    };
+  }, [doc, nums]);
   const matches = useMemo(() => {
     const t = q.trim().toLowerCase();
     if (!t) return props.pages;
-    const exact = props.pages.filter((p) => String(p.pageNum) === t || p.label.toLowerCase() === t);
-    const starts = props.pages.filter((p) => !exact.includes(p) && p.label.toLowerCase().startsWith(t));
+    const no = (p: { pageNum: number }) => (nos[p.pageNum] ?? '').toLowerCase();
+    const exact = props.pages.filter((p) => String(p.pageNum) === t || p.label.toLowerCase() === t || no(p) === t);
+    const starts = props.pages.filter((p) => !exact.includes(p) && (p.label.toLowerCase().startsWith(t) || no(p).startsWith(t)));
     const has = props.pages.filter(
       (p) => !exact.includes(p) && !starts.includes(p) && (p.label.toLowerCase().includes(t) || String(p.pageNum).startsWith(t)),
     );
     return [...exact, ...starts, ...has];
-  }, [q, props.pages]);
+  }, [q, props.pages, nos]);
   const sel = Math.min(pick, Math.max(0, matches.length - 1));
 
   return (
@@ -58,7 +79,10 @@ export default function JumpToSheet(props: Props) {
             onMouseEnter={() => setPick(i)}
             onClick={() => props.onGo(p.pageNum)}
           >
-            <span className="jump-label">{p.label}</span>
+            <span className="jump-label">
+              {p.label}
+              {nos[p.pageNum] && !p.label.toUpperCase().includes(nos[p.pageNum]) && <em className="jump-no"> {nos[p.pageNum]}</em>}
+            </span>
             <span className="jump-meta">
               {p.pageNum === props.current ? 'you are here · ' : ''}
               {p.count ? `${p.count} measured` : 'nothing yet'}

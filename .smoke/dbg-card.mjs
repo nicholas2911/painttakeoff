@@ -11,7 +11,7 @@ await page.reload({ waitUntil: 'networkidle' });
 await openPdf(page, PDF);
 await page.getByRole('button', { name: 'Home', exact: true }).click();
 await page.waitForSelector('.dash-card');
-await page.locator('.dash-card').first().click();
+await page.locator('.dash-menu').first().click();
 await page.waitForSelector('.action-sheet');
 await page.getByRole('button', { name: 'Go to quote' }).click();
 await page.waitForSelector('.quote-modal');

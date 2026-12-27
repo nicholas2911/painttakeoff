@@ -46,7 +46,6 @@ async function reopen(page) {
   await page.reload({ waitUntil: 'networkidle' });
   if (await blank(page)) return false;
   await page.locator('.dash-card').first().click();
-  await page.getByRole('button', { name: 'Open project' }).click();
   return page.waitForFunction(() => document.querySelector('.pdf-canvas')?.width > 400, null, { timeout: 12000 }).then(() => true, () => false);
 }
 const rows = async (page) => { await page.waitForTimeout(300); if (!(await page.locator('.measure-panel').count())) await page.getByRole('button', { name: /Measurements/ }).click(); return page.locator('.mp-row').count(); };
@@ -152,7 +151,10 @@ async function full() {
   await page.evaluate(() => { for (const k of Object.keys(localStorage)) if (k.startsWith('filler')) localStorage.removeItem(k); });
   await page.setInputFiles('input[accept*=".ptproj"]', file);
   await page.waitForFunction(() => JSON.parse(localStorage.getItem('pt:v1:projects')).length === 2, null, { timeout: 8000 }).catch(() => {});
-  check('with room it opens', JSON.parse(await get(page, 'pt:v1:projects')).length === 2 && JSON.parse(await get(page, `pt:v1:measure:${fp}:1`)).length === 3);
+  const list = JSON.parse(await get(page, 'pt:v1:projects'));
+  const came = list.find((p) => p.id !== id);
+  check('with room it opens', list.length === 2 && JSON.parse(await get(page, `pt:v1:measure:${came?.fingerprint}:1`))?.length === 3);
+  check('…and the project already here keeps its own measurements', came?.fingerprint !== fp && JSON.parse(await get(page, `pt:v1:measure:${fp}:1`)).length === 1);
   await ctx.close();
 }
 

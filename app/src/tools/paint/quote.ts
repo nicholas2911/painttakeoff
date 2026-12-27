@@ -1,3 +1,4 @@
+import { showPercent } from '../../measure/units';
 import { fmtMoney } from '../../money';
 import { openingFacesM2, wallSides, type Measurement, type OpeningMeasurement } from '../../measure/measureStore';
 import { addExterior, exteriorKindOf, exteriorQtyOf, NO_EXTERIOR, pageExterior, type ExteriorQty } from './exterior';
@@ -804,7 +805,7 @@ export function explainQuote(q: Quote, pb: PriceBook): string[] {
         `Walls: ${Math.round(q.walls.qty).toLocaleString('en-CA')} SF net × ${coats} coat${coats > 1 ? 's' : ''} ÷ ${pb.coverage[pb.coverageChoice]} SF/gal (${pb.coverageChoice}) × ${(1 + waste).toFixed(2)} waste factor = ${q.walls.gallons.toFixed(1)} gal of ${pb.paintGrade} paint @ $${pb.paintPrice[pb.paintGrade]}/gal = ${fmtMoney(q.walls.materialCost)} in materials.`,
       );
       lines.push(
-        `At ${pb.production[pb.wallMethod]} SF/hr (${WALL_METHOD_LABEL[pb.wallMethod]})${pb.highCeiling ? `, +${(pb.highCeilingAdder * 100).toFixed(0)}% for the high-ceiling adder,` : ''} and a ${(pb.prepShare * 100).toFixed(0)}% prep share, that's ${q.walls.hours.toFixed(1)} labour hours @ $${pb.labourRate}/hr = ${fmtMoney(q.walls.labourCost)}.`,
+        `At ${pb.production[pb.wallMethod]} SF/hr (${WALL_METHOD_LABEL[pb.wallMethod]})${pb.highCeiling ? `, +${showPercent(pb.highCeilingAdder)} for the high-ceiling adder,` : ''} and a ${(pb.prepShare * 100).toFixed(0)}% prep share, that's ${q.walls.hours.toFixed(1)} labour hours @ $${pb.labourRate}/hr = ${fmtMoney(q.walls.labourCost)}.`,
       );
       lines.push(
         `Walls cost ${fmtMoney(q.walls.cost)} × ${(1 + pb.margin).toFixed(2)} markup = ${fmtMoney(q.walls.price)}.`,
@@ -847,12 +848,12 @@ export function explainQuote(q: Quote, pb: PriceBook): string[] {
 
   if (q.sundriesCost > 0) {
     lines.push(
-      `Sundries (tape, plastic, caulk, filler, sandpaper, sleeves): ${(pb.sundriesPct * 100).toFixed(0)}% of the ${fmtMoney(q.walls.materialCost + q.ceilings.materialCost)} paint cost = ${fmtMoney(q.sundriesCost)} × ${(1 + pb.margin).toFixed(2)} markup = ${fmtMoney(q.sundriesCost * (1 + pb.margin))}.`,
+      `Sundries (tape, plastic, caulk, filler, sandpaper, sleeves): ${showPercent(pb.sundriesPct)} of the ${fmtMoney(q.walls.materialCost + q.ceilings.materialCost)} paint cost = ${fmtMoney(q.sundriesCost)} × ${(1 + pb.margin).toFixed(2)} markup = ${fmtMoney(q.sundriesCost * (1 + pb.margin))}.`,
     );
   }
   if (q.overheadCost > 0) {
     lines.push(
-      `Overhead (truck, insurance, office): ${(pb.overheadPct * 100).toFixed(0)}% of the ${fmtMoney(q.totalCost - q.overheadCost)} job cost = ${fmtMoney(q.overheadCost)} × ${(1 + pb.margin).toFixed(2)} markup = ${fmtMoney(q.overheadCost * (1 + pb.margin))}.`,
+      `Overhead (truck, insurance, office): ${showPercent(pb.overheadPct)} of the ${fmtMoney(q.totalCost - q.overheadCost)} job cost = ${fmtMoney(q.overheadCost)} × ${(1 + pb.margin).toFixed(2)} markup = ${fmtMoney(q.overheadCost * (1 + pb.margin))}.`,
     );
   }
 

@@ -287,11 +287,25 @@ body {
 }
 
 .filename {
+  display: inline-flex;
+  gap: 4px;
+  padding: 6px 8px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: none;
   color: var(--text-dim);
+  font: inherit;
   max-width: 220px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.filename:hover {
+  border-color: var(--border);
+  color: var(--text);
+}
+.filename span {
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .page-label {
@@ -312,7 +326,29 @@ body {
 }
 
 .zoom-cluster {
-  gap: 4px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.zoom-cluster .tool {
+  padding: 3px 7px;
+  border-color: transparent;
+  background: none;
+}
+.zoom-cluster .tool.active {
+  background: var(--accent);
+}
+.statusbar .zoom-cluster {
+  margin-left: auto;
+  flex-shrink: 0;
+}
+.statusbar .toast ~ .zoom-cluster {
+  margin-left: 0;
+}
+/* This menu is at the bottom of the window, so it opens upwards. */
+.zoom-cluster .fit-menu {
+  top: auto;
+  bottom: calc(100% + 6px);
 }
 
 .zoom-pct {
@@ -546,6 +582,13 @@ body {
   left: 0;
   transform-origin: 0 0;
   will-change: transform;
+}
+
+.pdf-poster {
+  position: absolute;
+  top: 0;
+  left: 0;
+  filter: blur(1px);
 }
 
 .pdf-canvas {
@@ -2211,7 +2254,27 @@ body {
   opacity: 0;
 }
 
-.dash-card:hover .dash-delete {
+.dash-menu {
+  position: absolute;
+  top: 8px;
+  right: 42px;
+  min-width: 28px;
+  height: 28px;
+  border: 1px solid var(--border);
+  background: var(--bg-panel);
+  color: var(--text);
+  border-radius: 6px;
+  font-size: 17px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.dash-menu:hover {
+  background: var(--border);
+}
+
+.dash-card:hover .dash-delete,
+.dash-delete:focus-visible {
   opacity: 1;
 }
 
@@ -2261,6 +2324,92 @@ body {
 
 .np-file-name {
   font-size: 14px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.np-file-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 6px;
+}
+
+/* the PDFs in a project */
+.plans-list,
+.swap-points {
+  list-style: none;
+  margin: 0 0 12px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.plans-list {
+  max-height: 46vh;
+  overflow-y: auto;
+}
+.plans-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+}
+.plans-what {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1 1 200px;
+}
+.plans-what strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.plans-what span {
+  color: var(--text-dim);
+  font-size: 12.5px;
+}
+.plans-do,
+.plans-sure {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.swap-points {
+  list-style: disc;
+  padding-left: 20px;
+}
+.swap-warn {
+  font-weight: 600;
+}
+.picker-notice {
+  margin: 0 0 10px;
+  padding: 9px 12px;
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+}
+.picker-group {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-top: 4px;
+}
+.picker-group strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.jump-no {
+  color: var(--text-dim);
 }
 
 /* page picker */
@@ -2702,6 +2851,10 @@ body {
   text-decoration: line-through;
 }
 
+.inv-date-print {
+  display: none;
+}
+
 .inv-date {
   font: inherit;
   border: 1px solid #e4ddcf;
@@ -2724,6 +2877,11 @@ body {
 }
 
 /* print: only the invoice document survives */
+/* Every page gets a margin at the top and bottom, not only the first. */
+@page {
+  size: letter;
+  margin: 0.5in 0;
+}
 @media print {
   /* Print only the open invoice / proposal, flowing across as many pages
      as it needs. The app around it is removed from layout (not just hidden),
@@ -2760,8 +2918,11 @@ body {
   }
   .invoice-doc {
     position: static !important;
-    padding: 24px 28px;
+    padding: 0 44px;
   }
+  .inv-date,
+  .inv-tax-toggle,
+  .inv-total-row.off,
   .inv-row-del,
   .inv-add-line,
   .inv-add-tax,
@@ -2775,6 +2936,17 @@ body {
   .inv-logo-slot,
   .prop-empty {
     display: none !important;
+  }
+  .inv-date-print {
+    display: inline !important;
+  }
+  /* A row is never cut across two pages, nor a heading left behind. */
+  .invoice-doc tr,
+  .inv-total-row {
+    break-inside: avoid;
+  }
+  .invoice-doc thead {
+    break-after: avoid;
   }
   .prop-block {
     background: none !important;
@@ -3101,16 +3273,22 @@ body {
 .preset-chip {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  font: inherit;
   font-size: 12px;
   font-weight: 600;
-  padding: 3px 9px;
   border-radius: 999px;
   border: 1px solid var(--border);
   background: var(--bg-panel);
   color: var(--text);
+}
+.preset-chip button {
+  font: inherit;
+  border: none;
+  background: none;
+  color: inherit;
   cursor: pointer;
+}
+.preset-chip-use {
+  padding: 3px 2px 3px 9px;
 }
 
 .preset-chip:hover {
@@ -3120,7 +3298,7 @@ body {
 .preset-chip .preset-chip-x {
   color: var(--text-dim);
   font-size: 11px;
-  padding: 0 1px;
+  padding: 3px 9px 3px 6px;
 }
 
 .preset-chip .preset-chip-x:hover {
@@ -3762,6 +3940,13 @@ input[type='range'] {
   outline: none;
 }
 
+@media screen {
+  .proposal-doc .prop-block:empty:not(:focus)::before {
+    content: attr(data-empty);
+    opacity: 0.5;
+  }
+}
+
 .proposal-doc .prop-block:hover,
 .proposal-doc .prop-block:focus {
   background: rgba(0, 0, 0, 0.04);
@@ -4340,6 +4525,49 @@ input[type='range'] {
   .toolbar .preset-select {
     max-width: 160px;
     padding: 7px 8px;
+  }
+}
+/* Two rows on a laptop, with every trade in the tabs. */
+@media (max-width: 1500px) {
+  .toolbar .big-tool,
+  .toolbar .tool {
+    padding: 7px 8px;
+    gap: 5px;
+  }
+  .toolbar .filename {
+    max-width: 120px;
+    padding: 6px 4px;
+  }
+  .toolbar .preset-select {
+    max-width: 130px;
+  }
+  .toolbar .tool-tabs button {
+    padding: 5px 8px;
+  }
+}
+@media (max-width: 1000px) {
+  .toolbar .tb-group {
+    flex-wrap: wrap;
+  }
+}
+@media (max-width: 1340px) {
+  .toolbar .tool,
+  .toolbar .tool-tabs button {
+    font-size: 12.5px;
+  }
+  .toolbar .tb-mode-label {
+    letter-spacing: -0.01em;
+  }
+  .toolbar .tool-tabs button {
+    padding: 5px 6px;
+  }
+  .toolbar .filename {
+    max-width: 84px;
+  }
+  .toolbar .preset-select {
+    max-width: 122px;
+    padding: 7px 2px;
+    font-size: 12.5px;
   }
 }
 @media (max-width: 1180px) {
@@ -5374,3 +5602,12 @@ input.hv-size.hv-bad {
 .activity-report p { margin: 6px 0; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
 .activity-report footer, .activity-when { font-size: 12.5px; color: var(--text-dim); }
 .activity-when { margin-left: auto; }
+
+/* Under a length that looks like metres typed as millimetres. */
+.parse-warn {
+  margin-top: 4px;
+  color: var(--danger);
+  font-size: 13px;
+  font-weight: 600;
+  text-align: center;
+}

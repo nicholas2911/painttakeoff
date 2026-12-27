@@ -11,7 +11,6 @@ import {
   DollarIcon,
   DoorIcon,
   CountIcon,
-  FitIcon,
   FolderIcon,
   HomeIcon,
   ListIcon,
@@ -21,26 +20,15 @@ import {
   QuestionIcon,
   QuoteIcon,
   RulerIcon,
-  ZoomInIcon,
-  ZoomOutIcon,
-  LockIcon,
-  UnlockIcon,
 } from './icons';
 
 interface ToolbarProps {
   plan: LoadedPlan | null;
   pageNum: number;
   numPages: number;
-  onOpenFile(file: File): void;
+  onOpenPlans(): void;
+  onSwitchProject(): void;
   onPageChange(n: number): void;
-  zoom: number;
-  onZoomIn(): void;
-  onZoomOut(): void;
-  onFitWidth(): void;
-  onFitPage(): void;
-  /** Page view locked: scrolling, trackpad and dragging don't move it. */
-  viewLocked?: boolean;
-  onToggleViewLock?(): void;
   mode: ToolMode;
   onModeChange(mode: ToolMode): void;
   /** Measure/Quick Area clicked with no scale set — App shows a friendly hint. */
@@ -87,15 +75,11 @@ interface ToolbarProps {
   /** Custom label for the current page ("" = default "Page N"). */
   pageCustomLabel: string;
   onRenamePage(): void;
-  onRotatePage(): void;
 }
 
 export default function Toolbar(props: ToolbarProps) {
   const { plan, pageNum, numPages, scale, mode, units } = props;
-  const fileRef = useRef<HTMLInputElement>(null);
   const [pageText, setPageText] = useState(String(pageNum));
-  const [fitOpen, setFitOpen] = useState(false);
-  const fitRef = useRef<HTMLDivElement>(null);
   const [moreOpen, setMoreOpen] = useState(false);
   const moreRef = useRef<HTMLDivElement>(null);
   const [confirmingClear, setConfirmingClear] = useState(false);
@@ -105,17 +89,16 @@ export default function Toolbar(props: ToolbarProps) {
 
   // Close the Edit menu on any outside click (closing it never cancels the
   // 3s "Clear? Click again" confirm window — that's its own timer).
-  // Esc closes whichever toolbar menu is open.
+  // Esc closes it too.
   useEffect(() => {
-    if (!moreOpen && !fitOpen) return;
+    if (!moreOpen) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
       setMoreOpen(false);
-      setFitOpen(false);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [moreOpen, fitOpen]);
+  }, [moreOpen]);
   useEffect(() => {
     if (!moreOpen) return;
     const close = (e: MouseEvent) => {
@@ -139,16 +122,6 @@ export default function Toolbar(props: ToolbarProps) {
     setConfirmingClear(false);
     props.onClearAll();
   };
-
-  // Close the Fit menu on any outside click.
-  useEffect(() => {
-    if (!fitOpen) return;
-    const close = (e: MouseEvent) => {
-      if (fitRef.current && !fitRef.current.contains(e.target as Node)) setFitOpen(false);
-    };
-    window.addEventListener('mousedown', close);
-    return () => window.removeEventListener('mousedown', close);
-  }, [fitOpen]);
 
   const commitPageText = () => {
     const n = parseInt(pageText, 10);
@@ -183,25 +156,14 @@ export default function Toolbar(props: ToolbarProps) {
           <HomeIcon />
           <span className="tb-label">Home</span>
         </button>
-        <button className="tool big-tool" onClick={() => fileRef.current?.click()} title="Open a plan PDF">
+        <button className="tool big-tool" disabled={!plan} onClick={props.onOpenPlans} title="Add a PDF, swap in a newer version, or take one out">
           <FolderIcon />
-          <span className="tb-label">Open Plan</span>
+          <span className="tb-label">Plans</span>
         </button>
-        <input
-          ref={fileRef}
-          type="file"
-          accept="application/pdf,.pdf"
-          style={{ display: 'none' }}
-          onChange={(e) => {
-            const f = e.target.files?.[0];
-            if (f) props.onOpenFile(f);
-            e.target.value = '';
-          }}
-        />
         {plan && (
-          <span className="filename" title={plan.name}>
-            {plan.name}
-          </span>
+          <button className="filename" title={`${plan.name}: open another project (Ctrl + O)`} onClick={props.onSwitchProject}>
+            <span>{plan.name}</span> ▾
+          </button>
         )}
       </div>
 
@@ -262,81 +224,6 @@ export default function Toolbar(props: ToolbarProps) {
         {modeButton('quickArea', 'Quick Area', <AreaIcon />, 'Click inside a room for a rough square footage (A)')}
         {modeButton('openings', 'Openings', <DoorIcon />, 'Click doors and windows to deduct them (O)')}
         {modeButton('count', 'Count', <CountIcon />, 'Box one symbol to count every copy on the page (K)')}
-      </div>
-
-      <div className="tb-group">
-        <select
-          className="preset-select"
-          disabled={!plan}
-          value=""
-          title="If the plan says its scale, pick it here — no measuring needed"
-          onChange={(e) => {
-            if (e.target.value === 'custom') {
-              props.onCustomScale();
-              return;
-            }
-            if (e.target.value === 'area') {
-              props.onScaleArea?.();
-              return;
-            }
-            const preset = SCALE_PRESETS.find((p) => p.id === e.target.value);
-            if (preset) props.onPresetSelect(preset.ratio);
-          }}
-        >
-          <option value="" disabled>
-            Common scales…
-          </option>
-          {SCALE_PRESETS.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.label}
-            </option>
-          ))}
-          <option value="custom">Custom…</option>
-          {props.onScaleArea && <option value="area">Box a drawing at another scale…</option>}
-        </select>
-        <button
-          className={`tool ${props.panelOpen ? 'active' : ''}`}
-          disabled={!plan}
-          onClick={props.onTogglePanel}
-          title="Show the measurements list for this page"
-        >
-          <ListIcon />
-          <span className="tb-label">Measurements</span>
-          {plan && <span>{` (${props.measureCount})`}</span>}
-        </button>
-        {props.toolTabs && (
-          <span className="tool-tabs" role="tablist" aria-label="Tools">
-            {props.toolTabs.map((t) => (
-              <button
-                key={t.id}
-                role="tab"
-                aria-selected={t.id === props.activeToolId}
-                aria-label={t.short ? t.name : undefined}
-                className={t.id === props.activeToolId ? 'active' : ''}
-                title={`Price this job with ${t.name}`}
-                onClick={() => props.onToolTab?.(t.id)}
-              >
-                {t.short ?? t.name}
-              </button>
-            ))}
-          </span>
-        )}
-        <button className="tool" disabled={!plan} onClick={props.onOpenQuote} title={props.mainTitle ?? 'See your quote'}>
-          <QuoteIcon />
-          <span className="tb-main-label">{props.mainLabel ?? 'Quote'}</span>
-        </button>
-        <button className="tool" disabled={!plan} onClick={props.onOpenPages} title="Choose which pages to work on">
-          <PagesIcon />
-          <span className="tb-label">Pages</span>
-        </button>
-        <button
-          className="tool"
-          onClick={props.onOpenPriceBook}
-          title={props.settingsTitle ?? 'Your rates — labour, paint, markup'}
-          aria-label="Price book"
-        >
-          <DollarIcon />
-        </button>
       </div>
 
       <div className="tb-group">
@@ -418,66 +305,79 @@ export default function Toolbar(props: ToolbarProps) {
         </button>
       </div>
 
-      <div className="tb-group zoom-cluster">
-        <button className="tool" disabled={!plan} onClick={props.onZoomOut} title="Zoom out (−)" aria-label="Zoom out">
-          <ZoomOutIcon />
+      <div className="tb-group">
+        <select
+          className="preset-select"
+          disabled={!plan}
+          value=""
+          title="If the plan says its scale, pick it here — no measuring needed"
+          onChange={(e) => {
+            if (e.target.value === 'custom') {
+              props.onCustomScale();
+              return;
+            }
+            if (e.target.value === 'area') {
+              props.onScaleArea?.();
+              return;
+            }
+            const preset = SCALE_PRESETS.find((p) => p.id === e.target.value);
+            if (preset) props.onPresetSelect(preset.ratio);
+          }}
+        >
+          <option value="" disabled>
+            Common scales…
+          </option>
+          {SCALE_PRESETS.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.label}
+            </option>
+          ))}
+          <option value="custom">Custom…</option>
+          {props.onScaleArea && <option value="area">Box a drawing at another scale…</option>}
+        </select>
+        <button
+          className={`tool ${props.panelOpen ? 'active' : ''}`}
+          disabled={!plan}
+          onClick={props.onTogglePanel}
+          title="Show the measurements list for this page"
+        >
+          <ListIcon />
+          <span className="tb-label">Measurements</span>
+          {plan && <span>{` (${props.measureCount})`}</span>}
         </button>
-        <span className="zoom-pct">{plan ? `${Math.round(props.zoom * 100)}%` : '—'}</span>
-        <button className="tool" disabled={!plan} onClick={props.onZoomIn} title="Zoom in (+)" aria-label="Zoom in">
-          <ZoomInIcon />
+        {props.toolTabs && (
+          <span className="tool-tabs" role="tablist" aria-label="Tools">
+            {props.toolTabs.map((t) => (
+              <button
+                key={t.id}
+                role="tab"
+                aria-selected={t.id === props.activeToolId}
+                aria-label={t.short ? t.name : undefined}
+                className={t.id === props.activeToolId ? 'active' : ''}
+                title={`Price this job with ${t.name}`}
+                onClick={() => props.onToolTab?.(t.id)}
+              >
+                {t.short ?? t.name}
+              </button>
+            ))}
+          </span>
+        )}
+        <button className="tool" disabled={!plan} onClick={props.onOpenQuote} title={props.mainTitle ?? 'See your quote'}>
+          <QuoteIcon />
+          <span className="tb-main-label">{props.mainLabel ?? 'Quote'}</span>
+        </button>
+        <button className="tool" disabled={!plan} onClick={props.onOpenPages} title="Choose which pages to work on">
+          <PagesIcon />
+          <span className="tb-label">Pages</span>
         </button>
         <button
-          className={`tool${props.viewLocked ? ' active lock-on' : ''}`}
-          disabled={!plan}
-          onClick={props.onToggleViewLock}
-          aria-pressed={!!props.viewLocked}
-          aria-label={props.viewLocked ? 'Unlock the page' : 'Lock the page'}
-          title={
-            props.viewLocked
-              ? 'Page locked: scrolling and dragging won’t move it. Click to unlock (L)'
-              : 'Lock the page so scrolling or dragging can’t move or zoom it (L)'
-          }
+          className="tool"
+          onClick={props.onOpenPriceBook}
+          title={props.settingsTitle ?? 'Your rates — labour, paint, markup'}
+          aria-label="Price book"
         >
-          {props.viewLocked ? <LockIcon /> : <UnlockIcon />}
+          <DollarIcon />
         </button>
-        <div className="fit-wrap" ref={fitRef}>
-          <button
-            className="tool"
-            disabled={!plan}
-            onClick={() => setFitOpen((v) => !v)}
-            title="Fit the page on screen"
-          >
-            <FitIcon /> <span><span className="tb-label">Fit </span>▾</span>
-          </button>
-          {fitOpen && (
-            <div className="fit-menu">
-              <button
-                onClick={() => {
-                  setFitOpen(false);
-                  props.onFitPage();
-                }}
-              >
-                See whole page
-              </button>
-              <button
-                onClick={() => {
-                  setFitOpen(false);
-                  props.onFitWidth();
-                }}
-              >
-                Fit width
-              </button>
-              <button
-                onClick={() => {
-                  setFitOpen(false);
-                  props.onRotatePage();
-                }}
-              >
-                Rotate page 90°
-              </button>
-            </div>
-          )}
-        </div>
       </div>
 
       <div className="tb-group tb-right">

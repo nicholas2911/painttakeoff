@@ -66,6 +66,8 @@ export function LengthBoxes(props: {
     else parsed = parseLengthToMeters(t, 'metric');
   }
   const valid = parsed !== null && parsed > 0;
+  // Metres typed in the millimetres box would set a scale 1000 times off.
+  const metresTyped = props.units === 'metric' && valid && (parsed as number) < 0.05 && /^[\d.,\s]+$/.test(mmText);
 
   useEffect(() => {
     props.onValue(valid ? parsed : null);
@@ -104,7 +106,7 @@ export function LengthBoxes(props: {
         </div>
       ) : (
         <div className="boxes-row">
-          <label className="length-box wide">
+          <label className="length-box wide" key="mm">
             <input
               autoFocus
               value={mmText}
@@ -134,6 +136,11 @@ export function LengthBoxes(props: {
                   (parsed as number).toFixed(3),
                 )} m)`}
       </div>
+      {metresTyped && (
+        <div className="parse-warn" role="alert">
+          That’s only {parseFloat(mmText)} mm. If you mean metres, type {parseFloat(mmText)} m.
+        </div>
+      )}
       <button type="button" className="unit-switch" onClick={props.onSwitchUnits}>
         {props.units === 'imperial' ? 'Work in meters instead' : 'Work in feet & inches instead'}
       </button>
@@ -399,6 +406,7 @@ export function ShortcutsModal(props: { onClose(): void }) {
         ['←  →  (or Page Up / Page Down)', 'Previous / next page'],
         ['Home · End', 'First / last page'],
         ['G (or Ctrl + G)', 'Go to a sheet by number or name'],
+        ['Ctrl + O', 'Open another project'],
       ],
     ],
     [

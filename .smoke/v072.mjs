@@ -189,7 +189,6 @@ await page.screenshot({ path: 'v072-presets.png' });
 await page.reload({ waitUntil: 'networkidle' });
 await page.waitForSelector('.dash-card', { timeout: 15000 });
 await page.locator('.dash-card').first().click();
-await page.getByRole('button', { name: 'Open project' }).click();
 await page.waitForFunction(() => document.querySelector('.pdf-canvas')?.width > 400, null, { timeout: 60000 });
 await page.fill('.page-input', '5'); // scale lives on page 5 — Measure is blocked elsewhere
 await page.locator('.page-input').blur();

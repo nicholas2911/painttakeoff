@@ -4,18 +4,22 @@
  * add-ons, invoices, paint codes, notes. For backing up, or moving a job to
  * another computer.
  */
-import { deletePdfBytes, keysNaming, loadPdfBytes, loadProjects, savePdfBytes, saveProjects, type ProjectMeta } from './projectStore';
+import { filesOf } from './planFiles';
+import { deletePdfBytes, keysNaming, knownThumbs, loadPdfBytes, loadProjects, newId, readThumbs, savePdfBytes, saveProjects, saveThumbs, type ProjectMeta } from './projectStore';
 
 export const PROJECT_EXT = '.ptproj';
 const FORMAT = 'painttakeoff-project';
 
 export interface ProjectFile {
   format: typeof FORMAT;
-  version: 1;
+  /** 2 when there is more than one PDF, so an older app says to update. */
+  version: 1 | 2;
   exportedAt: number;
   project: ProjectMeta;
   /** The plan PDF, base64. */
   pdf: string;
+  /** Its other PDFs. */
+  more?: { key: string; pdf: string }[];
   /** Saved rows (localStorage key → value) that belong to this project. */
   data: Record<string, string>;
 }
@@ -40,12 +44,31 @@ function fromBase64(b64: string): ArrayBuffer {
   return out.buffer;
 }
 
+/** A file bigger than this can't be read back in one go. */
+const MOST_BYTES = 350 * 1024 * 1024;
+
 export async function exportProject(p: ProjectMeta): Promise<Blob> {
-  const pdf = await loadPdfBytes(p.id);
-  if (!pdf) throw new Error('The plan PDF for this project is missing.');
+  const files = filesOf(p);
+  const pdfs: ArrayBuffer[] = [];
+  for (const f of files) {
+    const bytes = await loadPdfBytes(f.key);
+    if (!bytes) throw new Error('The plan PDF for this project is missing.');
+    pdfs.push(bytes);
+  }
+  if (pdfs.reduce((sum, b) => sum + b.byteLength, 0) > MOST_BYTES) throw new Error('The PDFs in this project are too big for one backup file.');
+  await readThumbs([p.id]).catch(() => {});
   const data: Record<string, string> = {};
   for (const k of projectKeys(p)) data[k] = localStorage.getItem(k) ?? '';
-  const file: ProjectFile = { format: FORMAT, version: 1, exportedAt: Date.now(), project: p, pdf: toBase64(pdf), data };
+  const file: ProjectFile = {
+    format: FORMAT,
+    version: files.length > 1 ? 2 : 1,
+    exportedAt: Date.now(),
+    // A lone PDF goes under the project's own id, where an older app looks.
+    project: { ...p, files: files.length > 1 ? files : [{ ...files[0], key: p.id }], thumbDataUrl: knownThumbs().get(p.id) ?? p.thumbDataUrl },
+    pdf: toBase64(pdfs[0]),
+    data,
+  };
+  if (files.length > 1) file.more = files.slice(1).map((f, i) => ({ key: f.key, pdf: toBase64(pdfs[i + 1]) }));
   return new Blob([JSON.stringify(file)], { type: 'application/json' });
 }
 
@@ -66,15 +89,8 @@ export function downloadBlob(blob: Blob, fileName: string): void {
   window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
 
-export interface ImportPlan {
-  file: ProjectFile;
-  /** A project here already uses the same plan PDF: its measurements are
-   *  shared by plan, so importing replaces them. */
-  samePlanAs: ProjectMeta | null;
-}
-
 /** Read and check a .ptproj file (nothing is written yet). */
-export async function readProjectFile(f: Blob): Promise<ImportPlan> {
+export async function readProjectFile(f: Blob): Promise<ProjectFile> {
   let parsed: ProjectFile;
   try {
     parsed = JSON.parse(await f.text());
@@ -84,39 +100,51 @@ export async function readProjectFile(f: Blob): Promise<ImportPlan> {
   if (parsed?.format !== FORMAT || !parsed.project?.fingerprint || !Array.isArray(parsed.project.pages) || typeof parsed.pdf !== 'string') {
     throw new Error('That file isn’t a PaintTakeoff project.');
   }
-  if (parsed.version > 1) throw new Error('That project was saved by a newer PaintTakeoff — update the app first.');
-  const samePlanAs = loadProjects().find((p) => p.fingerprint === parsed.project.fingerprint) ?? null;
-  return { file: parsed, samePlanAs };
+  if (parsed.version > 2) throw new Error('That project was saved by a newer PaintTakeoff — update the app first.');
+  const missing = (parsed.project.files ?? []).slice(1).some((x) => !parsed.more?.some((m) => m.key === x.key && typeof m.pdf === 'string'));
+  if (missing) throw new Error('One of that backup’s PDFs is missing from the file.');
+  return parsed;
 }
 
-/** Write an imported project in as a new project (its own id). */
-export async function applyProjectImport(plan: ImportPlan, newId: string): Promise<ProjectMeta> {
-  const { file } = plan;
+/** Write an imported project in as a new project (its own id, and its own
+ *  measurements: a project here made from the same PDF isn't touched). */
+export async function applyProjectImport(file: ProjectFile, id: string): Promise<ProjectMeta> {
   const oldId = file.project.id;
-  const names = new Set(loadProjects().map((p) => p.name));
+  const oldPrint = file.project.fingerprint;
+  const here = loadProjects();
+  const fingerprint = here.some((p) => p.fingerprint === oldPrint) ? `p-${newId()}` : oldPrint;
+  const renamed = (key: string) =>
+    key
+      .split(':')
+      .map((part) => (part === oldId ? id : part === oldPrint ? fingerprint : part))
+      .join(':');
+  const names = new Set(here.map((p) => p.name));
   let name = file.project.name || 'Imported project';
   if (names.has(name)) name = `${name} (imported)`;
-  const meta: ProjectMeta = { ...file.project, id: newId, name, modifiedAt: Date.now() };
-  await savePdfBytes(newId, fromBase64(file.pdf));
-  // All of it or none: half a backup over another project's measurements
-  // would be worse than either.
-  const before = new Map<string, string | null>();
+  // Older backups carry the picture in the project; it lives elsewhere now.
+  const { thumbDataUrl, ...project } = file.project;
+  const files = project.files?.map((f) => ({ ...f, key: renamed(f.key) }));
+  const meta: ProjectMeta = { ...project, id, name, fingerprint, files, modifiedAt: Date.now() };
+  const pdfs: [string, string][] = [[files?.[0]?.key ?? id, file.pdf], ...(file.more ?? []).map((m): [string, string] => [renamed(m.key), m.pdf])];
+  // All of it or none.
+  const written: string[] = [];
   try {
+    for (const [key, pdf] of pdfs) await savePdfBytes(key, fromBase64(pdf));
     for (const [k, v] of Object.entries(file.data ?? {})) {
       if (!k.startsWith('pt:v1:') || typeof v !== 'string') continue;
-      const key = k
-        .split(':')
-        .map((part) => (part === oldId ? newId : part))
-        .join(':');
-      before.set(key, localStorage.getItem(key));
+      const key = renamed(k);
+      // Only this project's own rows, whatever else the file may hold.
+      if (!key.split(':').some((part) => part === id || part === fingerprint)) continue;
+      // A row left by a deleted project is replaced; anything else is new.
+      written.push(key);
       localStorage.setItem(key, v);
     }
     if (!saveProjects([meta, ...loadProjects()])) throw new Error('full');
   } catch {
-    for (const key of before.keys()) localStorage.removeItem(key);
-    for (const [key, v] of before) if (v !== null) localStorage.setItem(key, v);
-    await deletePdfBytes(newId).catch(() => {});
+    for (const key of written) localStorage.removeItem(key);
+    for (const [key] of pdfs) await deletePdfBytes(key).catch(() => {});
     throw new Error('There isn’t enough room to open that backup. Delete old projects from Home, then try again.');
   }
+  if (thumbDataUrl) await saveThumbs([[id, thumbDataUrl]]).catch(() => {});
   return meta;
 }

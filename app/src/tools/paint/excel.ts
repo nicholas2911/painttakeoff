@@ -1,3 +1,4 @@
+import { showPercent } from '../../measure/units';
 import * as XLSX from 'xlsx';
 import type { PaintOrderLine } from './materials';
 import { openingFacesM2, wallSides, type Measurement, type OpeningMeasurement } from '../../measure/measureStore';
@@ -164,10 +165,10 @@ function quoteRows(quote: Quote, pb: PriceBook, addOns: AddOnPriced[]): Cell[][]
       : []),
     ...exteriorLines(quote.exterior, pb).map((l) => [`${l.label} (outside)`, +l.qty.toFixed(1), l.unit, '', '', money(l.cost), money(l.price)]),
     ...(quote.sundriesCost > 0
-      ? [[`Sundries (${(pb.sundriesPct * 100).toFixed(0)}% of paint)`, '', '', '', '', money(quote.sundriesCost), money(quote.sundriesCost * (1 + pb.margin))]]
+      ? [[`Sundries (${showPercent(pb.sundriesPct)} of paint)`, '', '', '', '', money(quote.sundriesCost), money(quote.sundriesCost * (1 + pb.margin))]]
       : []),
     ...(quote.overheadCost > 0
-      ? [[`Overhead (${(pb.overheadPct * 100).toFixed(0)}% of cost)`, '', '', '', '', money(quote.overheadCost), money(quote.overheadCost * (1 + pb.margin))]]
+      ? [[`Overhead (${showPercent(pb.overheadPct)} of cost)`, '', '', '', '', money(quote.overheadCost), money(quote.overheadCost * (1 + pb.margin))]]
       : []),
     [],
     ['MEASURED TOTAL', '', '', `${quote.totalHours.toFixed(2)} hr`, `${quote.totalGallons.toFixed(2)} gal`, money(quote.totalCost), money(quote.totalPrice)],

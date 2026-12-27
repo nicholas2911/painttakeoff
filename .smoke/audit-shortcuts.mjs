@@ -75,14 +75,14 @@ const backdrops = () => page.locator('.modal-backdrop').count();
 const modalsDesc = () => page.evaluate(() => [...document.querySelectorAll('.modal-backdrop > div')].map((e) => e.className.split(' ').slice(0, 2).join('.')).join(',') || 'none');
 const panelVis = () => page.locator('.measure-panel').isVisible().catch(() => false);
 const canvasPos = async () => { const b = await page.locator('.pdf-canvas').boundingBox(); return b ? `${Math.round(b.x)},${Math.round(b.y)}` : 'none'; };
-const toastText = async () => (await page.locator('.toast').textContent().catch(() => '')) ?? '';
+const toastText = async () => (await page.locator('.toast').textContent({ timeout: 1500 }).catch(() => '')) ?? '';
 const active = () => page.evaluate(() => { const a = document.activeElement; return a ? `${a.tagName.toLowerCase()}${a.className ? '.' + String(a.className).split(' ')[0] : ''}${a.type ? `[${a.type}]` : ''}` : 'none'; });
-const drawing = async () => /total so far/.test((await page.locator('.step-bar').textContent().catch(() => '')) ?? '');
+const drawing = async () => /total so far/.test((await page.locator('.step-bar').textContent({ timeout: 1500 }).catch(() => '')) ?? '');
 const blurAll = () => page.evaluate(() => (document.activeElement)?.blur?.());
 const closeAll = async () => {
   for (let i = 0; i < 4 && (await backdrops()); i++) {
     const close = page.locator('.modal-backdrop').last().getByRole('button', { name: /^(Close|Cancel|Got it|Done)$/ }).first();
-    if (await close.count()) await close.click().catch(() => {});
+    if (await close.count()) await close.click({ timeout: 1500 }).catch(() => {});
     else await press('Escape');
     await sleep(200);
   }
@@ -108,7 +108,7 @@ await section('Esc on the New project form', async () => {
   await blurAll();
   await press('Escape');
   check('Esc closes the New project form (focus on page)', (await page.locator('.modal .np-input.big').count()) === 0);
-  await page.locator('.modal .np-input.big').focus().catch(() => {});
+  await page.locator('.modal .np-input.big').focus({ timeout: 1500 }).catch(() => {});
   await press('Escape');
   check('Esc closes the New project form (focus in the name box)', (await page.locator('.modal .np-input.big').count()) === 0);
 });
@@ -140,7 +140,7 @@ await page.locator('.preset-select').focus();
 await page.selectOption('.preset-select', '1:75');
 await page.waitForSelector('.modal');
 await skipDoubleCheck(page);
-await page.locator('.step-bar button', { hasText: 'No thanks' }).click().catch(() => {});
+await page.locator('.step-bar button', { hasText: 'No thanks' }).click({ timeout: 1500 }).catch(() => {});
 await sleep(300);
 await closeAll();
 const box = await page.locator('.viewer canvas').first().boundingBox();
@@ -367,7 +367,7 @@ await section('Quick Area: A, Enter keeps, Esc throws away', async () => {
   await sleep(400);
   await press('Escape', 300);
   check('Esc throws the room away (card closes, card hint says so)', (await page.locator('.qa-card').count()) === 0, 'card still open');
-  await page.locator('.qa-card').getByRole('button', { name: 'Cancel' }).click().catch(() => {});
+  await page.locator('.qa-card').getByRole('button', { name: 'Cancel' }).click({ timeout: 1500 }).catch(() => {});
   // keep-going checkbox steals focus, Enter no longer keeps the room
   await clickAt(0.375, 0.268);
   await page.waitForSelector('.qa-card', { timeout: 15000 }).catch(() => {});
@@ -380,7 +380,7 @@ await section('Quick Area: A, Enter keeps, Esc throws away', async () => {
     await press('Enter', 500);
     check('after ticking "Keep going", Enter still keeps the room', (await n5()) === c1 + 1, `focus ${await active()}`);
   }
-  await page.locator('.qa-card').getByRole('button', { name: 'Cancel' }).click().catch(() => {});
+  await page.locator('.qa-card').getByRole('button', { name: 'Cancel' }).click({ timeout: 1500 }).catch(() => {});
   // keep-going ON: the hint says "Esc throws it away"
   await clickAt(0.375, 0.268);
   await page.waitForSelector('.qa-card', { timeout: 15000 }).catch(() => {});
@@ -393,7 +393,7 @@ await section('Quick Area: A, Enter keeps, Esc throws away', async () => {
     check('keep going on: Esc throws the room away (as the hint says)', (await page.locator('.qa-card').count()) === 0, hint.slice(0, 70));
     if (await kg.count()) { await kg.click(); await blurAll(); }
   }
-  await page.locator('.qa-card').getByRole('button', { name: 'Cancel' }).click().catch(() => {});
+  await page.locator('.qa-card').getByRole('button', { name: 'Cancel' }).click({ timeout: 1500 }).catch(() => {});
   // typing in the room name
   await clickAt(0.375, 0.268);
   await page.waitForSelector('.qa-card', { timeout: 15000 }).catch(() => {});
@@ -406,7 +406,7 @@ await section('Quick Area: A, Enter keeps, Esc throws away', async () => {
     await press('Enter', 500);
     check('Enter in the room name keeps the room', (await n5()) === c2 + 1, `${c2}→${await n5()}`);
   }
-  await page.locator('.qa-card').getByRole('button', { name: 'Cancel' }).click().catch(() => {});
+  await page.locator('.qa-card').getByRole('button', { name: 'Cancel' }).click({ timeout: 1500 }).catch(() => {});
   await blurAll();
   await press('v');
 });
@@ -426,7 +426,7 @@ await section('focus traps: checkbox / select / toolbar button', async () => {
   await press('q', 300);
   check('…Q still opens the quote with that checkbox focused', (await backdrops()) === 1);
   await closeAll();
-  await both.click().catch(() => {});
+  await both.click({ timeout: 1500 }).catch(() => {});
   await blurAll();
   await press('v');
   // Measurements list: a select keeps focus; arrows then change its value
@@ -705,17 +705,17 @@ await section('undo after reopening the project', async () => {
   await page.reload({ waitUntil: 'networkidle' });
   await page.waitForSelector('.dash-card', { timeout: 15000 });
   // dashboard: card sheet + delete confirm
-  await page.locator('.dash-card').first().click();
+  await page.locator('.dash-menu').first().click();
   await page.getByRole('button', { name: 'Open project' }).waitFor();
   await press('Escape');
   check('Esc closes the project card sheet', (await backdrops()) === 0);
   await closeAll();
-  await page.locator('.dash-card').first().click();
+  await page.locator('.dash-menu').first().click();
   await page.getByRole('button', { name: 'Delete project' }).click();
   await sleep(200);
   await press('Escape');
   check('Esc closes Delete project? (without deleting)', (await backdrops()) === 0 && (await page.locator('.dash-card').count()) === 1);
-  await page.locator('.modal').getByRole('button', { name: 'Cancel' }).click().catch(() => {});
+  await page.locator('.modal').getByRole('button', { name: 'Cancel' }).click({ timeout: 1500 }).catch(() => {});
   await sleep(200);
   await closeAll();
   if (await page.locator('.dash-search').count()) {
@@ -725,7 +725,6 @@ await section('undo after reopening the project', async () => {
     await page.locator('.dash-search').fill('');
   } else console.log('SKIP  dashboard search (only shown with more than 6 projects)');
   await page.locator('.dash-card').first().click();
-  await page.getByRole('button', { name: 'Open project' }).click();
   await page.waitForFunction(() => document.querySelector('.pdf-canvas')?.width > 400, null, { timeout: 60000 });
   await sleep(500);
   if ((await pageNo()) !== '5') {

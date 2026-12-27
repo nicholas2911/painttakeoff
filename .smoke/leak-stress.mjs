@@ -11,7 +11,9 @@ import fs from 'node:fs';
 
 const EXE =
   (await import('./chrome.mjs')).chromePath();
-const APP = 'http://localhost:5199/';
+const ONLY = process.argv.find((a) => a.startsWith('--only='))?.slice(7);
+const ROUNDS = Number(process.argv.find((a) => a.startsWith('--rounds='))?.slice(9) ?? 0);
+const APP = process.argv.find((a) => a.startsWith('--url='))?.slice(6) ?? 'http://localhost:5199/';
 const PDF = 'C:/Users/Nicholas/Desktop/coding/paint-takeoff/friend-examples/2 Drawings - Architectural.pdf';
 
 // Playwright's waitForSelector returns element handles that keep DOM alive
@@ -29,7 +31,6 @@ async function openPdf(page, pdfPath) {
 async function reopenProject(page) {
   await page.locator('.dash-card').first().waitFor({ timeout: 15000 });
   await page.locator('.dash-card').first().click();
-  await page.getByRole('button', { name: 'Open project' }).click();
   await page.waitForFunction(() => document.querySelector('.pdf-canvas')?.width > 400, null, { timeout: 60000 });
   await page.waitForTimeout(500);
 }
@@ -74,6 +75,8 @@ const fmt = (r) => `heap ${r.heapMB.toFixed(1)} MB · ${r.nodes} nodes · ${r.li
 
 /** Run `round` N times; the steady-state growth is last minus round 1. */
 async function scenario(name, rounds, round, { heapMB = 8, nodes = 300, listeners = 30 } = {}) {
+  if (ONLY && !name.includes(ONLY)) return;
+  if (ROUNDS) rounds = ROUNDS;
   const rows = [];
   for (let i = 0; i < rounds; i++) {
     await round(i);
@@ -82,7 +85,9 @@ async function scenario(name, rounds, round, { heapMB = 8, nodes = 300, listener
   }
   const first = rows[0];
   const last = rows[rows.length - 1];
-  const grow = { heapMB: last.heapMB - first.heapMB, nodes: last.nodes - first.nodes, listeners: last.listeners - first.listeners };
+  // Memory goes up and down by itself: something kept shows as a rising low.
+  const low = Math.min(...rows.slice(Math.ceil(rows.length / 2)).map((r) => r.heapMB));
+  const grow = { heapMB: low - first.heapMB, nodes: last.nodes - first.nodes, listeners: last.listeners - first.listeners };
   check(`${name}: heap steady (+${grow.heapMB.toFixed(1)} MB over ${rounds - 1} rounds, limit ${heapMB})`, grow.heapMB <= heapMB);
   check(`${name}: DOM nodes steady (+${grow.nodes})`, grow.nodes <= nodes);
   check(`${name}: event listeners steady (+${grow.listeners})`, grow.listeners <= listeners);
@@ -91,6 +96,7 @@ async function scenario(name, rounds, round, { heapMB = 8, nodes = 300, listener
 await page.goto(APP, { waitUntil: 'networkidle' });
 await page.evaluate((seed) => {
   localStorage.clear();
+  localStorage.setItem('pt:v1:panel-open', '1');
   for (const [k, v] of Object.entries(seed)) localStorage.setItem(k, JSON.stringify(v));
 }, seed);
 await page.reload({ waitUntil: 'networkidle' });
@@ -112,8 +118,8 @@ await gotoPage(5);
 await page.getByRole('button', { name: 'Quick Area' }).click();
 await scenario('Quick Area click + cancel ×5', 4, async () => {
   for (let k = 0; k < 5; k++) {
-    await page.mouse.click(620 + k * 4, 400);
-    await page.locator('.qa-card').first().waitFor({ timeout: 30000 });
+    await page.mouse.click(420 + k * 4, 540); // the big open room
+    await page.locator('.qa-card').first().waitFor({ timeout: 12000 }).catch(async (e) => { await page.screenshot({ path: '.leak-fail.png' }); throw e; });
     await page.getByRole('button', { name: 'Cancel' }).click();
     await page.waitForTimeout(150);
   }

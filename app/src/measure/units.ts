@@ -165,3 +165,8 @@ export function formatArea(m2: number, units: UnitSystem): string {
   if (units === 'metric') return `${m2.toFixed(1)} m²`;
   return `${Math.round(m2 * SQFT_PER_M2).toLocaleString()} sq ft`;
 }
+
+/** A share as people typed it: 0.125 is "12.5%", not "13%". */
+export function showPercent(share: number): string {
+  return `${parseFloat((share * 100).toFixed(2))}%`;
+}

@@ -159,7 +159,6 @@ check('one tool left works on its own', (await names()).startsWith('Electrical,M
 await reopen();
 async function reopen() {
   await page.locator('.dash-card').first().click();
-  await btn('Open project').click();
   await page.waitForFunction(() => document.querySelector('.pdf-canvas')?.width > 400);
 }
 check('…its plan opens too', (await page.locator('.trade-bar, .toolbar').count()) > 0);

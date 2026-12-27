@@ -239,7 +239,7 @@ for (const sc of SCENARIOS) {
   const pid = await page.evaluate(() => JSON.parse(localStorage.getItem('pt:v1:projects') ?? '[]')[0]?.id);
   await page.reload({ waitUntil: 'networkidle' });
   await page.waitForSelector('.dash-card', { timeout: 15000 });
-  await page.locator('.dash-card').first().click();
+  await page.locator('.dash-menu').first().click();
   await page.getByRole('button', { name: 'Delete project' }).first().click();
   await page.locator('.modal').getByRole('button', { name: 'Delete project' }).click();
   await page.waitForTimeout(600);

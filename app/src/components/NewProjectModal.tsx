@@ -3,14 +3,18 @@ import { useState } from 'react';
 import { FolderIcon } from './icons';
 import { describeTemplate, loadTemplates } from '../templates';
 
+const nameFrom = (files: File[]) => files[0]?.name.replace(/\.pdf$/i, '') ?? '';
+
 /** New project: name / company / notes / the plan PDF. One calm modal.
  *  In edit mode (existing project), the PDF section is hidden. */
 export default function NewProjectModal(props: {
-  file: File | null;
+  /** The plan PDFs picked so far. */
+  files: File[];
   /** The trade it opens in, when there is more than one. */
   trade?: string;
   edit?: { name: string; company: string; notes: string };
   onPickFile(): void;
+  onRemoveFile?(index: number): void;
   onCancel(): void;
   onCreate(name: string, company: string, notes: string, templateId?: string): void;
 }) {
@@ -18,9 +22,9 @@ export default function NewProjectModal(props: {
   const [templates] = useState(() => loadTemplates());
   const [templateId, setTemplateId] = useState('');
   const picked = templates.find((t) => t.id === templateId);
-  const [name, setName] = useState(() =>
-    props.edit ? props.edit.name : props.file ? props.file.name.replace(/\.pdf$/i, '') : '',
-  );
+  // Until it is typed in, the name follows the first PDF.
+  const [typed, setTyped] = useState<string | null>(props.edit?.name ?? null);
+  const name = typed ?? nameFrom(props.files);
   const [company, setCompany] = useState(props.edit?.company ?? '');
   const [notes, setNotes] = useState(props.edit?.notes ?? '');
   const editing = !!props.edit;
@@ -37,7 +41,7 @@ export default function NewProjectModal(props: {
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            if (name.trim() && (editing || props.file))
+            if (name.trim() && (editing || props.files.length))
               props.onCreate(name.trim(), company.trim(), notes.trim(), templateId || undefined);
           }}
         >
@@ -48,7 +52,7 @@ export default function NewProjectModal(props: {
               className="np-input big"
               value={name}
               placeholder="e.g. Summerville Pines repaint"
-              onChange={(e) => setName(e.target.value)}
+              onChange={(e) => setTyped(e.target.value)}
             />
           </label>
           <label className="np-field">
@@ -86,20 +90,27 @@ export default function NewProjectModal(props: {
           )}
           {!editing && (
           <div className="np-file">
-            {props.file ? (
-              <span className="np-file-name">📄 {props.file.name}</span>
-            ) : (
-              <button type="button" className="tool" onClick={props.onPickFile}>
-                <FolderIcon /> Pick the plan PDF
-              </button>
-            )}
+            {props.files.map((file, i) => (
+              <span className="np-file-row" key={`${file.name}:${file.size}:${i}`}>
+                <span className="np-file-name" title={file.name}>📄 {file.name}</span>
+                <button type="button" className="unit-switch" aria-label={`Take out ${file.name}`} onClick={() => props.onRemoveFile?.(i)}>
+                  Take out
+                </button>
+              </span>
+            ))}
+            <button type="button" className="tool" onClick={props.onPickFile}>
+              <FolderIcon /> {props.files.length ? 'Add another PDF' : 'Pick the plan PDF'}
+            </button>
           </div>
+          )}
+          {!editing && !(name.trim() && props.files.length) && (
+            <p className="np-hint np-needs">{props.files.length ? 'Give the project a name to go on.' : 'Pick the plan PDF to go on. You can pick several at once.'}</p>
           )}
           <div className="modal-actions">
             <button type="button" className="tool" onClick={props.onCancel}>
               Cancel
             </button>
-            <button type="submit" className="tool go-button" disabled={!name.trim() || (!editing && !props.file)}>
+            <button type="submit" className="tool go-button" disabled={!name.trim() || (!editing && !props.files.length)}>
               {editing ? 'Save changes' : 'Create project'}
             </button>
           </div>

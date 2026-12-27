@@ -16,11 +16,12 @@ export interface RenderedRegion extends PageRect {
 }
 
 export function rectContains(outer: PageRect, inner: PageRect): boolean {
+  const slack = 0.01; // points: the same edge worked out two ways
   return (
-    inner.qx >= outer.qx &&
-    inner.qy >= outer.qy &&
-    inner.qx + inner.qw <= outer.qx + outer.qw &&
-    inner.qy + inner.qh <= outer.qy + outer.qh
+    inner.qx >= outer.qx - slack &&
+    inner.qy >= outer.qy - slack &&
+    inner.qx + inner.qw <= outer.qx + outer.qw + slack &&
+    inner.qy + inner.qh <= outer.qy + outer.qh + slack
   );
 }
 

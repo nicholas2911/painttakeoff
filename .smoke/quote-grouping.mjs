@@ -246,6 +246,8 @@ await page2.mouse.dblclick(box.x + 700, box.y + 400);
 await page2.waitForTimeout(500);
 // the tip shows once back in idle mode (it never steals the measure bar)
 await page2.getByRole('button', { name: 'Move Around' }).click();
+// the scale question comes first when it is asked; the tip follows it
+await page2.getByRole('button', { name: 'No thanks' }).click({ timeout: 2500 }).catch(() => {});
 await page2.waitForTimeout(300);
 const stepText = await page2.locator('.step-bar').textContent();
 console.log('  step bar after first measurement:', stepText?.trim().slice(0, 140));

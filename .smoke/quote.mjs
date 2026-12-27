@@ -132,8 +132,7 @@ const labourReset = await page.locator('.pb-field', { hasText: 'Loaded labour ra
 check('reset restores 55', labourReset === '55');
 await page.getByRole('button', { name: 'Done' }).click();
 
-// reopen the plan after the reload
-await openPdf(page, PDF);
+// (the project is still open: the same PDF again would be a new, empty one)
 await page.fill('.page-input', '5');
 await page.locator('.page-input').blur();
 await page.waitForTimeout(600);

@@ -109,6 +109,9 @@ function EditableMoney(props: {
   );
 }
 
+/** "December 26, 2026", as the estimates print it. */
+const printDate = (ymd: string) => (ymd ? new Date(`${ymd}T12:00`).toLocaleDateString('en-CA', { year: 'numeric', month: 'long', day: 'numeric' }) : '');
+
 /** The invoice maker — a preview that IS the editor. */
 export default function InvoiceView(props: {
   draft: InvoiceDraft;
@@ -169,18 +172,22 @@ export default function InvoiceView(props: {
                 <input
                   type="date"
                   className="inv-date"
+                  aria-label="Date"
                   value={d.date}
                   onChange={(e) => set({ date: e.target.value })}
                 />
+                <span className="inv-date-print">{printDate(d.date)}</span>
               </div>
               <div className="inv-meta-row">
                 <span>Due</span>
                 <input
                   type="date"
                   className="inv-date"
+                  aria-label="Due"
                   value={d.dueDate}
                   onChange={(e) => set({ dueDate: e.target.value })}
                 />
+                <span className="inv-date-print">{printDate(d.dueDate)}</span>
               </div>
             </div>
           </div>
@@ -262,6 +269,7 @@ export default function InvoiceView(props: {
                   <label className="inv-tax-toggle" title={d.taxRows[i].on ? 'Turn this tax off' : 'Turn this tax on'}>
                     <input
                       type="checkbox"
+                      aria-label="Charge this tax"
                       checked={d.taxRows[i].on}
                       onChange={(e) =>
                         set({

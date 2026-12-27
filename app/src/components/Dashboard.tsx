@@ -53,7 +53,9 @@ export default function Dashboard(props: {
   onDismissWhatsNew(): void;
   onNewProject(): void;
   onImportProject(): void;
+  thumbs: ReadonlyMap<string, string>;
   onOpenProject(id: string): void;
+  onProjectMenu(id: string): void;
   onDeleteProject(id: string): void;
   /** The Tools page: what's on, what's coming. */
   onOpenTools(): void;
@@ -176,7 +178,9 @@ export default function Dashboard(props: {
                   className="dash-search"
                   placeholder="Find a project…"
                   value={query}
+                  aria-label="Find a project"
                   onChange={(e) => setQuery(e.target.value)}
+                  onKeyDown={(e) => e.key === 'Escape' && setQuery('')}
                 />
               )}
             </div>
@@ -185,13 +189,22 @@ export default function Dashboard(props: {
                 <div
                   key={p.id}
                   className="dash-card"
-                  onClick={() => props.onOpenProject(p.id)}
+                  // The second click of a double-click can land here from a window that just closed.
+                  onClick={(e) => e.detail < 2 && props.onOpenProject(p.id)}
                   role="button"
                   tabIndex={0}
-                  onKeyDown={(e) => e.key === 'Enter' && props.onOpenProject(p.id)}
+                  onContextMenu={(e) => {
+                    e.preventDefault();
+                    props.onProjectMenu(p.id);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.target !== e.currentTarget || (e.key !== 'Enter' && e.key !== ' ')) return;
+                    e.preventDefault();
+                    props.onOpenProject(p.id);
+                  }}
                 >
-                  {p.thumbDataUrl ? (
-                    <img className="dash-thumb" src={p.thumbDataUrl} alt="" />
+                  {(props.thumbs.get(p.id) ?? p.thumbDataUrl) ? (
+                    <img className="dash-thumb" src={props.thumbs.get(p.id) ?? p.thumbDataUrl} alt="" />
                   ) : (
                     <div className="dash-thumb dash-thumb-empty">PDF</div>
                   )}
@@ -206,6 +219,17 @@ export default function Dashboard(props: {
                     )}
                   </div>
                   <button
+                    className="dash-menu"
+                    title="Quote, back up, rename or delete"
+                    aria-label={`More for ${p.name}`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      props.onProjectMenu(p.id);
+                    }}
+                  >
+                    ⋯
+                  </button>
+                  <button
                     className="mp-trash dash-delete"
                     title="Delete project"
                     aria-label={`Delete ${p.name}`}
@@ -213,8 +237,6 @@ export default function Dashboard(props: {
                       e.stopPropagation();
                       props.onDeleteProject(p.id);
                     }}
-                    // Enter/Space here mean this button, not the card.
-                    onKeyDown={(e) => e.stopPropagation()}
                   >
                     🗑
                   </button>
@@ -276,7 +298,7 @@ export default function Dashboard(props: {
           <span><strong className="dash-tip-label">Tip</strong> {tip}</span>
         </div>
 
-        <p className="dash-footer-hint">…or drag a plan PDF anywhere onto this window.</p>
+        <p className="dash-footer-hint">…or drag plan PDFs anywhere onto this window.</p>
       </div>
     </div>
   );

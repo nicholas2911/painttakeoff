@@ -325,7 +325,6 @@ await page.locator('input[data-testid=import-input]').setInputFiles(backupPath);
 await page.waitForSelector('.dash-card', { timeout: 15000 }).catch(() => {});
 check('Open a backup adds the project on a fresh computer', (await page.locator('.dash-card').count()) === 1);
 await page.locator('.dash-card').first().click();
-await page.getByRole('button', { name: 'Open project' }).click();
 await page.waitForFunction(() => document.querySelector('.pdf-canvas')?.width > 400, null, { timeout: 60000 }).catch(() => {});
 check('…the plan opens', await page.evaluate(() => (document.querySelector('.pdf-canvas')?.width ?? 0) > 400));
 check('…with its measurements', ((await ls(`pt:v1:measure:${fp}:5`)) ?? []).length === nMeasured, String(nMeasured));

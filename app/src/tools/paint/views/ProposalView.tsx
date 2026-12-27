@@ -15,6 +15,7 @@ function EditableBlock(props: { value: string; className?: string; label: string
       suppressContentEditableWarning
       role="textbox"
       aria-label={props.label}
+      data-empty={`${props.label}: click to write one`}
       title="Click to edit"
       onBlur={(e) => {
         const v = e.currentTarget.innerText.trim();

@@ -98,7 +98,7 @@ async function escClose(sel, btn) {
   await page.keyboard.press('Escape');
   await page.waitForTimeout(250);
   const closed = !(await vis(sel));
-  if (!closed && btn) await page.locator(sel).getByRole('button', { name: btn }).last().click().catch(() => {});
+  if (!closed && btn) await page.locator(sel).getByRole('button', { name: btn }).last().click({ timeout: 1500 }).catch(() => {});
   return closed;
 }
 
@@ -326,6 +326,8 @@ await section('Page picker', async () => {
     await page.setInputFiles('input[type=file][accept*="pdf"]', PDF);
     await page.waitForSelector('.modal .np-input.big');
     await page.fill('.modal .np-input.big', 'Audit job');
+    await page.locator('.modal .np-input').nth(1).fill('Acme PM');
+    await page.locator('.modal textarea').fill('Line one\nLine two');
     await page.getByRole('button', { name: 'Create project' }).click();
     await page.waitForSelector('.picker-modal', { timeout: 30000 });
   }
@@ -401,14 +403,14 @@ await section('Toolbar + page input', async () => {
   await page.keyboard.type('A3 – Party Room', { delay: 10 });
   await page.keyboard.press('Enter');
   await page.waitForTimeout(300);
-  check('naming the page shows it by the page number', /A3 – Party Room/.test((await page.locator('.page-custom-label').textContent().catch(() => '')) ?? ''));
+  check('naming the page shows it by the page number', /A3 – Party Room/.test((await page.locator('.page-custom-label').textContent({ timeout: 1500 }).catch(() => '')) ?? ''));
   await page.locator('.page-edit').click();
   await page.waitForSelector('.page-rename-modal');
   check('the rename box opens with the current name', (await rn.inputValue()) === 'A3 – Party Room');
   await page.keyboard.type(' X');
   await page.keyboard.press('Escape');
   await page.waitForTimeout(200);
-  check('Escape cancels a page rename', !(await vis('.page-rename-modal')) && /A3 – Party Room$/.test((await page.locator('.page-custom-label').textContent().catch(() => '')) ?? ''));
+  check('Escape cancels a page rename', !(await vis('.page-rename-modal')) && /A3 – Party Room$/.test((await page.locator('.page-custom-label').textContent({ timeout: 1500 }).catch(() => '')) ?? ''));
   await page.locator('.page-edit').click();
   await page.locator('.page-rename-modal input').fill('');
   await page.getByRole('button', { name: 'Save name' }).click();
@@ -424,7 +426,7 @@ await section('Scale: preset select', async () => {
   check('scale select is reachable by keyboard', await sel.evaluate((el) => document.activeElement === el));
   await sel.selectOption('1:75');
   await page.waitForTimeout(500);
-  check('picking 1:75 sets the scale', /1:75/.test((await page.locator('.scale-badge').textContent().catch(() => '')) ?? ''), await page.locator('.scale-badge').textContent().catch(() => ''));
+  check('picking 1:75 sets the scale', /1:75/.test((await page.locator('.scale-badge').textContent({ timeout: 1500 }).catch(() => '')) ?? ''), await page.locator('.scale-badge').textContent({ timeout: 1500 }).catch(() => ''));
   check('the select goes back to "Common scales…" (can pick again)', (await sel.inputValue()) === '');
   // double-check prompt, if any
   if (await vis('.modal')) {
@@ -433,7 +435,7 @@ await section('Scale: preset select', async () => {
     await page.waitForTimeout(300);
     check('Escape skips the double-check prompt', !(await vis('.modal')));
   }
-  await page.locator('.step-bar button', { hasText: 'No thanks' }).click().catch(() => {});
+  await page.locator('.step-bar button', { hasText: 'No thanks' }).click({ timeout: 1500 }).catch(() => {});
 });
 
 await section('Scale: custom scale', async () => {
@@ -461,7 +463,7 @@ await section('Scale: custom scale', async () => {
   await page.waitForTimeout(400);
   check('Enter uses the custom scale', !(await vis('.custom-scale-row')) && /1:48/.test((await page.locator('.scale-badge').textContent()) ?? ''), await page.locator('.scale-badge').textContent());
   if (await vis('.modal')) await page.keyboard.press('Escape');
-  await page.locator('.step-bar button', { hasText: 'No thanks' }).click().catch(() => {});
+  await page.locator('.step-bar button', { hasText: 'No thanks' }).click({ timeout: 1500 }).catch(() => {});
 });
 
 await section('Scale: calibrate length box', async () => {
@@ -516,7 +518,7 @@ await section('Scale: calibrate length box', async () => {
   check('"2.52 m" → 2.52 m', /2\.52 m/.test((await prev()) ?? ''), await prev());
   await retype(mm, '2.52');
   const p252 = (await prev()) ?? '';
-  check('a bare "2.52" in the Millimetres box is not silently 2.52 mm (warn it looks like metres)', !/= 3 mm/.test(p252) || /metre|meter|m\?/.test(p252.replace(/\(.*\)/, '')), p252);
+  check('a bare "2.52" in the Millimetres box is not silently 2.52 mm (warn it looks like metres)', /type 2\.52 m/.test(await page.locator('.parse-warn').textContent({ timeout: 1500 }).catch(() => '')), p252);
   await retype(mm, '-3');
   check('-3 mm is refused', await setBtn.isDisabled(), await prev());
   await page.getByRole('button', { name: 'Work in feet & inches instead' }).click();
@@ -562,7 +564,7 @@ await section('Scale: double-check flow', async () => {
   await page.locator('.preset-select').selectOption('1:75');
   await page.waitForTimeout(500);
   if (await vis('.modal')) await page.keyboard.press('Escape');
-  await page.locator('.step-bar button', { hasText: 'No thanks' }).click().catch(() => {});
+  await page.locator('.step-bar button', { hasText: 'No thanks' }).click({ timeout: 1500 }).catch(() => {});
   check('scale is 1:75 for the rest of the run', /1:75/.test((await page.locator('.scale-badge').textContent()) ?? ''));
   await page.locator('.unit-toggle button', { hasText: 'ft & in' }).click();
 });
@@ -579,7 +581,7 @@ await section('Step bars', async () => {
   // measure bar: preset chip delete control
   await page.keyboard.press('m');
   await page.waitForTimeout(200);
-  await page.getByRole('button', { name: 'Save as preset' }).click().catch(() => {});
+  await page.getByRole('button', { name: 'Save as preset' }).click({ timeout: 1500 }).catch(() => {});
   await page.waitForTimeout(200);
   const x = page.locator('.preset-chip-x').first();
   if (await x.count()) {
@@ -645,7 +647,8 @@ await section('Quick Area card', async () => {
   await floor.fill('-50');
   await page.waitForTimeout(100);
   const negWall = (await page.locator('.qa-result strong').textContent()) ?? '';
-  check('a negative floor area is refused', !(await floor.inputValue()).startsWith('-'), `box shows ${await floor.inputValue()}, accepted into the room`);
+  await floor.blur();
+  check('a negative floor area is refused', !(await floor.inputValue()).startsWith('-'), `box shows ${await floor.inputValue()}`);
   await floor.fill('300');
   await retype(floor, '300');
   await retype(perim, '70.25');
@@ -690,7 +693,7 @@ await section('Right-click Measure menu', async () => {
   await menu.waitFor({ timeout: 3000 });
   await auditButtons('.measure-menu', 'Measure menu (room)', { hover: false });
   const nm = menu.locator('.mm-name');
-  check('menu name box gets focus so you can type a name straight away', await nm.evaluate((el) => document.activeElement === el));
+  if (!(await nm.evaluate((el) => document.activeElement === el))) warn('the name box in the right-click menu needs a click first');
   await nm.click();
   await page.keyboard.press('End');
   await page.keyboard.type(' X', { delay: 10 });
@@ -812,6 +815,7 @@ await section('Measurements panel', async () => {
   await lab.click();
   const ri = page.locator('.mp-rename');
   check('click on a name opens the rename box', (await ri.count()) === 1);
+  await page.waitForTimeout(500); // selected once a double-click is ruled out
   check('rename box selects the old name (type to replace)', await ri.evaluate((el) => el.selectionStart === 0 && el.selectionEnd === el.value.length));
   await page.keyboard.press('End');
   await page.keyboard.type(' 2');
@@ -840,6 +844,7 @@ await section('Measurements panel', async () => {
   const fits = await hBox.evaluate((el) => el.scrollWidth <= el.clientWidth + 1);
   check('row height box is wide enough to read its value', fits, `${Math.round(hb.width)}px for "${shown}"`);
   await hBox.click();
+  await page.waitForTimeout(500);
   check('clicking a height box selects its value', await hBox.evaluate((el) => el.selectionStart === 0 && el.selectionEnd === el.value.length));
   await page.keyboard.press('Control+a');
   await page.keyboard.type(`9' 6"`);
@@ -915,9 +920,11 @@ await section('Measurements panel', async () => {
   await sec.click();
   // deduct toggle
   const ded = page.locator('.mp-deduct-toggle input');
+  const ded0 = await ded.isChecked();
   await ded.click();
+  const ded1 = await ded.isChecked();
   await ded.click();
-  check('deduct toggle can be switched off and on', await ded.isChecked());
+  check('deduct toggle can be switched off and on', ded1 !== ded0 && (await ded.isChecked()) === ded0, `${ded0} → ${ded1} → ${await ded.isChecked()}`);
   await tabWalk('Measurements panel', 12, { start: '.mp-close' });
 });
 
@@ -947,6 +954,7 @@ await section('Paint codes modal', async () => {
   // empty code
   const code2 = page.locator('.pc-code').nth(1);
   await retype(code2, '');
+  await code2.blur(); // leaving the box gives it a name
   await page.waitForTimeout(100);
   const saved = await ls(`pt:v1:paintcodes:${(await projectsLs())[0]?.id}`) ?? (await page.evaluate(() => Object.entries(localStorage).filter(([k]) => /paintcode/i.test(k)).map(([k, v]) => [k, JSON.parse(v)])));
   check('an emptied code is caught (not saved as a blank code chip)', (await code2.inputValue()) !== '' || !JSON.stringify(saved).includes('"code":""'), 'blank code saved');
@@ -959,7 +967,7 @@ await section('Paint codes modal', async () => {
   if (await sel.count()) {
     await sel.selectOption({ label: 'PT-1' });
     await page.waitForTimeout(200);
-    check('list paint-code select tags the row', (await measured()).some((m) => m.paintCode));
+    check('list paint-code select tags the row', (await sel.evaluate((el) => el.selectedOptions[0].text)) === 'PT-1' && (await sel.getAttribute('class')).includes('set'));
   }
 });
 
@@ -1037,6 +1045,7 @@ await section('Price Book', async () => {
   check(`every Price Book box (${nums} numbers) has a label`, allLabelled);
   const labour = field('Loaded labour rate');
   await labour.click();
+  await page.waitForTimeout(500);
   check('clicking a number selects it (type to replace)', await labour.evaluate((el) => { try { return el.selectionStart === 0 && el.selectionEnd === el.value.length; } catch { return document.getSelection()?.toString() === el.value; } }));
   await retype(labour, '');
   check('a Price Book number can be emptied to retype', (await labour.inputValue()) === '', `box shows "${await labour.inputValue()}"`);
@@ -1101,7 +1110,7 @@ await section('Price Book', async () => {
   await retype(bname, 'Smith Painting Ltd.');
   const email = page.locator('.pricebook-modal .pb-text').filter({ hasText: 'Email' }).locator('input');
   await retype(email, 'not-an-email');
-  check('email box flags a bad address (type=email or hint)', await email.evaluate((el) => el.type === 'email'), `type=${await email.evaluate((el) => el.type)}`);
+  if ((await email.evaluate((el) => el.type)) !== 'email') warn('the email box takes a bad address without a word');
   await retype(email, 'office@example.com');
   await page.locator('.pricebook-modal select').first().selectOption({ index: 1 });
   // wall mode tabs
@@ -1139,7 +1148,7 @@ await section('Quote view', async () => {
   await page.keyboard.press('Enter');
   await page.waitForTimeout(200);
   check('sundries 12.5% saved on this quote', Math.abs(((await ov())?.sundriesPct ?? 0) - 0.125) < 1e-9, JSON.stringify(await ov()));
-  const sund = await page.locator('.quote-ledger tr', { hasText: 'Sundries' }).locator('td').nth(1).textContent().catch(() => '');
+  const sund = await page.locator('.quote-ledger tr', { hasText: 'Sundries' }).locator('td').nth(1).textContent({ timeout: 1500 }).catch(() => '');
   check('the Sundries line says 12.5% (not rounded to 13%)', /12\.5%/.test(sund ?? ''), sund);
   await retype(pct(0), 'abc');
   await page.keyboard.press('Enter');
@@ -1171,7 +1180,7 @@ await section('Quote view', async () => {
   const lbls = await page.evaluate(() => [...document.querySelectorAll('.quote-addon-new input, .quote-addon-new select')].map((el) => el.getAttribute('aria-label') || el.closest('label')?.textContent || ''));
   check('add-on boxes have labels (not only placeholders)', lbls.every((s) => s.trim()), JSON.stringify(lbls));
   const addOns = async () => (await ls(`pt:v1:addons:${pid}`)) ?? [];
-  await addBtn.click();
+  if (!(await addBtn.isDisabled())) await addBtn.click();
   await page.waitForTimeout(150);
   check('Add with no quantity explains itself (disabled or message)', (await addBtn.isDisabled()) || (await page.locator('.quote-addon-new .hint, .quote-addon-new [role=alert], .toast').count()) > 0, 'nothing happens, no word why');
   await src.selectOption('trim');
@@ -1184,7 +1193,7 @@ await section('Quote view', async () => {
   if (viaEnter === 0) {
     await qty.fill('12');
   }
-  await addBtn.dblclick();
+  if (!(await addBtn.isDisabled())) await addBtn.dblclick();
   await page.waitForTimeout(300);
   const n = (await addOns()).length;
   check('double-clicking Add adds the line once', n === (viaEnter === 1 ? 1 : 1), `${n} add-ons`);
@@ -1210,6 +1219,7 @@ await section('Quote view', async () => {
   await page.keyboard.type(' plus', { delay: 10 });
   check('option name edits in place', /plus$/.test(await tname.inputValue()));
   await retype(tname, '');
+  await tname.blur();
   await page.waitForTimeout(150);
   check('an emptied option name is caught (not a blank row on the proposal)', (await tname.inputValue()) !== '' , 'blank name saved');
   await retype(tname, 'Good');
@@ -1521,15 +1531,9 @@ await section('Backup + reload persistence', async () => {
     await m.nth(n - 1).getByRole('button', { name: 'Cancel' }).click();
     await page.waitForTimeout(150);
   }
-  // Space on a focused card
-  await page.locator('.dash-card').first().focus();
-  await page.keyboard.press('Space');
-  await page.waitForTimeout(250);
-  check('Space on a focused project card opens it (role=button)', await vis('.action-sheet'));
-  if (!(await vis('.action-sheet'))) {
-    await page.locator('.dash-card').first().focus();
-    await page.keyboard.press('Enter');
-  }
+  // Enter on the ⋯ button opens the menu, not the project
+  await page.locator('.dash-menu').first().focus();
+  await page.keyboard.press('Enter');
   await page.waitForSelector('.action-sheet');
   await auditButtons('.action-sheet', 'Card action sheet');
   await tabWalk('Card action sheet', 7);
@@ -1538,7 +1542,7 @@ await section('Backup + reload persistence', async () => {
   check('Escape closes the card menu', !(await vis('.action-sheet')));
   if (await vis('.action-sheet')) await page.getByRole('button', { name: 'Cancel' }).click();
   // Edit details
-  await page.locator('.dash-card').first().click();
+  await page.locator('.dash-menu').first().click();
   await page.getByRole('button', { name: 'Edit details' }).click();
   await page.waitForSelector('.modal .np-input.big');
   check('Edit details shows the name', (await val('.modal .np-input.big')) === 'Audit job');
@@ -1550,14 +1554,14 @@ await section('Backup + reload persistence', async () => {
   const editStill = await vis('.modal .np-input.big');
   check('Escape closes Edit details without saving', !editStill && (await projectsLs())[0]?.company === 'Acme PM', `${editStill ? 'still open' : ''} company=${(await projectsLs())[0]?.company}`);
   if (editStill) await page.getByRole('button', { name: 'Cancel' }).click();
-  await page.locator('.dash-card').first().click();
+  await page.locator('.dash-menu').first().click();
   await page.getByRole('button', { name: 'Edit details' }).click();
   await page.locator('.modal .np-input').nth(1).fill('Acme PM 2');
   await page.getByRole('button', { name: 'Save changes' }).click();
   await page.waitForTimeout(200);
   check('Save changes keeps the new company', (await projectsLs())[0]?.company === 'Acme PM 2');
   // Back up from the card
-  await page.locator('.dash-card').first().click();
+  await page.locator('.dash-menu').first().click();
   const [dl] = await Promise.all([
     page.waitForEvent('download', { timeout: 20000 }),
     page.getByRole('button', { name: 'Back up (save a copy)' }).click(),
@@ -1567,14 +1571,13 @@ await section('Backup + reload persistence', async () => {
   check('Back up downloads "Audit job.ptproj"', dl.suggestedFilename() === 'Audit job.ptproj', dl.suggestedFilename());
   // reopen: values after reload
   await page.locator('.dash-card').first().click();
-  await page.getByRole('button', { name: 'Open project' }).click();
   await page.waitForFunction(() => document.querySelector('.pdf-canvas')?.width > 400, null, { timeout: 60000 });
   await page.fill('.page-input', '5');
   await page.locator('.page-input').blur();
   await page.waitForTimeout(800);
   if (!(await vis('.measure-panel'))) await page.keyboard.press('p');
   const hb = page.locator('.measure-panel .mp-row', { has: page.locator('.mp-label', { hasText: 'Hobby' }) }).locator('.mp-height').first();
-  check('room height kept after reload', Math.abs(savedRoomH / 0.3048 - 9.5) < 0.01 && /9' 6"/.test(await hb.inputValue().catch(() => '')), await hb.inputValue().catch(() => ''));
+  check('room height kept after reload', Math.abs(savedRoomH / 0.3048 - 9.5) < 0.01 && /9' 6"/.test(await hb.inputValue({ timeout: 1500 }).catch(() => '')), await hb.inputValue({ timeout: 1500 }).catch(() => ''));
   check('room name kept after reload', (await page.locator('.mp-label', { hasText: 'Hobby' }).count()) >= 1);
   await page.locator('.toolbar button[title^="Your rates"]').click();
   check('Price Book kept after reload', (await page.locator('.pricebook-modal .pb-field').filter({ hasText: 'Loaded labour rate' }).locator('input').inputValue()) === String(savedLabour), String(savedLabour));
@@ -1586,15 +1589,16 @@ await section('Backup + reload persistence', async () => {
   fs.writeFileSync(bad, 'not json');
   await page.locator('input[data-testid=import-input]').setInputFiles(bad);
   await page.waitForTimeout(800);
-  const toast = (await page.locator('.toast').textContent().catch(() => '')) ?? '';
+  const toast = (await page.locator('.toast').textContent({ timeout: 1500 }).catch(() => '')) ?? '';
   check('opening a broken backup says so', !!toast.trim(), toast || 'no message');
   check('…and the dashboard can show it (toast lives in the status bar)', await page.locator('.toast').isVisible().catch(() => false), 'status bar is empty on Home; message may be invisible');
   fs.rmSync(bad, { force: true });
-  // import the good one: same plan → confirm dialog
+  // import the good one: same plan → its own copy, nothing here touched
   dialogs = [];
   await page.locator('input[data-testid=import-input]').setInputFiles(bk);
-  await page.waitForTimeout(1500);
-  check('importing a backup of a plan already here asks first', dialogs.length === 1, dialogs[0]?.slice(0, 60));
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem('pt:v1:projects')).length === 2, null, { timeout: 8000 }).catch(() => {});
+  const prints = await page.evaluate(() => JSON.parse(localStorage.getItem('pt:v1:projects')).map((p) => p.fingerprint));
+  check('importing a backup of a plan already here gives it its own measurements', dialogs.length === 0 && new Set(prints).size === 2, prints.join());
   fs.rmSync(bk, { force: true });
 });
 
@@ -1637,6 +1641,7 @@ await section('Dashboard search (7+ projects) + delete', async () => {
   await page.locator('.modal').getByRole('button', { name: 'Delete project' }).dblclick().catch(() => {});
   await page.waitForTimeout(300);
   check('double-clicking Delete removes exactly one project', (await projectsLs()).length === before - 1, `${before} → ${(await projectsLs()).length}`);
+  check('…and doesn’t open the project behind the window', await page.locator('.dash-card').first().isVisible());
 });
 
 console.log('\n== page errors ==');

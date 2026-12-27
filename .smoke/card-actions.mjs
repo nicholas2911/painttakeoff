@@ -29,7 +29,7 @@ await page.getByRole('button', { name: 'Home', exact: true }).click();
 await page.waitForSelector('.dash-card');
 
 // --- action sheet ---
-await page.locator('.dash-card').first().click();
+await page.locator('.dash-menu').first().click();
 await page.waitForSelector('.action-sheet');
 const actions = await page.locator('.action-big').allTextContents();
 console.log('  actions:', actions.join(' | '));
@@ -46,7 +46,7 @@ check('quote view NOT open', (await page.locator('.quote-modal').count()) === 0)
 // --- Go to quote ---
 await page.getByRole('button', { name: 'Home', exact: true }).click();
 await page.waitForSelector('.dash-card');
-await page.locator('.dash-card').first().click();
+await page.locator('.dash-menu').first().click();
 await page.waitForSelector('.action-sheet');
 await page.getByRole('button', { name: 'Go to quote' }).click();
 await page.waitForSelector('.quote-modal', { timeout: 60000 });
@@ -56,7 +56,7 @@ await page.evaluate(() => document.dispatchEvent(new KeyboardEvent('keydown', { 
 // --- Edit details ---
 await page.getByRole('button', { name: 'Home', exact: true }).click();
 await page.waitForSelector('.dash-card');
-await page.locator('.dash-card').first().click();
+await page.locator('.dash-menu').first().click();
 await page.getByRole('button', { name: 'Edit details' }).click();
 await page.waitForSelector('.np-input.big');
 check('edit title', (await page.locator('.modal-title').textContent()) === 'Edit project');
@@ -68,7 +68,7 @@ check('card updated', (await page.locator('.dash-card').first().textContent())?.
 await page.screenshot({ path: 'edit-details.png' });
 
 // --- Delete via action sheet ---
-await page.locator('.dash-card').first().click();
+await page.locator('.dash-menu').first().click();
 await page.getByRole('button', { name: 'Delete project' }).click();
 await page.waitForSelector('.modal');
 check('delete confirm from sheet', (await page.locator('.modal-text').textContent())?.includes('measurements go with it'));

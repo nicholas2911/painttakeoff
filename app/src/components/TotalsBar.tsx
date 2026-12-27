@@ -46,17 +46,17 @@ export function totalsParts(t: TotalsBarNumbers, units: UnitSystem): string[] {
 export default function TotalsBar(props: Props) {
   const { page, job } = props;
   if (job.length === 0) {
-    return <span className="totals-bar totals-empty">Nothing measured yet — totals show up here as you go.</span>;
+    return <span className="totals-bar totals-empty" title="Nothing measured yet">Nothing measured yet — totals show up here as you go.</span>;
   }
   return (
     <span className="totals-bar" aria-label="Running totals">
-      <span className="tb-part">
+      <span className="tb-part" title={page.join(' · ')}>
         <strong>{props.pageLabel}:</strong> {page.length ? page.join(' · ') : 'nothing yet'}
       </span>
       <span className="tb-sep" aria-hidden>
         |
       </span>
-      <span className="tb-part">
+      <span className="tb-part" title={job.join(' · ')}>
         <strong>Job:</strong> {job.join(' · ')}
       </span>
       {props.price !== null && (

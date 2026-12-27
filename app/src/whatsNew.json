@@ -107,5 +107,16 @@
   ],
   "0.12.2": [
     "Behind the scenes: a page that helps us run the beta. Nothing changes in how you measure, price or invoice."
+  ],
+  "0.13.0": [
+    "More than one PDF in a project: pick or drop several at once, or add one later with Plans at the top.",
+    "The architect sent a new version? Use Plans, then Swap for a newer version. Sheets are matched by their number, and your scales and measurements stay.",
+    "Click a project to open it straight away. Its other choices are under the ⋯ button. To jump to another project from a plan, click its name at the top or press Ctrl+O.",
+    "Plans open faster, and the next page is ready before you turn to it.",
+    "More room for the plan: the top bar is shorter, and the zoom buttons are at the bottom.",
+    "Sheet numbers are read off the plan, so you can pick pages and jump to them by number (A2.1). Shift-click picks a run of pages.",
+    "Printed pages have proper margins on every page, and invoices show their dates in words.",
+    "Safer typing: metres typed in the millimetres box get a warning, clicking into an opening’s size no longer rounds it, and 12.5% shows as 12.5%.",
+    "Fixed: two projects made from the same PDF no longer share measurements, and Ctrl+Y can’t bring in work from another project."
   ]
 }

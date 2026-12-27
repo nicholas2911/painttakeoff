@@ -1,5 +1,8 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { destroyPlan, loadPlan, loadPlanFile, whyNotOpened, type LoadedPlan } from './pdf/pdfDocument';
+import { changedPlan, destroyPlan, drawSmall, loadProjectPlan, openPdfFile, planFrom, whyNotOpened, type LoadedPlan } from './pdf/pdfDocument';
+import { addPdfs, createProject, markFor, numberFiles, removePdf, swapPdf, type Picked } from './pdf/projectChanges';
+import { filesOf, nextFreePage, pagesOf, planSwap, type SwapPlan } from './pdf/planFiles';
+import { sheetOf } from './pdf/sheetNumbers';
 import {
   areaAt,
   loadScales,
@@ -79,13 +82,20 @@ import StepBar from './components/StepBar';
 import Dashboard from './components/Dashboard';
 import NewProjectModal from './components/NewProjectModal';
 import PagePickerModal from './components/PagePickerModal';
+import PlansModal, { DroppedModal, SwapModal } from './components/PlansModal';
+import ProjectSwitcher from './components/ProjectSwitcher';
 import MeasurementsPanel, { formatArea } from './components/MeasurementsPanel';
 import {
   deleteProject,
+  deleteProjectData,
+  knownThumbs,
   loadProjects,
-  loadPdfBytes,
-  savePdfBytes,
+  moveThumbs,
+  newId as newProjectId,
+  readThumbs,
+  recentFirst,
   saveProjects,
+  saveThumbs,
   type ProjectMeta,
 } from './pdf/projectStore';
 import QuickAreaCard, { conventionAreas, matchConvention, type AreaConvention, type QaValues } from './components/QuickAreaCard';
@@ -110,6 +120,7 @@ import TotalsBar from './components/TotalsBar';
 import MeasureMenu from './components/MeasureMenu';
 import JumpToSheet from './components/JumpToSheet';
 import SavedIndicator from './components/SavedIndicator';
+import ZoomBar from './components/ZoomBar';
 import TemplateModal from './components/TemplateModal';
 import { applyTemplate, saveTemplateFrom } from './templates';
 import { choiceName, itemsFor, measureChoices, shapeOf, takesOpenings, toolKnows, type MeasureChoice } from './measure/choices';
@@ -375,7 +386,7 @@ export default function App() {
   const [projects, setProjects] = useState<ProjectMeta[]>(() => loadProjects());
   const [currentProject, setCurrentProject] = useState<ProjectMeta | null>(null);
   const [selectedPages, setSelectedPages] = useState<number[]>([]); // original 0-based indices
-  const [newProjectFile, setNewProjectFile] = useState<File | null>(null);
+  const [newProjectFiles, setNewProjectFiles] = useState<File[]>([]);
   const [showNewProject, setShowNewProject] = useState(false);
   const [account, setAccount] = useState(loadAccount);
   // The sign-in page shows until someone signs in, then not again until Sign
@@ -406,8 +417,14 @@ export default function App() {
   }, []);
   /** Home, or the Tools page. */
   const [homePage, setHomePage] = useState<'home' | 'tools' | 'activity'>('home');
-  const [pendingPlan, setPendingPlan] = useState<LoadedPlan | null>(null);
-  const [showPagePicker, setShowPagePicker] = useState<'create' | 'edit' | null>(null);
+  /** PDFs just opened, while their pages are being picked: a new project, or
+   *  more PDFs for the open one. */
+  const [pending, setPending] = useState<{ plan: LoadedPlan; picked: Picked[]; create?: { project: Omit<ProjectMeta, 'pages'>; templateId?: string; twin: ProjectMeta | null } } | null>(null);
+  const [pagesOpen, setPagesOpen] = useState(false);
+  const [plansOpen, setPlansOpen] = useState(false);
+  const [switcherOpen, setSwitcherOpen] = useState(false);
+  const [dropped, setDropped] = useState<File[] | null>(null);
+  const [swap, setSwap] = useState<{ key: string; oldName: string; picked: Picked; plan: SwapPlan } | null>(null);
   const [deletingProject, setDeletingProject] = useState<ProjectMeta | null>(null);
   useEscape(() => setDeletingProject(null), !!deletingProject);
   const [cardAction, setCardAction] = useState<ProjectMeta | null>(null);
@@ -424,6 +441,8 @@ export default function App() {
   const isElectron = !!window.painttakeoff?.windowControls;
   const viewerRef = useRef<ViewerHandle>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  /** What the PDFs picked in the file window are for. */
+  const pickingFor = useRef<'new' | 'add' | { swap: string }>('new');
   const importInputRef = useRef<HTMLInputElement>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const imgCache = useRef(new Map<string, HTMLImageElement>());
@@ -503,8 +522,7 @@ export default function App() {
 
   // ---------- file opening / project flow ----------
   const openPlan = useCallback(
-    async (next: LoadedPlan, pages: number[], project: ProjectMeta | null) => {
-      if (plan) await destroyPlan(plan);
+    (next: LoadedPlan, pages: number[], project: ProjectMeta) => {
       imgCache.current.clear();
       setPlan(next);
       setScales(loadScales(next.fingerprint));
@@ -512,6 +530,7 @@ export default function App() {
       setScratchMeasurements(loadScratchMeasurements(next.fingerprint));
       setScratchActive(false);
       setHistory({});
+      setRedo({});
       setPagePropsMap(loadPageProps(next.fingerprint));
       setSelectedPages(pages);
       setCurrentProject(project);
@@ -523,18 +542,42 @@ export default function App() {
       setQa(null);
       setQaValues(null);
       resetInteraction();
-      showToast(`Opened ${next.name} — ${pages.length} of ${next.numPages} pages.`);
+      showToast(`Opened ${project.name} — ${pages.length} of ${next.pages.length} pages.`);
+      if (plan) void destroyPlan(plan);
     },
     [plan, showToast, resetInteraction],
   );
 
-  /** Any incoming PDF (picker, drop, argv) starts the new-project flow. */
-  const startProjectFlow = useCallback((file: File) => {
-    setNewProjectFile(file);
+  const pickPdfs = useCallback((what: typeof pickingFor.current) => {
+    pickingFor.current = what;
+    fileInputRef.current?.click();
+  }, []);
+
+  /** Start a new project with these PDFs, or add them to the one being started. */
+  const startProjectFlow = useCallback((files: File[]) => {
+    setNewProjectFiles((had) => [...had, ...files.filter((f) => !had.some((h) => h.name === f.name && h.size === f.size))]);
+    setShowNewProject(true);
+  }, []);
+  const newProject = useCallback((files: File[] = []) => {
+    setNewProjectFiles(files);
     setShowNewProject(true);
   }, []);
 
-  const openFile = startProjectFlow;
+  /** Open every PDF, or say which one won't and open none. */
+  const openPicked = useCallback(
+    async (files: File[]): Promise<Picked[] | null> => {
+      const got = await Promise.allSettled(files.map(async (file) => ({ file, pdf: await openPdfFile(file) })));
+      const bad = got.findIndex((g) => g.status === 'rejected');
+      const good = got.flatMap((g) => (g.status === 'fulfilled' ? [g.value] : []));
+      if (bad === -1) return good;
+      good.forEach((g) => void g.pdf.doc.destroy());
+      const err = (got[bad] as PromiseRejectedResult).reason;
+      console.error(err);
+      showToast(files.length > 1 ? `${files[bad].name}: ${whyNotOpened(err)}` : whyNotOpened(err));
+      return null;
+    },
+    [showToast],
+  );
 
   // ---------- project backups (.ptproj) ----------
   const backupProject = useCallback(
@@ -552,16 +595,7 @@ export default function App() {
   const importProjectFile = useCallback(
     async (f: File) => {
       try {
-        const plan = await readProjectFile(f);
-        if (
-          plan.samePlanAs &&
-          !window.confirm(
-            `“${plan.samePlanAs.name}” here is the same plan. Measurements are kept per plan, so opening this backup replaces that project’s measurements with the backup’s.\n\nOpen the backup anyway?`,
-          )
-        )
-          return;
-        const id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
-        const meta = await applyProjectImport(plan, id);
+        const meta = await applyProjectImport(await readProjectFile(f), newProjectId());
         setProjects(loadProjects());
         showToast(`Opened the backup “${meta.name}”.`);
       } catch (err) {
@@ -571,106 +605,265 @@ export default function App() {
     [showToast],
   );
 
-  /** Step A done → load the PDF and go to the page picker. */
+  /** Step A done → load the PDFs and go to the page picker. */
   const createProjectDetails = useCallback(
     async (name: string, company: string, notes: string, templateId?: string) => {
-      if (!newProjectFile) return;
+      if (!newProjectFiles.length) return;
       setLoading(true);
       try {
-        const next = await loadPlanFile(newProjectFile);
-        setPendingPlan(next);
-        (window as unknown as { __npMeta?: object }).__npMeta = { name, company, notes, templateId };
+        const picked = await openPicked(newProjectFiles);
+        if (!picked) return;
+        const id = newProjectId();
+        const { files, next } = numberFiles(id, picked, 1, true);
+        const twin = picked.length === 1 ? loadProjects().find((p) => p.fingerprint === picked[0].pdf.fingerprint) ?? null : null;
+        const fingerprint = markFor(picked);
+        const now = Date.now();
+        setPending({
+          plan: planFrom(name, fingerprint, files.map((file, i) => ({ file, pdf: picked[i].pdf }))),
+          picked,
+          create: { project: { id, name, company, notes, fingerprint, files, nextPage: next, numPages: next - 1, createdAt: now, modifiedAt: now, openedAt: now }, templateId, twin },
+        });
         setShowNewProject(false);
-        setShowPagePicker('create');
-      } catch (err) {
-        console.error(err);
-        showToast(whyNotOpened(err));
       } finally {
         setLoading(false);
       }
     },
-    [newProjectFile, showToast],
+    [newProjectFiles, openPicked],
   );
 
-  /** Page picker confirmed → create the project, store the PDF, open it. */
-  const confirmPagePicker = useCallback(
+  /** Pages not wanted after all: let the PDFs go. */
+  const dropPending = useCallback(() => {
+    if (pending) void destroyPlan(pending.plan);
+    setPending(null);
+    setNewProjectFiles([]);
+  }, [pending]);
+
+  /** The open project's PDFs changed: carry on where the user was. */
+  const applyChanged = useCallback(
+    (project: ProjectMeta, opened: { key: string; pdf: Picked['pdf'] }[], page?: number) => {
+      if (!plan) return;
+      const next = changedPlan(plan, project, opened);
+      const here = new Set(next.pages);
+      const only = <T,>(map: Record<number, T>) => Object.fromEntries(Object.entries(map).filter(([n]) => here.has(Number(n)))) as Record<number, T>;
+      const steps = <T,>(map: Record<string, T>) => Object.fromEntries(Object.entries(map).filter(([k]) => here.has(Number(k.split(':')[1]))));
+      setPlan(next);
+      setScales(only);
+      setMeasurements(only);
+      setScratchMeasurements(only);
+      setHistory(steps);
+      setRedo(steps);
+      setCurrentProject(project);
+      setProjects(loadProjects());
+      setSelectedPages(project.pages);
+      const go = page ?? (project.pages.includes(pageNum - 1) ? pageNum : project.pages[0] + 1);
+      setPageNum(go);
+      setMode('pan');
+      setFlow({ step: 'idle' });
+      setSelectedId(null);
+      setQa(null);
+      setQaValues(null);
+      setPendingOpening(null);
+      resetInteraction();
+    },
+    [plan, pageNum, resetInteraction],
+  );
+
+  /** Pages picked → make the project (or add to this one) and show it. */
+  const confirmPending = useCallback(
     async (pages: number[]) => {
-      if (showPagePicker === 'create' && pendingPlan) {
-        const meta = (
-          window as unknown as { __npMeta?: { name: string; company: string; notes: string; templateId?: string } }
-        ).__npMeta;
-        if (!meta) return;
-        setLoading(true);
-        try {
-          const id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
-          // thumbnail: first selected page, small
-          let thumbDataUrl: string | undefined;
+      if (!pending) return;
+      setLoading(true);
+      try {
+        if (pending.create) {
+          const { project: p, templateId } = pending.create;
+          const project: ProjectMeta = { ...p, pages };
+          if (templateId) applyTemplate(templateId, p.id);
           try {
-            const page = await pendingPlan.doc.getPage(pages[0] + 1);
-            const vp0 = page.getViewport({ scale: 1 });
-            const sc = 320 / vp0.width;
-            const c = document.createElement('canvas');
-            c.width = 320;
-            c.height = Math.round(vp0.height * sc);
-            const ctx = c.getContext('2d');
-            if (ctx) {
-              await page.render({ canvasContext: ctx, viewport: page.getViewport({ scale: sc }), background: '#ffffff' }).promise;
-              thumbDataUrl = c.toDataURL('image/jpeg', 0.7);
-              page.cleanup();
-            }
-          } catch { /* thumb optional */ }
-          const project: ProjectMeta = {
-            id,
-            name: meta.name,
-            company: meta.company,
-            notes: meta.notes,
-            fingerprint: pendingPlan.fingerprint,
-            pages,
-            numPages: pendingPlan.numPages,
-            thumbDataUrl,
-            createdAt: Date.now(),
-            modifiedAt: Date.now(),
-          };
-          if (meta.templateId) applyTemplate(meta.templateId, id);
-          // keep the bytes safe regardless of where the original file moves
-          const bytes = await pendingPlan.doc.getData();
-          await savePdfBytes(id, bytes.buffer as ArrayBuffer);
-          const next = [...loadProjects(), project];
-          saveProjects(next);
-          setProjects(next);
-          setShowPagePicker(null);
-          setPendingPlan(null);
-          setNewProjectFile(null);
-          await openPlan(pendingPlan, pages, project);
-        } catch (err) {
-          console.error(err);
-          showToast('Something went wrong creating that project. Try again.');
-        } finally {
-          setLoading(false);
+            await createProject(project, pending.picked);
+          } catch (err) {
+            deleteProjectData(null, p.id);
+            throw err;
+          }
+          setProjects(loadProjects());
+          setPending(null);
+          setNewProjectFiles([]);
+          openPlan(pending.plan, pages, project);
+        } else if (currentProject) {
+          const { files } = pending.plan;
+          const project = await addPdfs(currentProject, pending.picked, files, pages);
+          applyChanged(project, files.map((f, i) => ({ key: f.key, pdf: pending.picked[i].pdf })), pages[0] + 1);
+          setPending(null);
+          showToast(`Added ${files.length === 1 ? files[0].name : `${files.length} PDFs`}, ${pages.length} ${pages.length === 1 ? 'page' : 'pages'}.`);
         }
-      } else if (showPagePicker === 'edit' && plan && currentProject) {
-        // Change the page subset mid-project — scales/measurements are keyed
-        // by ORIGINAL page index, so nothing is disturbed.
-        const sorted = [...pages].sort((a, b) => a - b);
-        const updated = { ...currentProject, pages: sorted, modifiedAt: Date.now() };
-        const next = loadProjects().map((p) => (p.id === updated.id ? updated : p));
-        saveProjects(next);
-        setProjects(next);
-        setCurrentProject(updated);
-        setSelectedPages(sorted);
-        if (!sorted.includes(pageNum - 1)) setPageNum(sorted[0] + 1);
-        setShowPagePicker(null);
-        resetInteraction();
-        showToast(`Now showing ${sorted.length} of ${plan.numPages} pages.`);
+      } catch (err) {
+        console.error(err);
+        showToast(err instanceof Error && err.message ? err.message : 'Something went wrong. Try again.');
+      } finally {
+        setLoading(false);
       }
     },
-    [showPagePicker, pendingPlan, plan, currentProject, pageNum, openPlan, showToast, resetInteraction],
+    [pending, currentProject, openPlan, applyChanged, showToast],
   );
+
+  /** Change which pages show, mid-project — scales and measurements are kept
+   *  by page number, so nothing is disturbed. */
+  const confirmPages = useCallback(
+    (pages: number[]) => {
+      if (!plan || !currentProject) return;
+      const updated = { ...currentProject, pages, modifiedAt: Date.now() };
+      saveProjects(loadProjects().map((p) => (p.id === updated.id ? updated : p)));
+      setProjects(loadProjects());
+      setCurrentProject(updated);
+      setSelectedPages(pages);
+      if (!pages.includes(pageNum - 1)) setPageNum(pages[0] + 1);
+      setPagesOpen(false);
+      resetInteraction();
+      showToast(`Now showing ${pages.length} of ${plan.pages.length} pages.`);
+    },
+    [plan, currentProject, pageNum, showToast, resetInteraction],
+  );
+
+  /** More PDFs for the open project: pick their pages, then they join it. */
+  const addToProject = useCallback(
+    async (files: File[]) => {
+      if (!currentProject) return;
+      setLoading(true);
+      try {
+        const picked = await openPicked(files);
+        if (!picked) return;
+        const numbered = numberFiles(currentProject.id, picked, nextFreePage(currentProject), false).files;
+        setPending({ plan: planFrom(currentProject.name, '', numbered.map((file, i) => ({ file, pdf: picked[i].pdf }))), picked });
+      } finally {
+        setLoading(false);
+      }
+    },
+    [currentProject, openPicked],
+  );
+
+  /** A newer version of one PDF: line its sheets up, then ask. */
+  const startSwap = useCallback(
+    async (key: string, file: File) => {
+      const old = currentProject && filesOf(currentProject).find((f) => f.key === key);
+      if (!plan || !old) return;
+      setLoading(true);
+      try {
+        const picked = await openPicked([file]);
+        if (!picked) return;
+        const { doc } = picked[0].pdf;
+        const blank = () => ({ no: null, w: 0, h: 0 });
+        const [was, now] = await Promise.all([
+          Promise.all(pagesOf(old).map(async (page) => ({ page, sheet: await sheetOf(plan.doc, page).catch(blank) }))),
+          Promise.all(Array.from({ length: doc.numPages }, (_, i) => sheetOf(doc, i + 1).catch(blank))),
+        ]);
+        setSwap({ key, oldName: old.name, picked: picked[0], plan: planSwap(was, now) });
+      } finally {
+        setLoading(false);
+      }
+    },
+    [plan, currentProject, openPicked],
+  );
+  const confirmSwap = useCallback(async () => {
+    if (!swap || !currentProject) return;
+    setLoading(true);
+    try {
+      const done = await swapPdf(currentProject, swap.key, swap.picked, swap.plan);
+      applyChanged(done.project, [{ key: done.key, pdf: swap.picked.pdf }]);
+      setSwap(null);
+      showToast(`Now on ${swap.picked.file.name}.`);
+    } catch (err) {
+      console.error(err);
+      showToast(err instanceof Error ? err.message : 'Something went wrong. Try again.');
+    } finally {
+      setLoading(false);
+    }
+  }, [swap, currentProject, applyChanged, showToast]);
+  const takeOutPdf = useCallback(
+    async (key: string) => {
+      if (!currentProject) return;
+      const name = filesOf(currentProject).find((f) => f.key === key)?.name ?? 'That PDF';
+      setPlansOpen(false);
+      setLoading(true);
+      try {
+        applyChanged(await removePdf(currentProject, key), []);
+        showToast(`${name} is out of this project.`);
+      } catch (err) {
+        console.error(err);
+        showToast(err instanceof Error ? err.message : 'Something went wrong. Try again.');
+      } finally {
+        setLoading(false);
+      }
+    },
+    [currentProject, applyChanged, showToast],
+  );
+
+  /** PDFs from outside (dropped, or opened with the app). */
+  const takePdfs = useCallback(
+    (files: File[]) => {
+      if (pending || pagesOpen || swap || loading) showToast('Finish this first, then add the PDF.');
+      else if (plan && currentProject && !showNewProject) {
+        setPlansOpen(false);
+        setDropped(files);
+      } else startProjectFlow(files);
+    },
+    [pending, pagesOpen, swap, loading, plan, currentProject, showNewProject, startProjectFlow, showToast],
+  );
+  /** PDFs from the file window, for whatever it was opened for. */
+  const pickedPdfs = (files: File[]) => {
+    const what = pickingFor.current;
+    pickingFor.current = 'new';
+    if (what === 'new') startProjectFlow(files);
+    else if (what === 'add') void addToProject(files);
+    else void startSwap(what.swap, files[0]);
+  };
+
+  // The card's picture: the first page as the viewer drew it, so making a
+  // project doesn't wait for a second drawing of the same page.
+  const [, setThumbTick] = useState(0);
+  const pageNumRef = useRef(pageNum);
+  pageNumRef.current = pageNum;
+  useEffect(() => {
+    if (!plan || !currentProject) return;
+    const id = currentProject.id;
+    const first = (currentProject.pages[0] ?? 0) + 1;
+    let timer = 0;
+    void readThumbs([id])
+      .catch(() => {})
+      .then(() => {
+        if (timer < 0 || knownThumbs().has(id)) return;
+        const save = (url: string | null) => {
+          if (url) void saveThumbs([[id, url]]).catch(() => {});
+        };
+        let tries = 0;
+        timer = window.setInterval(() => {
+          const url = viewerRef.current?.snapshot(first, 320);
+          // Not looking at that page: draw one after all.
+          if (!url && (pageNumRef.current === first || ++tries < 6)) return;
+          window.clearInterval(timer);
+          if (url) save(url);
+          else void drawSmall(plan.doc, first, 320).then(save, () => {});
+        }, 400);
+      });
+    return () => {
+      window.clearInterval(timer);
+      timer = -1;
+    };
+  }, [plan, currentProject]);
+  useEffect(() => {
+    if (plan) return;
+    let on = true;
+    void (async () => {
+      const moved = await moveThumbs().catch(() => false);
+      if (moved && on) setProjects(loadProjects());
+      if ((await readThumbs(projects.map((p) => p.id)).catch(() => false)) && on) setThumbTick((n) => n + 1);
+    })();
+    return () => {
+      on = false;
+    };
+  }, [plan, projects]);
 
   /** Back to the dashboard — everything is persisted, so no confirm. */
   const [homeTick, setHomeTick] = useState(0);
-  const goHome = useCallback(async () => {
-    if (plan) await destroyPlan(plan);
+  const goHome = useCallback(() => {
     setPlan(null);
     setCurrentProject(null);
     setSelectedPages([]);
@@ -683,22 +876,31 @@ export default function App() {
     setPendingOpening(null);
     setHomeTick((n) => n + 1); // dashboard stats recompute from storage
     resetInteraction();
+    if (plan) void destroyPlan(plan);
   }, [plan, resetInteraction]);
 
-  /** Reopen a project from the dashboard: bytes come from IndexedDB. */
+  /** Reopen a project: its PDFs come from IndexedDB. One at a time, so a
+   *  double-click doesn't open it twice. */
+  const opening = useRef(false);
   const openProject = useCallback(
     async (id: string) => {
-      const project = loadProjects().find((p) => p.id === id);
-      if (!project) return;
+      const saved = loadProjects().find((p) => p.id === id);
+      if (!saved || opening.current) return false;
+      opening.current = true;
       setLoading(true);
       try {
-        const bytes = await loadPdfBytes(id);
-        if (!bytes) throw new Error('PDF bytes missing');
-        await openPlan(await loadPlan(project.name + '.pdf', bytes), project.pages, project);
+        const next = await loadProjectPlan(saved);
+        const project = { ...saved, openedAt: Date.now() };
+        saveProjects(loadProjects().map((p) => (p.id === id ? { ...p, openedAt: project.openedAt } : p)));
+        setProjects(loadProjects());
+        openPlan(next, project.pages, project);
+        return true;
       } catch (err) {
         console.error(err);
         showToast('Couldn’t reopen that project — its PDF data is missing.');
+        return false;
       } finally {
+        opening.current = false;
         setLoading(false);
       }
     },
@@ -716,14 +918,14 @@ export default function App() {
         .readPdf(p)
         .then((bytes) => {
           const data = new Uint8Array(bytes).buffer;
-          startProjectFlow(new File([data], name, { type: 'application/pdf' }));
+          takePdfs([new File([data], name, { type: 'application/pdf' })]);
         })
         .catch((err) => {
           console.error(err);
           showToast(whyNotOpened(err));
         });
     });
-  }, [startProjectFlow, showToast]);
+  }, [takePdfs, showToast]);
 
   // Drag & drop anywhere on the window.
   useEffect(() => {
@@ -739,9 +941,9 @@ export default function App() {
       setDragging(false);
       const files = Array.from(e.dataTransfer?.files ?? []);
       const backup = files.find((f) => f.name.toLowerCase().endsWith(PROJECT_EXT));
-      const file = files.find((f) => f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf'));
+      const pdfs = files.filter((f) => f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf'));
       if (backup) void importProjectFile(backup);
-      else if (file) openFile(file);
+      else if (pdfs.length) takePdfs(pdfs);
       else if (files.length > 0) showToast('That’s not a PDF. Drop the plan file itself.');
     };
     window.addEventListener('dragover', onDragOver);
@@ -752,7 +954,7 @@ export default function App() {
       window.removeEventListener('dragleave', onDragLeave);
       window.removeEventListener('drop', onDrop);
     };
-  }, [openFile, showToast, importProjectFile]);
+  }, [takePdfs, showToast, importProjectFile]);
 
   // ---------- scale management ----------
   const [scaleOfferReq, setScaleOfferReq] = useState<{ page: number; ppm: number; at: number } | null>(null);
@@ -2120,8 +2322,7 @@ export default function App() {
         const pos = Math.min(selectedPages.length, Math.max(1, n));
         setPageNum(selectedPages[pos - 1] + 1);
       } else {
-        const clamped = Math.min(plan.numPages, Math.max(1, n));
-        setPageNum(clamped);
+        setPageNum(plan.pages[Math.min(plan.pages.length, Math.max(1, n)) - 1]);
       }
       setSelectedId(null);
       setPendingOpening(null);
@@ -2133,7 +2334,7 @@ export default function App() {
   const pageOffset = useCallback(
     (delta: number) => {
       if (!plan) return;
-      const pages = selectedPages.length > 0 ? selectedPages : Array.from({ length: plan.numPages }, (_, i) => i);
+      const pages = selectedPages.length > 0 ? selectedPages : plan.pages.map((n) => n - 1);
       const pos = pages.indexOf(pageNum - 1);
       const next = pos === -1 ? 0 : Math.min(pages.length - 1, Math.max(0, pos + delta));
       setPageNum(pages[next] + 1);
@@ -2371,6 +2572,10 @@ export default function App() {
           setMeasureMenu(null);
           e.preventDefault();
           setJumpOpen(true);
+        } else if (k === 'o') {
+          setMeasureMenu(null);
+          e.preventDefault();
+          if (projects.length) setSwitcherOpen(true);
         } else if (k === 's') {
           e.preventDefault();
           showToast('Everything saves as you go — nothing to do.');
@@ -2536,7 +2741,7 @@ export default function App() {
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('blur', onBlur);
     };
-  }, [pageNum, plan, scale, flow.step, mode, selectedId, liveMeasure, gotoPage, pageOffset, changeMode, resetInteraction, deleteActiveMeasurement, undoStep, redoStep, qa, qaValues, qaBusy, acceptQa, cancelQa, showToast, trade.keys]);
+  }, [pageNum, plan, scale, flow.step, mode, selectedId, liveMeasure, gotoPage, pageOffset, changeMode, resetInteraction, deleteActiveMeasurement, undoStep, redoStep, qa, qaValues, qaBusy, acceptQa, cancelQa, showToast, trade.keys, projects.length]);
 
   // ---------- overlay images for Quick Area ----------
   const getImage = useCallback((url: string): HTMLImageElement => {
@@ -2577,6 +2782,7 @@ export default function App() {
   }, [projects, defaultHeightM, units, homeTick]);
 
   // dashboard: just the project count — everything else was removed per user.
+  const homeProjects = useMemo(() => recentFirst(projects), [projects]);
   const dashStats = useMemo(() => ({ projects: projects.length }), [projects]);
 
   // "What's new" card: show once per version change (not on first install).
@@ -2634,7 +2840,7 @@ export default function App() {
   const panelPages = useMemo(() => {
     if (!plan) return [];
     const idx =
-      selectedPages.length > 0 ? selectedPages : Array.from({ length: plan.numPages }, (_, i) => i);
+      selectedPages.length > 0 ? selectedPages : plan.pages.map((n) => n - 1);
     return idx.map((i) => {
       const n = i + 1;
       return { pageNum: n, label: pageLabel(pagePropsMap, n), items: measurements[n] ?? [] };
@@ -2802,8 +3008,7 @@ export default function App() {
   // ---------- card actions + invoice ----------
   const openProjectWithQuote = useCallback(
     async (id: string) => {
-      await openProject(id);
-      trade.openMain();
+      if (await openProject(id)) trade.openMain();
     },
     [openProject],
   );
@@ -3051,28 +3256,22 @@ export default function App() {
                   }}
                 />
               ) : (
-                <button
-                  key={p.id}
-                  className="preset-chip"
-                  title="Use this preset — double-click to rename it"
-                  onClick={() => applyPreset(p)}
-                  onDoubleClick={() => {
-                    setRenamingPresetId(p.id);
-                    setPresetNameText(p.name);
-                  }}
-                >
-                  {p.name}
-                  <span
-                    className="preset-chip-x"
-                    title="Delete this preset"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      deletePreset(p.id);
+                <span key={p.id} className="preset-chip">
+                  <button
+                    className="preset-chip-use"
+                    title="Use this preset — double-click to rename it"
+                    onClick={() => applyPreset(p)}
+                    onDoubleClick={() => {
+                      setRenamingPresetId(p.id);
+                      setPresetNameText(p.name);
                     }}
                   >
+                    {p.name}
+                  </button>
+                  <button className="preset-chip-x" title="Delete this preset" aria-label={`Delete ${p.name}`} onClick={() => deletePreset(p.id)}>
                     ✕
-                  </span>
-                </button>
+                  </button>
+                </span>
               ),
             )}
             {presets.length < MAX_PRESETS ? (
@@ -3281,10 +3480,11 @@ export default function App() {
         ref={fileInputRef}
         type="file"
         accept="application/pdf,.pdf"
+        multiple
         style={{ display: 'none' }}
         onChange={(e) => {
-          const f = e.target.files?.[0];
-          if (f) void openFile(f);
+          const files = Array.from(e.target.files ?? []);
+          if (files.length) pickedPdfs(files);
           e.target.value = '';
         }}
       />
@@ -3304,16 +3504,10 @@ export default function App() {
       <Toolbar
         plan={plan}
         pageNum={plan && selectedPages.length > 0 ? selectedPages.indexOf(pageNum - 1) + 1 : pageNum}
-        numPages={plan && selectedPages.length > 0 ? selectedPages.length : (plan?.numPages ?? 0)}
-        onOpenFile={(f) => void openFile(f)}
+        numPages={plan && selectedPages.length > 0 ? selectedPages.length : (plan?.pages.length ?? 0)}
+        onOpenPlans={() => setPlansOpen(true)}
+        onSwitchProject={() => setSwitcherOpen(true)}
         onPageChange={gotoPage}
-        zoom={view.zoom}
-        onZoomIn={() => viewerRef.current?.zoomBy(1.2)}
-        onZoomOut={() => viewerRef.current?.zoomBy(1 / 1.2)}
-        onFitWidth={() => viewerRef.current?.fitWidth()}
-        onFitPage={() => viewerRef.current?.fitPage()}
-        viewLocked={viewLocked}
-        onToggleViewLock={() => setViewLocked((v) => !v)}
         mode={mode}
         onModeChange={changeMode}
         onToolBlocked={(tool) => setToolHint(tool)}
@@ -3348,14 +3542,13 @@ export default function App() {
         toolTabs={ON_TOOLS.length > 1 ? ON_TOOLS.map((t) => ({ id: t.id, name: t.name, short: ON_TOOLS.length > 3 ? t.shortName : undefined })) : undefined}
         activeToolId={tradeTool.id}
         onToolTab={switchToolTab}
-        onOpenPages={() => setShowPagePicker('edit')}
-        onGoHome={() => void goHome()}
+        onOpenPages={() => setPagesOpen(true)}
+        onGoHome={goHome}
         pageCustomLabel={pagePropsMap[pageNum]?.label ?? ''}
         onRenamePage={() => {
           setPageRenameText(pagePropsMap[pageNum]?.label ?? '');
           setPageRenameOpen(true);
         }}
-        onRotatePage={rotatePage}
         activeCount={activeMeasurements.length}
         onUndo={undoStep}
         onRedo={redoStep}
@@ -3431,6 +3624,8 @@ export default function App() {
           showNamesOnPlan={showNamesOnPlan}
           measureKind={shapeOf(measureKind)}
           rotation={currentPageRotation}
+          poster={currentProject && pageNum === (currentProject.pages[0] ?? 0) + 1 ? knownThumbs().get(currentProject.id) : undefined}
+          nextPages={[selectedPages[selectedPages.indexOf(pageNum - 1) + 1], selectedPages[selectedPages.indexOf(pageNum - 1) - 1]].flatMap((i) => (i === undefined ? [] : [{ page: i + 1, rotation: pageRotation(pagePropsMap, i + 1) }]))}
           dimHighlight={dimGuess && !dimEdited ? dimGuess.box : null}
           areaOverlays={areaOverlays}
           qaDrawing={qa?.sub === 'draw'}
@@ -3673,8 +3868,7 @@ export default function App() {
           activeToolId={tradeTool.id}
           onStartInTool={(id) => {
             switchToolTab(id);
-            setNewProjectFile(null);
-            setShowNewProject(true);
+            newProject();
           }}
           account={account}
           signedIn={!!currentPass()}
@@ -3685,17 +3879,18 @@ export default function App() {
             setAccount(null);
             setWelcomeOpen(true);
           }}
-          projects={projects}
+          projects={homeProjects}
           projectStats={projectStats}
           stats={dashStats}
           whatsNew={whatsNew}
           onDismissWhatsNew={dismissWhatsNew}
           onNewProject={() => {
-            setNewProjectFile(null);
-            setShowNewProject(true);
+            newProject();
           }}
           onImportProject={() => importInputRef.current?.click()}
-          onOpenProject={(id) => setCardAction(projects.find((x) => x.id === id) ?? null)}
+          thumbs={knownThumbs()}
+          onOpenProject={(id) => void openProject(id)}
+          onProjectMenu={(id) => setCardAction(projects.find((x) => x.id === id) ?? null)}
           onDeleteProject={(id) => {
             const p = projects.find((x) => x.id === id);
             if (p) setDeletingProject(p);
@@ -3742,8 +3937,21 @@ export default function App() {
         )}
         {toast && <span className="toast">{toast}</span>}
         {plan && <SavedIndicator onBackup={currentProject ? () => void backupProject(currentProject) : undefined} />}
+        {plan && (
+          <ZoomBar
+            ready={!!plan}
+            zoom={view.zoom}
+            onZoomIn={() => viewerRef.current?.zoomBy(1.2)}
+            onZoomOut={() => viewerRef.current?.zoomBy(1 / 1.2)}
+            onFitWidth={() => viewerRef.current?.fitWidth()}
+            onFitPage={() => viewerRef.current?.fitPage()}
+            viewLocked={viewLocked}
+            onToggleViewLock={() => setViewLocked((v) => !v)}
+            onRotatePage={rotatePage}
+          />
+        )}
       </div>
-      {dragging && <div className="drop-veil">Drop the PDF anywhere to open it</div>}
+      {dragging && <div className="drop-veil">Drop the PDFs anywhere</div>}
 
       {toolHint && (
         <div className="measure-hint">
@@ -3832,6 +4040,7 @@ export default function App() {
       )}
       {plan && jumpOpen && (
         <JumpToSheet
+          doc={plan.doc}
           pages={panelPages.map((p) => ({ pageNum: p.pageNum, label: p.label, count: p.items.length }))}
           current={pageNum}
           onGo={(n) => {
@@ -3852,24 +4061,125 @@ export default function App() {
       )}
       {showNewProject && (
         <NewProjectModal
-          file={newProjectFile}
+          files={newProjectFiles}
           trade={MANY_TOOLS ? tradeTool.name : undefined}
-          onPickFile={() => fileInputRef.current?.click()}
+          onPickFile={() => pickPdfs('new')}
+          onRemoveFile={(i) => setNewProjectFiles((had) => had.filter((_, j) => j !== i))}
           onCancel={() => {
             setShowNewProject(false);
-            setNewProjectFile(null);
+            setNewProjectFiles([]);
           }}
           onCreate={(name, company, notes, templateId) => void createProjectDetails(name, company, notes, templateId)}
         />
       )}
-      {showPagePicker && (pendingPlan || plan) && (
+      {pending && (
         <PagePickerModal
-          doc={showPagePicker === 'create' ? pendingPlan!.doc : plan!.doc}
-          initial={showPagePicker === 'create' ? new Set(Array.from({ length: (pendingPlan ?? plan)!.numPages }, (_, i) => i)) : new Set(selectedPages)}
-          title={showPagePicker === 'create' ? 'Which pages do you need?' : 'Pages in this project'}
-          confirmLabel={showPagePicker === 'create' ? 'Start with {n} of {total} pages' : 'Show {n} of {total} pages'}
-          onConfirm={(pages) => void confirmPagePicker(pages)}
-          onCancel={() => setShowPagePicker(null)}
+          doc={pending.plan.doc}
+          files={pending.plan.files}
+          initial={new Set(pending.plan.pages.map((n) => n - 1))}
+          title={pending.create ? 'Which pages do you need?' : `Which pages go in “${currentProject?.name ?? ''}”?`}
+          notice={
+            pending.create?.twin && (
+              <p className="picker-notice" role="status">
+                You already have a project from this PDF: <strong>{pending.create.twin.name}</strong>. This one starts fresh.{' '}
+                <button
+                  className="unit-switch"
+                  onClick={() => {
+                    const { id } = pending.create!.twin!;
+                    dropPending();
+                    void openProject(id);
+                  }}
+                >
+                  Open that one instead
+                </button>
+              </p>
+            )
+          }
+          confirmLabel={pending.create ? 'Start with {n} of {total} pages' : 'Add {n} of {total} pages'}
+          onConfirm={(pages) => void confirmPending(pages)}
+          onCancel={dropPending}
+        />
+      )}
+      {pagesOpen && plan && (
+        <PagePickerModal
+          doc={plan.doc}
+          files={plan.files}
+          names={pagePropsMap}
+          initial={new Set(selectedPages)}
+          title="Pages in this project"
+          confirmLabel="Show {n} of {total} pages"
+          onConfirm={confirmPages}
+          onCancel={() => setPagesOpen(false)}
+        />
+      )}
+      {plansOpen && plan && (
+        <PlansModal
+          files={plan.files}
+          shown={selectedPages}
+          countOn={(pages) => pages.reduce((n, p) => n + (measurements[p]?.length ?? 0), 0)}
+          onAdd={() => {
+            setPlansOpen(false);
+            pickPdfs('add');
+          }}
+          onSwap={(key) => {
+            setPlansOpen(false);
+            pickPdfs({ swap: key });
+          }}
+          onRemove={(key) => void takeOutPdf(key)}
+          onNewProject={() => {
+            setPlansOpen(false);
+            newProject();
+          }}
+          onClose={() => setPlansOpen(false)}
+        />
+      )}
+      {dropped && plan && currentProject && (
+        <DroppedModal
+          dropped={dropped}
+          project={currentProject.name}
+          files={plan.files}
+          onAdd={() => {
+            setDropped(null);
+            void addToProject(dropped);
+          }}
+          onSwap={(key) => {
+            setDropped(null);
+            void startSwap(key, dropped[0]);
+          }}
+          onNewProject={() => {
+            setDropped(null);
+            newProject(dropped);
+          }}
+          onClose={() => setDropped(null)}
+        />
+      )}
+      {swap && plan && (
+        <SwapModal
+          oldName={swap.oldName}
+          newName={swap.picked.file.name}
+          plan={swap.plan}
+          labelOf={pageLabelOf}
+          measuredOn={(pages) => pages.reduce((n, p) => n + (measurements[p]?.length ?? 0), 0)}
+          onSwap={() => void confirmSwap()}
+          onClose={() => {
+            void swap.picked.pdf.doc.destroy();
+            setSwap(null);
+          }}
+        />
+      )}
+      {switcherOpen && (
+        <ProjectSwitcher
+          projects={projects}
+          currentId={currentProject?.id ?? null}
+          onOpen={(id) => {
+            setSwitcherOpen(false);
+            void openProject(id);
+          }}
+          onNew={() => {
+            setSwitcherOpen(false);
+            newProject();
+          }}
+          onClose={() => setSwitcherOpen(false)}
         />
       )}
       {deletingProject && (
@@ -3929,9 +4239,9 @@ export default function App() {
       )}
       {editingProject && (
         <NewProjectModal
-          file={null}
+          files={[]}
           edit={{ name: editingProject.name, company: editingProject.company, notes: editingProject.notes }}
-          onPickFile={() => fileInputRef.current?.click()}
+          onPickFile={() => {}}
           onCancel={() => setEditingProject(null)}
           onCreate={saveProjectEdit}
         />

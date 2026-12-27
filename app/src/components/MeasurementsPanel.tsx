@@ -1,3 +1,4 @@
+import { useSelectOnFocus } from '../useSelectOnFocus';
 import { parseNumber } from './NumberBox';
 import { useState } from 'react';
 import { choiceName, choiceOf, listSections, sectionOf, shapeOf, takesOpenings } from '../measure/choices';
@@ -48,21 +49,31 @@ function AreaInput(props: {
       ? props.m2.toFixed(1)
       : String(Math.round(props.m2 * SQFT_PER_M2));
   const [text, setText] = useState<string | null>(null);
+  const select = useSelectOnFocus();
   return (
     <input
       className="mp-height"
       title={props.title ?? 'Square feet'}
       value={text ?? shown}
-      onFocus={() => setText(shown)}
-      onChange={(e) => setText(e.target.value)}
+      onFocus={(e) => {
+        setText(shown);
+        select.soon(e.currentTarget);
+      }}
+      onChange={(e) => {
+        select.cancel();
+        setText(e.target.value);
+      }}
       onBlur={() => {
-        const x = text !== null ? parseNumber(text) : NaN;
+        select.cancel();
+        // Untouched: keep the exact size, not the rounded one shown.
+        const x = text !== null && text !== shown ? parseNumber(text) : NaN;
         if (Number.isFinite(x) && x >= 0 && x < 10000) {
           props.onCommit(props.units === 'metric' ? x : x / SQFT_PER_M2);
         }
         setText(null);
       }}
       onKeyDown={(e) => {
+        select.now();
         if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
         if (e.key === 'Escape') setText(null);
       }}
@@ -79,14 +90,23 @@ function HeightInput(props: {
 }) {
   const shown = formatLength(props.meters, props.units);
   const [text, setText] = useState<string | null>(null);
+  const select = useSelectOnFocus();
   return (
     <input
       className="mp-height"
       title="Ceiling height for this row"
+      aria-label="Height"
       value={text ?? shown}
-      onFocus={() => setText(shown)}
-      onChange={(e) => setText(e.target.value)}
+      onFocus={(e) => {
+        setText(shown);
+        select.soon(e.currentTarget);
+      }}
+      onChange={(e) => {
+        select.cancel();
+        setText(e.target.value);
+      }}
       onBlur={() => {
+        select.cancel();
         // Untouched (just focused and left) → no commit: that would pin a
         // wall that follows the default and add a history entry.
         let parsed = text !== null && text !== shown ? parseLengthToMeters(text, props.units) : null;
@@ -96,6 +116,7 @@ function HeightInput(props: {
         setText(null);
       }}
       onKeyDown={(e) => {
+        select.now();
         if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
         if (e.key === 'Escape') setText(null);
       }}
@@ -286,6 +307,7 @@ export default function MeasurementsPanel(props: PanelProps) {
         autoFocus
         placeholder="Name this — e.g. North wall, office 3"
         value={editText}
+        onFocus={(e) => e.currentTarget.select()}
         onChange={(e) => setEditText(e.target.value)}
         onBlur={() => commitRename(m.id)}
         onKeyDown={(e) => {
@@ -298,6 +320,14 @@ export default function MeasurementsPanel(props: PanelProps) {
       <span
         className="mp-label"
         title="Click or double-click to rename"
+        role="button"
+        tabIndex={0}
+        onKeyDown={(e) => {
+          if (e.key !== 'Enter') return;
+          e.preventDefault();
+          e.stopPropagation();
+          startRename();
+        }}
         onClick={(e) => {
           e.stopPropagation();
           startRename();
@@ -682,6 +712,7 @@ export default function MeasurementsPanel(props: PanelProps) {
                     className="mp-assign"
                     value={m.assignedTo ?? ''}
                     title="What does this opening come out of?"
+                    aria-label={`What ${m.label} comes out of`}
                     onClick={(e) => e.stopPropagation()}
                     onChange={(e) =>
                       props.onSetOpeningAssignment(m.id, e.target.value || null)

@@ -1,3 +1,4 @@
+import { showPercent } from '../../../measure/units';
 import { parseNumber } from '../../../components/NumberBox';
 import { useEscape } from '../../../useEscape';
 import { useEffect, useState } from 'react';
@@ -222,7 +223,7 @@ export default function QuoteView(props: {
                 checked={pb.highCeiling}
                 onChange={(e) => props.onOverrideChange({ highCeiling: e.target.checked })}
               />
-              <span>Ladders/lift for high ceilings (+{(pb.highCeilingAdder * 100).toFixed(0)}% labour{simple ? '; not on walls at your Simple rate' : ''})</span>
+              <span>Ladders/lift for high ceilings (+{showPercent(pb.highCeilingAdder)} labour{simple ? '; not on walls at your Simple rate' : ''})</span>
             </label>
             <label className="quote-opt-field quote-opt-pct" title="Tape, plastic, caulk, filler, sandpaper, roller sleeves — as a share of the paint cost">
               <span>Sundries</span>
@@ -293,7 +294,7 @@ export default function QuoteView(props: {
               {q.sundriesCost > 0 && (
                 <tr className="quote-cat">
                   <td>Sundries</td>
-                  <td className="num">{`${(pb.sundriesPct * 100).toFixed(0)}% of paint`}</td>
+                  <td className="num">{`${showPercent(pb.sundriesPct)} of paint`}</td>
                   <td className="num">—</td>
                   <td className="num">—</td>
                   <td className="num dim">{fmtMoney(q.sundriesCost)}</td>
@@ -304,7 +305,7 @@ export default function QuoteView(props: {
               {q.overheadCost > 0 && (
                 <tr className="quote-cat">
                   <td>Overhead</td>
-                  <td className="num">{`${(pb.overheadPct * 100).toFixed(0)}% of cost`}</td>
+                  <td className="num">{`${showPercent(pb.overheadPct)} of cost`}</td>
                   <td className="num">—</td>
                   <td className="num">—</td>
                   <td className="num dim">{fmtMoney(q.overheadCost)}</td>
@@ -377,7 +378,7 @@ export default function QuoteView(props: {
                     return (
                       <tr key={o.id} className={row?.current ? 'current' : ''}>
                         <td>
-                          <input className="tier-name" value={o.name} onChange={(e) => edit({ name: e.target.value })} aria-label="Option name" />
+                          <input className="tier-name" value={o.name} onChange={(e) => edit({ name: e.target.value })} onBlur={() => !o.name.trim() && edit({ name: 'Option' })} aria-label="Option name" />
                         </td>
                         <td>
                           <select value={o.paintGrade} onChange={(e) => edit({ paintGrade: e.target.value as PriceBook['paintGrade'] })} aria-label="Paint">
@@ -437,6 +438,7 @@ export default function QuoteView(props: {
           )}
           <div className="quote-addon-new">
             <select
+              aria-label="Kind of add-on"
               value={newAddOn.source}
               onChange={(e) => setNewAddOn({ ...newAddOn, source: e.target.value as AddOnSource })}
             >
@@ -449,6 +451,7 @@ export default function QuoteView(props: {
             <input
               type="text"
               placeholder="Label (optional)"
+              aria-label="Label"
               value={newAddOn.label}
               onChange={(e) => setNewAddOn({ ...newAddOn, label: e.target.value })}
             />

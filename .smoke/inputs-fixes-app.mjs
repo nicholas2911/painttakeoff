@@ -104,7 +104,6 @@ await page.keyboard.press('Escape');
 await sleep(300);
 await page.reload({ waitUntil: 'networkidle' });
 await page.locator('.dash-card').first().click();
-await page.getByRole('button', { name: 'Open project' }).click();
 await page.waitForFunction(() => document.querySelector('.pdf-canvas')?.width > 400, null, { timeout: 60000 });
 await sleep(500);
 await openPb();

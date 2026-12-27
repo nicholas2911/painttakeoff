@@ -251,7 +251,7 @@ async function runSize([w, h, dpr]) {
     await page.waitForTimeout(300);
     if (await page.locator('.step-bar').count()) await audit('stepbar-after-scale');
     await page.locator('.step-bar button', { hasText: 'No thanks' }).click({ timeout: 1500 }).catch(() => {});
-    await page.locator('.unit-toggle button', { hasText: 'ft & in' }).click().catch(() => {});
+    await page.locator('.unit-toggle button', { hasText: 'ft & in' }).click({ timeout: 1500 }).catch(() => {});
     await page.waitForTimeout(300);
     metrics.toolbarScaled = await page.evaluate(() => {
       const t = document.querySelector('.toolbar').getBoundingClientRect();
@@ -341,7 +341,7 @@ async function runSize([w, h, dpr]) {
     await menu.waitFor({ timeout: 3000 }).catch(() => {});
     if (await menu.count()) {
       await audit('measure-menu-center');
-      await menu.getByRole('menuitem', { name: 'Zoom to it' }).click().catch(() => {});
+      await menu.getByRole('menuitem', { name: 'Zoom to it' }).click({ timeout: 1500 }).catch(() => {});
       await page.waitForTimeout(600);
       for (let i = 0; i < 6; i++) { await page.keyboard.press('+'); await page.waitForTimeout(250); }
       const vr = await page.locator('.viewer').boundingBox();
@@ -387,7 +387,7 @@ async function runSize([w, h, dpr]) {
       await audit('paint-codes');
       // a real finish schedule: 12 codes
       const addBtn = page.locator('.paintcodes-modal .modal-actions button').first();
-      for (let i = 0; i < 12; i++) await addBtn.click().catch(() => {});
+      for (let i = 0; i < 12; i++) await addBtn.click({ timeout: 1500 }).catch(() => {});
       await page.waitForTimeout(200);
       await audit('paint-codes-12');
       await page.locator('.paintcodes-modal .modal-actions .go-button').click({ timeout: 2000 }).catch(() => page.keyboard.press('Escape'));
@@ -409,19 +409,19 @@ async function runSize([w, h, dpr]) {
     await page.locator('.quote-tiers input[type=checkbox]').check().catch(() => {});
     await page.waitForTimeout(300);
     await audit('quote-options-on');
-    await page.getByRole('button', { name: 'Work order' }).click().catch(() => {});
+    await page.getByRole('button', { name: 'Work order' }).click({ timeout: 1500 }).catch(() => {});
     await page.waitForTimeout(500);
     await audit('work-order');
     await closeBtn();
     await page.keyboard.press('q');
     await page.waitForTimeout(400);
-    await page.getByRole('button', { name: 'Client proposal' }).click().catch(() => {});
+    await page.getByRole('button', { name: 'Client proposal' }).click({ timeout: 1500 }).catch(() => {});
     await page.waitForTimeout(500);
     await audit('proposal');
     await closeBtn();
     await page.keyboard.press('q');
     await page.waitForTimeout(400);
-    await page.getByRole('button', { name: 'Create invoice' }).click().catch(() => {});
+    await page.getByRole('button', { name: 'Create invoice' }).click({ timeout: 1500 }).catch(() => {});
     await page.waitForTimeout(500);
     await audit('invoice');
     await closeBtn();
@@ -435,7 +435,7 @@ async function runSize([w, h, dpr]) {
 
     // Template modal
     await page.locator('.toolbar').getByRole('button', { name: /^Edit/ }).click();
-    await page.locator('.fit-menu button', { hasText: 'Save as job template' }).click().catch(() => {});
+    await page.locator('.fit-menu button', { hasText: 'Save as job template' }).click({ timeout: 1500 }).catch(() => {});
     await page.waitForTimeout(300);
     await audit('template-modal');
     await closeBtn();
@@ -468,7 +468,7 @@ async function runSize([w, h, dpr]) {
     await page.waitForSelector('.dash-card', { timeout: 15000 });
     await page.waitForTimeout(300);
     await audit('dashboard-project');
-    await page.locator('.dash-card').first().click();
+    await page.locator('.dash-menu').first().click();
     await page.waitForTimeout(300);
     await audit('card-action-sheet');
     await page.keyboard.press('Escape');
