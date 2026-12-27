@@ -22,7 +22,7 @@ function svg(paths: React.ReactNode, size = 18) {
   );
 }
 
-/** A toolbox: the app's mark until it has a name. */
+/** A toolbox: stands for a tool on its card. The app's logo is in Logo.tsx. */
 export const ToolBoxIcon = ({ size }: IconProps) =>
   svg(
     <>

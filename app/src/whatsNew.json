@@ -118,5 +118,8 @@
     "Printed pages have proper margins on every page, and invoices show their dates in words.",
     "Safer typing: metres typed in the millimetres box get a warning, clicking into an opening’s size no longer rounds it, and 12.5% shows as 12.5%.",
     "Fixed: two projects made from the same PDF no longer share measurements, and Ctrl+Y can’t bring in work from another project."
+  ],
+  "0.13.1": [
+    "A new logo: on your desktop and taskbar, in the installer and at the top of the app. The app works the same as before."
   ]
 }

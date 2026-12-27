@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { ProjectMeta } from '../pdf/projectStore';
 import type { Account } from '../account';
+import { Logo } from './Logo';
 import { FolderIcon, MeasureIcon, RollerIcon, RulerIcon, ToolBoxIcon } from './icons';
 import { toolsInUse } from '../tools/registry';
 import { toolsAllowed, toolsOn } from '../tools/switches';
@@ -126,7 +127,10 @@ export default function Dashboard(props: {
         <AccountNotice onSignIn={props.onSignIn} />
         {props.whatsNew && notes && (
           <div className="whatsnew">
-            <div className="whatsnew-title">What’s new in {pkg.version}</div>
+            <div className="whatsnew-title">
+              <Logo size={28} />
+              What’s new in {pkg.version}
+            </div>
             <ul>
               {notes.map((n) => (
                 <li key={n}>{n}</li>

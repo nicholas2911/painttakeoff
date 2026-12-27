@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ToolBoxIcon } from './icons';
+import { Logo } from './Logo';
 import { catalogue } from '../tools/catalogue';
 import { toolsOn } from '../tools/switches';
 import { lastAccount, type Account } from '../account';
@@ -148,7 +148,7 @@ export default function Welcome(props: {
     <div className="welcome">
       <div className="welcome-brand">
         <div className="welcome-mark">
-          <ToolBoxIcon size={40} />
+          <Logo size={56} />
           <span className="welcome-name">Tool Box</span>
           <span className="welcome-pill">beta</span>
         </div>

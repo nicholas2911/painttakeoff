@@ -118,17 +118,9 @@ body {
   min-width: 0;
 }
 
-.logo-mark {
-  width: 24px;
-  height: 24px;
+.logo {
   flex: none;
-  border-radius: 7px;
-  background: linear-gradient(145deg, var(--accent), var(--accent-strong));
-  color: var(--on-accent);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  box-shadow: var(--shadow-sm);
+  display: block;
 }
 
 .wordmark {
@@ -2569,6 +2561,9 @@ body {
 }
 
 .whatsnew-title {
+  display: flex;
+  align-items: center;
+  gap: 9px;
   font-weight: 700;
   font-size: 14.5px;
   margin-bottom: 6px;
@@ -3311,12 +3306,6 @@ body {
  * greeting, quieter button). */
 .app.home .titlebar {
   background: var(--bg-panel);
-}
-
-.app.home .logo-mark {
-  background: var(--accent);
-  color: var(--on-accent);
-  border-radius: 6px;
 }
 
 .app.home .dashboard,
