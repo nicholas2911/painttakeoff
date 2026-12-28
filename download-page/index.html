@@ -52,6 +52,18 @@
   .plan .num { fill: var(--accent); font-size: 15px; }
 
   .band { background: var(--panel); border-block: 1px solid var(--line); padding-block: 64px; }
+  .see { display: inline-block; margin-left: 18px; font-weight: 600; }
+  .how { padding-block: 64px 72px; }
+  .how > p, .same p { color: var(--dim); max-width: 40em; margin-top: 12px; }
+  .row { display: grid; grid-template-columns: 1fr 2.1fr; gap: 40px; align-items: center; margin-top: 48px; }
+  .row h3 { margin: 0 0 6px; font-size: 20px; font-weight: 600; }
+  .row h3 span { color: var(--accent); }
+  .row p { color: var(--dim); }
+  .shot { display: block; border: 1px solid var(--line-strong); border-radius: 12px; overflow: hidden; background: #fffdf8; }
+  .shot img { display: block; width: 100%; height: auto; }
+  .same .row { margin-block: 0; }
+  .same .fine { font-size: 15px; }
+
   .steps { list-style: none; counter-reset: s; margin: 30px 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 36px; }
   .steps li { counter-increment: s; border-top: 2px solid var(--line-strong); padding-top: 16px; }
   .steps b { display: block; margin-bottom: 4px; }
@@ -72,7 +84,9 @@
   @media (max-width: 820px) {
     .hero { grid-template-columns: 1fr; gap: 36px; padding-block: 14px 52px; }
     .steps, .trades dl { grid-template-columns: 1fr; gap: 24px; }
-    .band, .trades, .notes { padding-block: 46px; }
+    .row { grid-template-columns: 1fr; gap: 18px; }
+    .see { display: block; margin: 16px 0 0; }
+    .band, .trades, .notes, .how { padding-block: 46px; }
   }
   @media (min-width: 821px) and (max-width: 960px) { .trades dl { grid-template-columns: 1fr 1fr; } }
 </style>
@@ -87,9 +101,10 @@
   <section class="wrap hero">
     <div>
       <h1>Measure the plans once. Price your trade.</h1>
-      <p class="lead">Open a PDF plan, set the scale and trace what you need. The tool for your trade turns it into quantities, hours and a price.</p>
+      <p class="lead">Tool Box is a Windows app for trades that price work from PDF plans. Click the rooms, walls, pipe or fixtures on the drawing, and it works out the quantities, the hours and a price.</p>
       <div class="pc">
         <a class="get" id="get" href="https://github.com/nicholas2911/painttakeoff/releases/download/v0.13.1/PaintTakeoff-Setup-0.13.1.exe">Download for Windows</a>
+        <a class="see" href="#how">See how it works</a>
         <p class="small">Free during the beta. Windows 10 or 11, about 100 MB.</p>
       </div>
       <div class="phone">
@@ -121,6 +136,49 @@
     </svg>
   </section>
 
+  <section class="wrap how" id="how">
+    <h2>From a plan to a price</h2>
+    <p>No printing, no scale ruler and no adding it all up by hand. This is the app measuring a small sample house.</p>
+    <div class="row">
+      <div><h3><span>1.</span> Open the plan and set the scale</h3><p>Pick the PDF you were sent and choose its scale, such as 1/4 inch to a foot. If the drawing has dimensions written on it, the app checks the scale against them.</p></div>
+      <a class="shot" href="step-1-open.webp"><img src="step-1-open.webp" width="2100" height="1312" loading="lazy" alt="A floor plan open in the app, with the scale set"></a>
+    </div>
+    <div class="row">
+      <div><h3><span>2.</span> Click what you need to measure</h3><p>Click inside a room to get its floor and wall area. Trace walls, pipe or wire for lengths. Box one outlet or door, and it finds the matching ones on the page for you to check.</p></div>
+      <a class="shot" href="step-2-measure.webp"><img src="step-2-measure.webp" width="2100" height="1312" loading="lazy" alt="Two rooms filled in with colour. A card shows the kitchen: 221 square feet of floor and about 500 square feet of wall"></a>
+    </div>
+    <div class="row">
+      <div><h3><span>3.</span> Get your price</h3><p>Your measurements become materials, hours and a price, using your own rates. From there you can make an invoice with your province&rsquo;s tax.</p></div>
+      <a class="shot" href="step-3-price.webp"><img src="step-3-price.webp" width="1230" height="1132" loading="lazy" alt="A paint quote for the sample house: 3,011 square feet of wall, 33.3 hours, 17.7 gallons, $3,113.84"></a>
+    </div>
+  </section>
+
+  <section class="band same">
+    <div class="wrap row">
+      <div>
+        <h2>Measure once, price another trade</h2>
+        <p>The seven rooms measured for paint also priced the floors, with nothing drawn again. Click a trade at the top of the app to switch.</p>
+        <p class="fine">Both are example prices, from the rates the app starts with.</p>
+      </div>
+      <a class="shot" href="flooring-price.webp"><img src="flooring-price.webp" width="1230" height="1132" loading="lazy" alt="The flooring estimate for the same rooms: 1,140 square feet of floor and 376 feet of base, $10,552.16"></a>
+    </div>
+  </section>
+
+  <section class="wrap trades">
+    <h2>What&rsquo;s in the box</h2>
+    <dl>
+      <div><dt>Paint</dt><dd>Walls, ceilings, trim, doors and outside work, with gallons to buy.</dd></div>
+      <div><dt>Walls &amp; Ceilings</dt><dd>Drywall sheets, studs, insulation, mud and tape.</dd></div>
+      <div><dt>Flooring &amp; Tile</dt><dd>Plank, carpet and tile, with waste, base and wall tile.</dd></div>
+      <div><dt>General Contractor</dt><dd>The interior trades in one bid.</dd></div>
+      <div><dt>Exterior</dt><dd>Siding, gutters and roofing by pitch.</dd></div>
+      <div><dt>Electrical</dt><dd>Device counts and wire runs.</dd></div>
+      <div><dt>Plumbing</dt><dd>Fixtures, and pipe by type and size.</dd></div>
+      <div><dt>Concrete &amp; Masonry</dt><dd>Volumes, forms, rebar and block.</dd></div>
+      <div><dt>HVAC</dt><dd>Equipment counts, duct and pipe.</dd></div>
+    </dl>
+  </section>
+
   <section class="band" id="install">
     <div class="wrap">
       <h2>How to install it</h2>
@@ -132,29 +190,16 @@
     </div>
   </section>
 
-  <section class="wrap trades">
-    <h2>What&rsquo;s in the box</h2>
-    <dl>
-      <div><dt>Paint</dt><dd>Walls, trim, ceilings and outside work.</dd></div>
-      <div><dt>Walls &amp; Ceilings</dt><dd>Board, studs, mud and tape.</dd></div>
-      <div><dt>Flooring &amp; Tile</dt><dd>Floors, waste, seams and base.</dd></div>
-      <div><dt>General Contractor</dt><dd>The interior trades in one bid.</dd></div>
-      <div><dt>Exterior</dt><dd>Siding, gutters and roofing by pitch.</dd></div>
-      <div><dt>Electrical</dt><dd>Device counts and wire runs.</dd></div>
-      <div><dt>Plumbing</dt><dd>Fixtures and pipe by size.</dd></div>
-      <div><dt>Concrete &amp; Masonry</dt><dd>Volumes, forms, rebar and block.</dd></div>
-      <div><dt>HVAC</dt><dd>Equipment counts, duct and pipe.</dd></div>
-    </dl>
-  </section>
-
-  <section class="band notes">
-    <div class="wrap">
+  <section class="wrap notes">
+    <div>
       <h2>Before you use it</h2>
       <ul>
         <li><strong>Put in your own prices and hours.</strong> The ones it comes with are only a starting point.</li>
         <li><strong>Don&rsquo;t send a real bid from it yet</strong> without checking the numbers yourself.</li>
         <li><strong>Your plans, measurements and prices stay on your computer.</strong></li>
-        <li><strong>It updates itself.</strong> You won&rsquo;t need to come back here for new versions.</li>
+        <li><strong>New versions come through the app.</strong> Click <strong>New update</strong> at the top when it shows up.</li>
+        <li><strong>It&rsquo;s for Windows only.</strong> There&rsquo;s no Mac or phone version yet.</li>
+        <li><strong>Found a problem?</strong> Click <strong>Report a problem</strong> in the app and say what happened.</li>
       </ul>
     </div>
   </section>

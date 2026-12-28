@@ -1,0 +1,31 @@
+import { chromium } from 'playwright-core';
+import { openPdf, skipDoubleCheck } from './helpers.mjs';
+const EXE=(await import('./chrome.mjs')).chromePath(); const D=process.argv[2];
+const b=await chromium.launch({executablePath:EXE});
+const page=await b.newPage({viewport:{width:1400,height:875},deviceScaleFactor:1.5,colorScheme:'light'});
+page.on('pageerror',e=>console.log('ERR',e.message));
+await page.goto('http://localhost:5199/',{waitUntil:'networkidle'});
+await page.evaluate(()=>{localStorage.clear();localStorage.setItem('pt:v1:tools-on',JSON.stringify(['walls','flooring','electrical','plumbing','hvac']))});
+await page.reload({waitUntil:'networkidle'});
+await openPdf(page,D+'/Sample house.pdf');
+await page.selectOption('.preset-select','1:48'); await page.waitForTimeout(500); await skipDoubleCheck(page);
+await page.locator('.step-bar button',{hasText:'No thanks'}).click({timeout:2000}).catch(()=>{});
+await page.locator('.unit-toggle button',{hasText:'ft & in'}).click().catch(()=>{});
+await page.screenshot({path:D+'/s1.png'});
+await page.getByRole('button',{name:'Quick Area'}).click(); await page.waitForTimeout(400);
+const rooms=[['Living room',12,18],['Kitchen',24,29],['Hall',42,22.3],['Bedroom 1',30,16],['Bedroom 2',48,17],['Bath',32,30],['Primary bedroom',48,32]];
+for(const [n,x,y] of rooms){
+  const c=await page.locator('.pdf-canvas').first().boundingBox();
+  await page.mouse.click(c.x+x/68*c.width,c.y+y/44*c.height);
+  await page.locator('.qa-card').waitFor({timeout:40000}); await page.waitForTimeout(500);
+  console.log(n,(await page.locator('.qa-card').innerText()).replace(/\s+/g,' ').slice(0,260), await page.locator('.qa-card input').evaluateAll(e=>e.map(i=>i.value).join('|')));
+  await page.locator('.qa-name').fill(n);
+  if(n==='Kitchen') await page.screenshot({path:D+'/s2.png'});
+  await page.keyboard.press('Enter'); await page.waitForTimeout(500);
+}
+await page.keyboard.press('Escape'); await page.keyboard.press('v'); await page.waitForTimeout(400);
+if(!(await page.locator('.mp-row').count())) await page.getByRole('button',{name:/^Measurements/}).first().click();
+await page.waitForTimeout(600); await page.screenshot({path:D+'/s3.png'});
+await page.keyboard.press('q'); await page.waitForTimeout(900); await page.screenshot({path:D+'/s4.png'}); await page.keyboard.press('Escape');
+await page.locator('.tool-tabs [role=tab]',{hasText:'Flooring'}).click(); await page.waitForTimeout(400); await page.keyboard.press('q'); await page.waitForTimeout(900); await page.screenshot({path:D+'/s5.png'});
+await b.close();
