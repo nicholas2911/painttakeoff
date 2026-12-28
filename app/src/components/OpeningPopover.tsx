@@ -1,3 +1,4 @@
+import { useMovable } from '../useMovable';
 import { parseNumber } from './NumberBox';
 import { useState } from 'react';
 import type { OpeningSizes, OpeningType } from '../measure/measureStore';
@@ -14,6 +15,7 @@ export default function OpeningPopover(props: {
   onPick(type: OpeningType, customM2?: number): void;
   onCancel(): void;
 }) {
+  const movable = useMovable<HTMLDivElement>();
   const [custom, setCustom] = useState('');
   // The custom-size field needs its own type choice — it used to silently
   // hardcode 'window' regardless of what the user actually meant.
@@ -36,7 +38,8 @@ export default function OpeningPopover(props: {
 
   return (
     <div
-      className="opening-popover"
+      ref={movable}
+      className="opening-popover movable"
       style={{
         // Clamp on every edge, not just the right — a pin near the left or
         // bottom of the viewer used to render the popover partly off-screen.

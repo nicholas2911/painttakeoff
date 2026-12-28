@@ -516,9 +516,13 @@ body {
 
 .scratch-banner {
   position: absolute;
-  top: 14px;
-  left: 50%;
-  transform: translateX(-50%);
+  /* At the bottom, clear of the cards that open at the top right. */
+  bottom: 14px;
+  left: 0;
+  right: 0;
+  margin: 0 auto;
+  width: max-content;
+  max-width: calc(100% - 20px);
   z-index: 5;
   display: flex;
   align-items: center;
@@ -5849,4 +5853,37 @@ input.price-empty::placeholder {
 }
 .tour-offer > span {
   flex: 1;
+}
+
+/* ---------- boxes over the plan that can be dragged ---------- */
+.movable::before {
+  content: '';
+  position: absolute;
+  top: 4px;
+  left: 50%;
+  width: 34px;
+  height: 4px;
+  margin-left: -17px;
+  border-radius: 2px;
+  background: var(--border-strong);
+  pointer-events: none;
+}
+.movable:hover::before,
+.movable.moving::before {
+  background: var(--accent);
+}
+.movable:not(.measure-panel),
+.measure-panel .mp-header {
+  cursor: grab;
+}
+.movable:not(.measure-panel) :is(input, textarea) {
+  cursor: text;
+}
+.movable :is(input[type='range'], input[type='checkbox'], select, label) {
+  cursor: pointer;
+}
+.movable.moving,
+.movable.moving * {
+  cursor: grabbing !important;
+  user-select: none;
 }

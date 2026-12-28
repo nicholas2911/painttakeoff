@@ -71,6 +71,7 @@ import pkg from '../package.json';
 import Toolbar from './components/Toolbar';
 import { useEscape } from './useEscape';
 import { localDay } from './dates';
+import OverlayBar from './components/OverlayBar';
 import TitleBar from './components/TitleBar';
 import Tutorial from './tour/Tutorial';
 import { saveTour, tourParts } from './tour/parts';
@@ -3733,23 +3734,7 @@ export default function App() {
           chainUndoSignal={chainUndoSignal}
         />
         {scratchActive && (
-          <div className="scratch-banner">
-            <span>Scratch overlay — drawing here never counts toward this page's total.</span>
-            <label className="scratch-opacity">
-              Opacity
-              <input
-                type="range"
-                min={0.1}
-                max={1}
-                step={0.05}
-                value={scratchOpacity}
-                onChange={(e) => changeScratchOpacity(parseFloat(e.target.value))}
-              />
-            </label>
-            <button className="tool" onClick={toggleScratch}>
-              Exit overlay
-            </button>
-          </div>
+          <OverlayBar opacity={scratchOpacity} onOpacity={changeScratchOpacity} onExit={toggleScratch} />
         )}
         {pendingOpening && (
           <OpeningPopover

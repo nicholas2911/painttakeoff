@@ -442,6 +442,7 @@ export function ShortcutsModal(props: { onClose(): void }) {
         ['P', 'Show / hide the Measurements list'],
         ['N', 'Show names on the plan'],
         ['Ctrl + S', 'Nothing needed — everything saves as you go'],
+        ['Drag a box by its top', 'Moves it off the plan; double-click puts it back'],
         ['?', 'This list'],
       ],
     ],

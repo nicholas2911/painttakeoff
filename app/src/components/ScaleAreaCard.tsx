@@ -1,3 +1,4 @@
+import { useMovable } from '../useMovable';
 import { parseNumber } from './NumberBox';
 import { useEffect, useState } from 'react';
 import { SCALE_PRESETS } from '../measure/presets';
@@ -46,6 +47,7 @@ export default function ScaleAreaCard(props: {
   const { draft } = props;
   const [ratio, setRatio] = useState<number | null>(draft?.note?.ratio ?? null);
   const [custom, setCustom] = useState('');
+  const movable = useMovable<HTMLDivElement>('card');
   useEffect(() => {
     setRatio(draft?.note?.ratio ?? null);
     setCustom('');
@@ -61,7 +63,7 @@ export default function ScaleAreaCard(props: {
   const fmt = (r: number) => `1:${parseFloat(r.toFixed(2))}`;
 
   return (
-    <div className="qa-card scale-area-card">
+    <div className="qa-card scale-area-card movable" ref={movable}>
       <div className="qa-title">Drawings at their own scale</div>
       {!draft ? (
         <div className="count-help">

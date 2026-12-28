@@ -1,3 +1,4 @@
+import { useMovable } from '../useMovable';
 import NumberBox from './NumberBox';
 import { formatArea } from './MeasurementsPanel';
 import type { UnitSystem } from '../measure/units';
@@ -83,6 +84,7 @@ export default function QuickAreaCard(props: {
   onAccept(): void;
   onCancel(): void;
 }) {
+  const movable = useMovable<HTMLDivElement>('card');
   const { values: v, units } = props;
   const wallAreaM2 = v.perimeterM * v.wallHeightM;
   // The plan's own printed area for this room, when it has one.
@@ -133,7 +135,7 @@ export default function QuickAreaCard(props: {
   );
 
   return (
-    <div className="qa-card">
+    <div className="qa-card movable" ref={movable}>
       <div className="qa-title">Quick Area <span className="qa-rough">rough estimate</span></div>
 
       <label className="qa-row">

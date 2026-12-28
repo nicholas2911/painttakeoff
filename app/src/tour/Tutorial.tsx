@@ -1,4 +1,5 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useMovable } from '../useMovable';
 import { loadTour, saveTour, type TourPart } from './parts';
 
 interface Box {
@@ -33,7 +34,15 @@ export default function Tutorial(props: { parts: readonly TourPart[]; onExit(): 
   const [boxes, setBoxes] = useState<Box[]>([]);
   /** Where the plan starts: the card stays below every bar. */
   const [planTop, setPlanTop] = useState(0);
-  const card = useRef<HTMLDivElement>(null);
+  const card = useRef<HTMLDivElement | null>(null);
+  const movable = useMovable<HTMLDivElement>();
+  const setCard = useCallback(
+    (el: HTMLDivElement | null) => {
+      card.current = el;
+      movable(el);
+    },
+    [movable],
+  );
   const last = at === parts.length - 1;
 
   const go = (next: string) => {
@@ -112,8 +121,8 @@ export default function Tutorial(props: { parts: readonly TourPart[]; onExit(): 
         ))}
       </svg>
       <div
-        ref={card}
-        className={`tour-card${trying ? ' corner' : ''}`}
+        ref={setCard}
+        className={`tour-card movable${trying ? ' corner' : ''}`}
         role="dialog"
         aria-label="Tutorial"
         style={trying ? undefined : { left, top: low + 12 }}

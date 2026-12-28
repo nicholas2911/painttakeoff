@@ -1,3 +1,4 @@
+import { useMovable } from '../useMovable';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { CountAs, CountMeasurement } from '../measure/measureStore';
 
@@ -58,13 +59,14 @@ export default function CountCard(props: {
   onDelete(): void;
   onDone(): void;
 }) {
+  const movable = useMovable<HTMLDivElement>('card');
   const c = props.count;
   const [name, setName] = useState(c?.label ?? '');
   useEffect(() => setName(c?.label ?? ''), [c?.id, c?.label]);
 
   if (!c) {
     return (
-      <div className="qa-card count-card">
+      <div className="qa-card count-card movable" ref={movable}>
         <div className="qa-title">Count</div>
         {props.busy ? (
           <div className="count-busy">Counting…</div>
@@ -88,7 +90,7 @@ export default function CountCard(props: {
   };
 
   return (
-    <div className="qa-card count-card">
+    <div className="qa-card count-card movable" ref={movable}>
       <div className="qa-title">
         Count <span className="count-total">{props.busy && !props.progress ? 'Counting…' : `${c.points.length} found`}</span>
       </div>

@@ -1,3 +1,4 @@
+import { useMovable } from '../useMovable';
 import { useSelectOnFocus } from '../useSelectOnFocus';
 import { parseNumber } from './NumberBox';
 import { useState } from 'react';
@@ -192,6 +193,7 @@ function Section(props: {
 
 export default function MeasurementsPanel(props: PanelProps) {
   const { items, units, deduct } = props;
+  const movable = useMovable<HTMLDivElement>('list', '.mp-header');
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editText, setEditText] = useState('');
   // Session-only filters. pageChoice null = follow the viewer's page.
@@ -444,7 +446,7 @@ export default function MeasurementsPanel(props: PanelProps) {
   };
 
   return (
-    <div className="measure-panel">
+    <div className="measure-panel movable" ref={movable}>
       <div className="mp-header">
         <span>Measurements on this page</span>
         <button className="mp-close" onClick={props.onClose} title="Close panel">✕</button>
