@@ -1,6 +1,6 @@
 /* Adding, swapping and taking out PDFs, and moving between projects.
  * Usage: node plans-app.mjs [--url=] */
-import { chromium } from 'playwright-core';
+import { chromium } from './browser.mjs';
 import { chromePath } from './chrome.mjs';
 import { sheetPdf } from './sheet-pdf.mjs';
 import fs from 'node:fs';

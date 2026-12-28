@@ -439,7 +439,7 @@ export default function BidSheet(props: {
                 const noWeeks = l.source === 'weeks' && !bid.weeksSet;
                 const cost = noWeeks ? 0 : round2(n * (rate || 0));
                 return (
-                  <tr key={l.id} className={cost > 0 ? '' : 'gc-zero'}>
+                  <tr key={l.id} className={cost > 0 || (n > 0 && Number.isNaN(rate)) || noWeeks ? '' : 'gc-zero'}>
                     <td>
                       <input
                         aria-label="Work"

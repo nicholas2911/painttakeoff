@@ -2,7 +2,7 @@
  * carrying on without internet. Uses a stand-in server (auth-standin.mjs).
  * Usage: node accounts-app.mjs [--url=http://localhost:5199/] [--shots=DIR]
  */
-import { chromium } from 'playwright-core';
+import { chromium } from './browser.mjs';
 import { openPdf } from './helpers.mjs';
 import { standin, DAY, ALL_TOOLS } from './auth-standin.mjs';
 

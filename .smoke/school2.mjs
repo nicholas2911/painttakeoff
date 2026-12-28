@@ -1,4 +1,4 @@
-import { chromium } from 'playwright-core';
+import { chromium } from './browser.mjs';
 const EXE = (await import('./chrome.mjs')).chromePath();
 const errors = [];
 const browser = await chromium.launch({ executablePath: EXE });

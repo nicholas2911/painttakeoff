@@ -4,7 +4,7 @@
  * reload -> still green?
  */
 import { skipDoubleCheck } from './helpers.mjs';
-import { chromium } from 'playwright-core';
+import { chromium } from './browser.mjs';
 
 const EXE =
   (await import('./chrome.mjs')).chromePath();

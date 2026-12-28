@@ -1,6 +1,6 @@
 /* In-app checks for the research-round features (built app on :5199).
  * Seeds the friend set's page 5 with known measurements (same as quote.mjs). */
-import { chromium } from 'playwright-core';
+import { chromium } from './browser.mjs';
 import { getDocument } from '../app/node_modules/pdfjs-dist/legacy/build/pdf.mjs';
 import fs from 'node:fs';
 import { chromePath } from './chrome.mjs';

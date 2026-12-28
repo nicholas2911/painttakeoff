@@ -1,5 +1,5 @@
 /* v0.7: card action sheet — Open / Go to quote / Edit details / Delete. */
-import { chromium } from 'playwright-core';
+import { chromium } from './browser.mjs';
 import { openPdf } from './helpers.mjs';
 
 const EXE =

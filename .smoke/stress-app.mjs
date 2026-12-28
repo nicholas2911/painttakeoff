@@ -1,7 +1,7 @@
 /* Heavy use: many projects on Home, and thousands of measurements on a sheet.
  * Prints times and fails when something is slow enough to feel.
  * Usage: node stress-app.mjs [--url=] */
-import { chromium } from 'playwright-core';
+import { chromium } from './browser.mjs';
 import { chromePath } from './chrome.mjs';
 import { openPdf } from './helpers.mjs';
 const URL_ = process.argv.find((a) => a.startsWith('--url='))?.slice(6) ?? 'http://localhost:5199/';

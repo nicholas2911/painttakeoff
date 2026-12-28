@@ -2,7 +2,7 @@
  * project-delete leaving orphaned localStorage rows, the invoice counter
  * double-advancing on re-save, and the opening-popover custom-size field
  * always typing as 'window'. */
-import { chromium } from 'playwright-core';
+import { chromium } from './browser.mjs';
 import { openPdf, reopenProject , skipDoubleCheck } from './helpers.mjs';
 
 const EXE =

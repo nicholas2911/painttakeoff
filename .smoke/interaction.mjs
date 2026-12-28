@@ -1,5 +1,5 @@
 /* v0.3 interaction model: drag always pans, click acts, Ctrl+Z undo, snapping. */
-import { chromium } from 'playwright-core';
+import { chromium } from './browser.mjs';
 import { openPdf, reopenProject , skipDoubleCheck } from './helpers.mjs';
 
 const EXE =

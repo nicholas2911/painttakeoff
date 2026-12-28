@@ -8,7 +8,7 @@
  *  - the client bid shows no costs or sub names; its totals; its invoice
  *  - saved per project; templates leave sub quotes behind
  *   node gc-app.mjs [--shots] */
-import { chromium } from 'playwright-core';
+import { chromium } from './browser.mjs';
 import { getDocument } from '../app/node_modules/pdfjs-dist/legacy/build/pdf.mjs';
 import { reopenProject, skipDoubleCheck } from './helpers.mjs';
 

@@ -3,7 +3,7 @@
  * -> click starts download -> progress % -> "Restart to update" -> restart()
  * -> error path shows "Update failed — try again" and retries.
  */
-import { chromium } from 'playwright-core';
+import { chromium } from './browser.mjs';
 
 const EXE =
   (await import('./chrome.mjs')).chromePath();

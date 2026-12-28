@@ -1,0 +1,31 @@
+import { chromium } from 'playwright-core';
+import { openPdf, skipDoubleCheck } from './helpers.mjs';
+const EXE=(await import('./chrome.mjs')).chromePath(); const D=process.argv[2];
+const b=await chromium.launch({executablePath:EXE});
+const page=await b.newPage({viewport:{width:1400,height:875},colorScheme:'light'});
+page.setDefaultTimeout(6000); page.on('pageerror',e=>console.log('ERR',e.message)); page.on('console',m=>m.type()==='error'&&console.log('CON',m.text().slice(0,300)));
+await page.goto('http://localhost:5199/',{waitUntil:'networkidle'});
+await page.evaluate(()=>{localStorage.clear();localStorage.setItem('pt:v1:tools-on',JSON.stringify(['walls','flooring','gc','exterior','electrical','plumbing','concrete','hvac']))});
+await page.reload({waitUntil:'networkidle'});
+await openPdf(page,'../app/public/sample-house.pdf');
+await page.selectOption('.preset-select','1:48'); await page.waitForTimeout(500); await skipDoubleCheck(page);
+await page.locator('.unit-toggle button',{hasText:'ft & in'}).click().catch(()=>{});
+await page.getByRole('button',{name:'Quick Area'}).click(); await page.waitForTimeout(400);
+const c=await page.locator('.pdf-canvas').first().boundingBox();
+await page.mouse.click(c.x+12/68*c.width,c.y+18/44*c.height);
+await page.locator('.qa-card').waitFor({timeout:40000}); await page.waitForTimeout(500);
+await page.keyboard.press('Enter'); await page.waitForTimeout(500); await page.keyboard.press('Escape'); await page.keyboard.press('v'); await page.waitForTimeout(400);
+const t=async s=>(await page.locator(s).first().innerText().catch(()=>'')).replace(/\s+/g,' ');
+await page.screenshot({path:D+'/a-step4.png'});
+for(const id of ['Paint','Walls & Ceilings','Flooring & Tile','General Contractor','Exterior','Electrical','Plumbing','Concrete & Masonry','HVAC']){
+  await page.locator('.tool-tabs').getByRole('tab',{name:id,exact:true}).click(); await page.waitForTimeout(400);
+  console.log('==',id,'| basics:',await t('.price-basics'));
+  if(id==='Electrical') await page.screenshot({path:D+'/b-basics.png'});
+  if(await page.locator('.price-basics').count()) await page.keyboard.press('Escape'); await page.waitForTimeout(150);
+  console.log('  guide:',await t('.step-bar'),'\n  bar:',await t('.totals-bar'));
+  await page.keyboard.press('q'); await page.waitForTimeout(500);
+  console.log('  window:',(await t('.modal')).slice(0,900));
+  await page.screenshot({path:D+`/c-${id.slice(0,5)}.png`});
+  await page.keyboard.press('Escape'); await page.waitForTimeout(200);
+}
+await b.close();

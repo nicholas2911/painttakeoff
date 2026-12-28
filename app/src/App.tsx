@@ -126,6 +126,8 @@ import { applyTemplate, saveTemplateFrom } from './templates';
 import { choiceName, itemsFor, measureChoices, shapeOf, takesOpenings, toolKnows, type MeasureChoice } from './measure/choices';
 import { activeTool, choiceDef, setActiveTool, setToolsInUse, toolsInUse } from './tools/registry';
 import type { CardPage, ToolHost, ToolSession, TradePrice } from './tools/types';
+import { needWords } from './tools/shared/prices';
+import { setAsked, wasAsked } from './tools/shared/mine';
 import { TOOL_SESSIONS } from './tools/sessions';
 import { showNewTools, toolsOn } from './tools/switches';
 import { forgetAccount, loadAccount, saveAccount } from './account';
@@ -2491,6 +2493,17 @@ export default function App() {
   const tabIndex = Math.max(0, ON_TOOLS.findIndex((t) => t.id === toolTab));
   const trade = sessions[tabIndex];
   const tradeTool = ON_TOOLS[tabIndex];
+  // The first time a trade is picked it asks for the hourly rate and markup.
+  // With one trade there is nothing to pick: the first plan asks.
+  const [basicsFor, setBasicsFor] = useState<string | null>(null);
+  const askBasics = (i: number) => {
+    if (sessions[i]?.prices.basicsMissing && !wasAsked(ON_TOOLS[i].id)) setBasicsFor(ON_TOOLS[i].id);
+  };
+  const planReady = !!plan && !loading;
+  useEffect(() => {
+    if (planReady && !MANY_TOOLS) askBasics(0);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per plan opened
+  }, [planReady]);
   const countColor = (m: Measurement) => (m.kind === 'count' ? trade.countColor?.(m)?.[theme] : undefined);
 
   // ---------- keyboard ----------
@@ -3338,7 +3351,7 @@ export default function App() {
       );
     } else if (!scale) {
       stepBar = (
-        <StepBar kind="action" title="Step 2 of 3 · Set the scale">
+        <StepBar kind="action" title="Step 2 of 4 · Set the scale">
           {scaleNote ? (
             <>
               {scaleNote.paper ? (
@@ -3437,7 +3450,14 @@ export default function App() {
         </StepBar>
       );
     } else {
-      stepBar = showRenameTip ? (
+      stepBar = trade.jobPrice === null ? (
+        <StepBar kind="action" title={`Step 4 of 4 · Check your ${MANY_TOOLS ? `${tradeTool.name} ` : ''}prices`}>
+          You’ve measured {trade.jobBar.join(', ')}. To see a price, fill in {needWords(trade.prices.needs)}.{' '}
+          <button className="tool go-button step-bar-action" onClick={trade.openMain}>
+            Fill {trade.prices.needs.length === 1 ? 'it' : 'them'} in
+          </button>
+        </StepBar>
+      ) : showRenameTip ? (
         <StepBar kind="info" title="Tip">
           Double-click a name in the <strong>Measurements</strong> list to rename it — e.g.{' '}
           <em>“North wall, office 3”</em>. Names show up on the quote and the Excel export.{' '}
@@ -3447,11 +3467,11 @@ export default function App() {
         </StepBar>
       ) : (
         scan ? (
-          <StepBar kind="info" title="Step 3 of 3 · Measure (scanned sheet)">
+          <StepBar kind="info" title="Step 3 of 4 · Measure (scanned sheet)">
             {scanWords}: sizes taken off it are less exact. Check a few against dimensions written on the plan.
           </StepBar>
         ) : showTradeBar ? null : (
-          <StepBar kind="success" title="Step 3 of 3 · Measure">
+          <StepBar kind="success" title="Step 3 of 4 · Measure">
             Scale set! {MANY_TOOLS ? 'Click your trade in the tabs above to see what it measures. Or use' : 'Use'}{' '}
             <strong>Measure</strong> for lengths or <strong>Quick Area</strong> for a
             rough room square footage.
@@ -3544,7 +3564,10 @@ export default function App() {
         settingsTitle={tradeTool.settingsTitle}
         toolTabs={ON_TOOLS.length > 1 ? ON_TOOLS.map((t) => ({ id: t.id, name: t.name, short: ON_TOOLS.length > 3 ? t.shortName : undefined })) : undefined}
         activeToolId={tradeTool.id}
-        onToolTab={switchToolTab}
+        onToolTab={(id) => {
+          switchToolTab(id);
+          if (plan) askBasics(ON_TOOLS.findIndex((t) => t.id === id));
+        }}
         onOpenPages={() => setPagesOpen(true)}
         onGoHome={goHome}
         pageCustomLabel={pagePropsMap[pageNum]?.label ?? ''}
@@ -4215,6 +4238,11 @@ export default function App() {
       {sessions.map((s, i) => (
         <Fragment key={ON_TOOLS[i].id}>{s.windows}</Fragment>
       ))}
+      {basicsFor === tradeTool.id &&
+        trade.prices.basics(() => {
+          setAsked(tradeTool.id);
+          setBasicsFor(null);
+        })}
       {cardAction && (
         <CardActionSheet
           project={cardAction}

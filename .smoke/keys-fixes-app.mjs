@@ -11,7 +11,7 @@
  *    Quick Area room.
  * Usage: node keys-fixes-app.mjs [--url=http://localhost:5199/]
  */
-import { chromium } from 'playwright-core';
+import { chromium } from './browser.mjs';
 import { openPdf, reopenProject, skipDoubleCheck } from './helpers.mjs';
 
 const EXE = (await import('./chrome.mjs')).chromePath();

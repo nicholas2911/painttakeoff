@@ -1,5 +1,5 @@
 /* Quick Area on an imperial vector set (townhouse, 1/4"=1'-0" = 1:48). */
-import { chromium } from 'playwright-core';
+import { chromium } from './browser.mjs';
 import { openPdf, reopenProject , skipDoubleCheck } from './helpers.mjs';
 const EXE = (await import('./chrome.mjs')).chromePath();
 const PDF = 'C:/Users/Nicholas/Desktop/coding/paint-takeoff/sample-plans/residential-permit-chicago-townhouse.pdf';

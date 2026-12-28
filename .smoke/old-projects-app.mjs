@@ -14,7 +14,7 @@
  *   node old-projects-app.mjs            check against the golden file
  *   node old-projects-app.mjs --update   (re)record the golden file
  */
-import { chromium } from 'playwright-core';
+import { chromium } from './browser.mjs';
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { getDocument } from '../app/node_modules/pdfjs-dist/legacy/build/pdf.mjs';
 import { openPdf, reopenProject } from './helpers.mjs';

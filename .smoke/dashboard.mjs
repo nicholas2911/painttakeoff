@@ -2,7 +2,7 @@
  * greeting, new-project flow, page picker subset, persistence/reopen,
  * drag-drop lands in the flow, delete, add-pages-later keeps state.
  */
-import { chromium } from 'playwright-core';
+import { chromium } from './browser.mjs';
 import { openPdf, reopenProject , skipDoubleCheck } from './helpers.mjs';
 
 const EXE =

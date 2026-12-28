@@ -2,7 +2,7 @@
  * the PDF has the document's text, no editing controls, and a long
  * proposal flows onto a second page instead of being clipped.
  * Built app on :5199.  node print-docs.mjs */
-import { chromium } from 'playwright-core';
+import { chromium } from './browser.mjs';
 import { chromePath } from './chrome.mjs';
 import { getDocument } from '../app/node_modules/pdfjs-dist/legacy/build/pdf.mjs';
 

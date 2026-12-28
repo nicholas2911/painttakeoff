@@ -3,7 +3,7 @@
  * names flowing into the quote + Excel, double-click rename, the one-time
  * rename tip, and the Excel "Breakdown" sheet matching the grouping. */
 import { skipDoubleCheck } from './helpers.mjs';
-import { chromium } from 'playwright-core';
+import { chromium } from './browser.mjs';
 import { getDocument } from '../app/node_modules/pdfjs-dist/legacy/build/pdf.mjs';
 import * as XLSX from '../app/node_modules/xlsx/xlsx.mjs';
 import fs from 'node:fs';

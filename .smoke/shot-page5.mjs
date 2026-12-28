@@ -1,4 +1,4 @@
-import { chromium } from 'playwright-core';
+import { chromium } from './browser.mjs';
 const EXE = (await import('./chrome.mjs')).chromePath();
 const browser = await chromium.launch({ executablePath: EXE });
 const page = await browser.newPage({ viewport: { width: 1500, height: 950 } });

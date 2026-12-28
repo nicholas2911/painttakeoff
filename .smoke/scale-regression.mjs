@@ -4,7 +4,7 @@
  *  b) clicking the amber badge re-opens the double-check (the missing path).
  *  c) click-DRAG works for the double-check (field habit).
  */
-import { chromium } from 'playwright-core';
+import { chromium } from './browser.mjs';
 import { openPdf, reopenProject , skipDoubleCheck } from './helpers.mjs';
 
 const EXE =

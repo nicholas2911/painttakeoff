@@ -1,6 +1,6 @@
 // Remakes the download page pictures from our own sample house. Needs the preview on 5199.
 //   node site-1-plan.mjs DIR; node site-2-pictures.mjs DIR; node site-3-crops.mjs DIR ../download-page
-import { chromium } from 'playwright-core';
+import { chromium } from './browser.mjs';
 const EXE = (await import('./chrome.mjs')).chromePath();
 const E=.5,I=.36; const o=[];
 // walls: segments [x1,y1,x2,y2,thick] with gaps cut for doors/windows

@@ -219,3 +219,8 @@ export function forgetItem(tool: string, path: string): void {
   delete all[path];
   write(usualKey(tool), all);
 }
+
+// The first-time window (hourly rate and markup) comes up once per trade.
+const ASKED = 'pt:v1:asked-basics';
+export const wasAsked = (tool: string): boolean => listOf(read(ASKED)).includes(tool);
+export const setAsked = (tool: string): void => write(ASKED, [...new Set([...listOf(read(ASKED)), tool])]);

@@ -1,5 +1,5 @@
 import { skipDoubleCheck } from './helpers.mjs';
-import { chromium } from 'playwright-core';
+import { chromium } from './browser.mjs';
 const EXE = (await import('./chrome.mjs')).chromePath();
 const TOWN = 'C:/Users/Nicholas/Desktop/coding/paint-takeoff/sample-plans/residential-permit-chicago-townhouse.pdf';
 const FRIEND = 'C:/Users/Nicholas/Desktop/coding/paint-takeoff/friend-examples/2 Drawings - Architectural.pdf';

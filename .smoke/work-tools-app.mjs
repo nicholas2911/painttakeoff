@@ -6,7 +6,7 @@
  *    the lengths, four times the areas)
  *  - the crew work order: rooms, colours, paint, no prices
  *   node work-tools-app.mjs */
-import { chromium } from 'playwright-core';
+import { chromium } from './browser.mjs';
 import { getDocument } from '../app/node_modules/pdfjs-dist/legacy/build/pdf.mjs';
 import { skipDoubleCheck } from './helpers.mjs';
 

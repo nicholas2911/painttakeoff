@@ -3,7 +3,7 @@
  * Feet/Inches boxes → double-check → measure → persistence across reload.
  * Run with the dev server on :5199. Fails on any console error.
  */
-import { chromium } from 'playwright-core';
+import { chromium } from './browser.mjs';
 import { openPdf, reopenProject } from './helpers.mjs';
 
 const EXE =

@@ -10,7 +10,7 @@
  *   node electrical-app.mjs [--shots] */
 import os from 'node:os';
 import path from 'node:path';
-import { chromium } from 'playwright-core';
+import { chromium } from './browser.mjs';
 import { openPdf, reopenProject, skipDoubleCheck } from './helpers.mjs';
 import { H, SYMBOL_A as PLUGS, SYMBOL_B as LIGHTS, W, writeSymbolPlan } from './symbol-plan.mjs';
 

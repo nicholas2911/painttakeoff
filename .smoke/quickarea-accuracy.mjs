@@ -3,7 +3,7 @@
  * page-space shoelace). Then Quick Area flood fill on the same room.
  * Prints before/after/true numbers.
  */
-import { chromium } from 'playwright-core';
+import { chromium } from './browser.mjs';
 import { openPdf, reopenProject , skipDoubleCheck } from './helpers.mjs';
 
 const EXE =

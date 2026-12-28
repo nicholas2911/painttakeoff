@@ -9,7 +9,7 @@
  *    General Contractor's bid picks up the price
  *  - toolbar fit with five tabs, shortcuts, restart, project card
  *   node exterior-tool-app.mjs [--shots] */
-import { chromium } from 'playwright-core';
+import { chromium } from './browser.mjs';
 import { getDocument } from '../app/node_modules/pdfjs-dist/legacy/build/pdf.mjs';
 import { reopenProject, skipDoubleCheck } from './helpers.mjs';
 

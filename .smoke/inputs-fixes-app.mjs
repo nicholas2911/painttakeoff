@@ -7,7 +7,7 @@
  *    and a blanked field became a 0×0 span you could never click again.
  * Usage: node inputs-fixes-app.mjs [--url=http://localhost:5199/]
  */
-import { chromium } from 'playwright-core';
+import { chromium } from './browser.mjs';
 import { openPdf, skipDoubleCheck } from './helpers.mjs';
 
 const EXE = (await import('./chrome.mjs')).chromePath();

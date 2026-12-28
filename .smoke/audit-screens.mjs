@@ -3,7 +3,7 @@
  * truncated text without a tooltip, menus off-screen, viewer too small.
  *   node audit-screens.mjs [--only=1366x768] [--shots=<dir>] [--jobs=3]
  * Prints PASS/FAIL lines; exits non-zero when anything FAILs. */
-import { chromium } from 'playwright-core';
+import { chromium } from './browser.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { skipDoubleCheck } from './helpers.mjs';

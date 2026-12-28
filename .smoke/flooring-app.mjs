@@ -9,7 +9,7 @@
  *  - the estimate, floor finishes and rates windows; its own invoice
  *  - shortcuts list, toolbar fit with three tabs, tab kept on restart
  *   node flooring-app.mjs [--shots] */
-import { chromium } from 'playwright-core';
+import { chromium } from './browser.mjs';
 import { getDocument } from '../app/node_modules/pdfjs-dist/legacy/build/pdf.mjs';
 import { reopenProject, skipDoubleCheck } from './helpers.mjs';
 

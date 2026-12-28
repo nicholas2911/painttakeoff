@@ -1,4 +1,4 @@
-import { chromium } from 'playwright-core'; import fs from 'node:fs';
+import { chromium } from './browser.mjs'; import fs from 'node:fs';
 const EXE=(await import('./chrome.mjs')).chromePath(); const [D,OUT]=process.argv.slice(2);
 const b=await chromium.launch({executablePath:EXE}); const p=await b.newPage();
 // file, crop in css px of the 1400x875 page (pictures are 1.5x), output

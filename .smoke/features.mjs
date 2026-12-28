@@ -1,7 +1,7 @@
 /* Items 2-5: custom scale, chain measure + persistence + panel, Quick Area.
  * Uses the friend set (metric, 1:75 floor plan on page 5).
  */
-import { chromium } from 'playwright-core';
+import { chromium } from './browser.mjs';
 import { openPdf, reopenProject , skipDoubleCheck } from './helpers.mjs';
 
 const EXE =

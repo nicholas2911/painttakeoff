@@ -2,7 +2,7 @@
  * hand-computed expected quote numbers asserted against the UI.
  * Also: price book edit/persist/reset, cross-metric warning, Excel export.
  */
-import { chromium } from 'playwright-core';
+import { chromium } from './browser.mjs';
 import { openPdf, reopenProject } from './helpers.mjs';
 import { getDocument } from '../app/node_modules/pdfjs-dist/legacy/build/pdf.mjs';
 import fs from 'node:fs';

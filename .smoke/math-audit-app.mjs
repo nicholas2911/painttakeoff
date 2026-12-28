@@ -7,7 +7,7 @@
  *  - an emptied number box goes back
  *  - the doors tick and "walls drawn separately" move the price at once
  *   node math-audit-app.mjs */
-import { chromium } from 'playwright-core';
+import { chromium } from './browser.mjs';
 import { getDocument } from '../app/node_modules/pdfjs-dist/legacy/build/pdf.mjs';
 import fs from 'node:fs';
 import { chromePath } from './chrome.mjs';

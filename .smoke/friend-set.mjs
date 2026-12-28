@@ -3,7 +3,7 @@
  * floor plan (page 5), sane metric readout, and the 1:75 preset.
  * Run with the dev server on :5199.
  */
-import { chromium } from 'playwright-core';
+import { chromium } from './browser.mjs';
 import { openPdf, reopenProject , skipDoubleCheck } from './helpers.mjs';
 
 const EXE =

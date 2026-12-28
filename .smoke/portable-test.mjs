@@ -4,7 +4,7 @@
  * Run: node portable-test.mjs
  */
 import { spawn, execSync } from 'node:child_process';
-import { chromium } from 'playwright-core';
+import { chromium } from './browser.mjs';
 
 const EXE = 'C:/Users/Nicholas/Desktop/coding/paint-takeoff/app/release/PaintTakeoff-0.1.0-portable.exe';
 const PDF = process.argv[2] ?? 'C:/Users/Nicholas/Desktop/coding/paint-takeoff/sample-plans/residential-permit-chicago-townhouse.pdf';

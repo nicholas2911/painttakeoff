@@ -2,7 +2,7 @@
  * Uses the stand-in server (auth-standin.mjs).
  * Usage: node reports-app.mjs [--url=http://localhost:5199/] [--shots=DIR]
  */
-import { chromium } from 'playwright-core';
+import { chromium } from './browser.mjs';
 import { openPdf } from './helpers.mjs';
 import { standin, DAY } from './auth-standin.mjs';
 

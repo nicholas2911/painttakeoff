@@ -4,7 +4,7 @@
  * The lock button (and L) freezes the page against scroll, trackpad and
  * drag, with a hint, while the zoom buttons still work.
  *   node zoom-lock-app.mjs */
-import { chromium } from 'playwright-core';
+import { chromium } from './browser.mjs';
 import { openPdf } from './helpers.mjs';
 
 const EXE = (await import('./chrome.mjs')).chromePath();

@@ -5,7 +5,7 @@
  *  - Every tool is on; the Tools page hides the ones you don't use.
  * Usage: node toolbox-shell-app.mjs [--url=http://localhost:5199/] [--shots=DIR]
  */
-import { chromium } from 'playwright-core';
+import { chromium } from './browser.mjs';
 import { openPdf } from './helpers.mjs';
 import { standin } from './auth-standin.mjs';
 

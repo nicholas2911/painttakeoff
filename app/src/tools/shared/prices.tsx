@@ -4,7 +4,7 @@
  * what a job still needs, and the hooks each trade keeps its book and job
  * with. The rules are in mine.ts.
  */
-import { createContext, useContext, useEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode, type RefObject } from 'react';
 import NumberBox from '../../components/NumberBox';
 import { useEscape } from '../../useEscape';
 import {
@@ -312,7 +312,7 @@ export function usePrices<B extends object, J extends object>(o: {
 /** "hourly rate, markup and 4 more" */
 export function needWords(needs: readonly Ask[], most = 3): string {
   const words = needs.slice(0, most).map((a) => {
-    const what = a.label.replace(/\s*\([^)]*\)/g, '').replace(/\s*×$/, '').trim();
+    const what = a.label.replace(/\s*\([^)]*\)/g, '').split(', ')[0].replace(/\s*×$/, '').trim();
     const text = a.row ? `${a.row} ${what}` : what;
     return a.row ? text : text.charAt(0).toLowerCase() + text.slice(1);
   });
@@ -358,6 +358,15 @@ function AskField(props: FieldsProps & { ask: Ask; onEnter(): void }) {
   );
 }
 
+/** Ready to type in the first box. A moment later, so the Q that opened the
+ *  window isn't typed into it. */
+function useFirstBox(root: RefObject<HTMLDivElement | null>): void {
+  useEffect(() => {
+    const t = setTimeout(() => root.current?.querySelector<HTMLInputElement>('.price-ask input')?.focus(), 0);
+    return () => clearTimeout(t);
+  }, [root]);
+}
+
 /** Enter goes to the next empty box. */
 function nextBox(root: HTMLElement | null): void {
   const boxes = [...(root?.querySelectorAll<HTMLInputElement>('.price-ask input') ?? [])];
@@ -384,9 +393,7 @@ function PriceQuestions(props: FieldsProps & {
   const fresh = props.needs.filter((n) => !rows.some((r) => r.path === n.path));
   if (fresh.length) setRows([...rows, ...fresh]);
   const root = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    root.current?.querySelector<HTMLInputElement>('.price-ask input')?.focus();
-  }, []);
+  useFirstBox(root);
   const groups = [...new Set(rows.map((r) => r.group))];
   const left = props.needs.length;
   const enter = () => nextBox(root.current);
@@ -448,9 +455,7 @@ function PriceQuestions(props: FieldsProps & {
 function PriceBasics(props: FieldsProps & { name: string; asks: readonly Ask[]; onClose(): void }) {
   useEscape(props.onClose);
   const root = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    root.current?.querySelector<HTMLInputElement>('.price-ask input')?.focus();
-  }, []);
+  useFirstBox(root);
   const ready = props.asks.every((a) => props.has(a.path));
   return (
     <div className="modal-backdrop">

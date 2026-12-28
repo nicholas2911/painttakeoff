@@ -10,7 +10,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { chromium } from 'playwright-core';
+import { chromium } from './browser.mjs';
 import { openPdf, skipDoubleCheck } from './helpers.mjs';
 import { writeSymbolPlan } from './symbol-plan.mjs';
 

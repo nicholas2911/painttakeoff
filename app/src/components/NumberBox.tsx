@@ -99,7 +99,7 @@ export default function NumberBox(props: {
           e.preventDefault();
           if (props.onEnter) props.onEnter();
           else e.currentTarget.blur();
-        } else if (e.key === 'Escape' && editing && !ok(parseNumber(text ?? ''))) {
+        } else if (e.key === 'Escape' && editing && !ok(parseNumber(text ?? '')) && !(text === '' && Number.isNaN(props.value))) {
           // Esc with a bad entry: put the saved number back, stay in the box.
           e.preventDefault();
           setText(show(props.value));

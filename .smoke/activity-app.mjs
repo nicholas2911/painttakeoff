@@ -3,7 +3,7 @@
  * the real rules are in supabase/owner.sql (owner-test.sql checks those).
  * Usage: node activity-app.mjs [--url=http://localhost:5199/] [--shots=DIR]
  */
-import { chromium } from 'playwright-core';
+import { chromium } from './browser.mjs';
 import { standin, DAY, ALL_TOOLS } from './auth-standin.mjs';
 
 const EXE = (await import('./chrome.mjs')).chromePath();

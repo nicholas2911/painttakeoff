@@ -2,7 +2,7 @@
  * openings pins with gross→net math, assignment, deduction toggle, Ctrl+Z,
  * persistence. Uses the friend set page 5 (1:75).
  */
-import { chromium } from 'playwright-core';
+import { chromium } from './browser.mjs';
 import { openPdf, reopenProject , skipDoubleCheck } from './helpers.mjs';
 
 const EXE =

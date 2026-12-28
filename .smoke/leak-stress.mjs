@@ -4,7 +4,7 @@
  * collection and records JS heap, DOM nodes and event listeners. A leak
  * shows as numbers that keep climbing round after round; healthy code
  * plateaus after the first (warm-up) round. */
-import { chromium } from 'playwright-core';
+import { chromium } from './browser.mjs';
 import { getDocument } from '../app/node_modules/pdfjs-dist/legacy/build/pdf.mjs';
 import fs from 'node:fs';
 

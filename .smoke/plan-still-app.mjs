@@ -2,7 +2,7 @@
  * lands right after that, before the next repaint, must still go where the
  * person saw the plan (friend set, page 5 at 1:75).
  *   node plan-still-app.mjs */
-import { chromium } from 'playwright-core';
+import { chromium } from './browser.mjs';
 import { getDocument } from '../app/node_modules/pdfjs-dist/legacy/build/pdf.mjs';
 import { skipDoubleCheck } from './helpers.mjs';
 

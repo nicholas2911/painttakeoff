@@ -1,6 +1,6 @@
 /* How long the everyday steps take, on real plans from small to huge.
  * Usage: node bench-open.mjs [--url=] [--set=small|big] [--json=FILE] */
-import { chromium } from 'playwright-core';
+import { chromium } from './browser.mjs';
 import { chromePath } from './chrome.mjs';
 import { existsSync, writeFileSync, statSync } from 'node:fs';
 const arg = (n, d) => process.argv.find((a) => a.startsWith(`--${n}=`))?.slice(n.length + 3) ?? d;

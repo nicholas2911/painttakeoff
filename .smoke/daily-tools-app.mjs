@@ -1,7 +1,7 @@
 /* v0.9 everyday tools, in the app (friend set, page 5 at 1:75):
  *  - running totals bar (this page + job + $)
  *   node daily-tools-app.mjs */
-import { chromium } from 'playwright-core';
+import { chromium } from './browser.mjs';
 import { getDocument } from '../app/node_modules/pdfjs-dist/legacy/build/pdf.mjs';
 import { skipDoubleCheck } from './helpers.mjs';
 

@@ -6,7 +6,7 @@
  *  - the estimate, wall types and rates windows; Esc closes the top one
  *  - the invoice from the estimate; shortcuts list; Home; tab kept on restart
  *   node walls-app.mjs [--shots] */
-import { chromium } from 'playwright-core';
+import { chromium } from './browser.mjs';
 import { getDocument } from '../app/node_modules/pdfjs-dist/legacy/build/pdf.mjs';
 import { reopenProject, skipDoubleCheck } from './helpers.mjs';
 

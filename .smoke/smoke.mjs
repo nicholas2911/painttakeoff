@@ -2,7 +2,7 @@
  * the sheet really draws, Ctrl+wheel zoom re-renders sharper, a preset
  * scale, page turning, and the scale saved. Fails on any console error.
  *   node smoke.mjs   (vite preview on :5199) */
-import { chromium } from 'playwright-core';
+import { chromium } from './browser.mjs';
 import { openPdf, skipDoubleCheck } from './helpers.mjs';
 
 const EXE = (await import('./chrome.mjs')).chromePath();

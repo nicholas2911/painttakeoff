@@ -4,7 +4,7 @@
  * protection, Escape-closes-everything, keys behind modals, double-fires.
  *   node audit-shortcuts.mjs
  * FAIL = the app does not do what the list (or the expected UX) says. */
-import { chromium } from 'playwright-core';
+import { chromium } from './browser.mjs';
 import fs from 'node:fs';
 import { getDocument } from '../app/node_modules/pdfjs-dist/legacy/build/pdf.mjs';
 import { skipDoubleCheck } from './helpers.mjs';

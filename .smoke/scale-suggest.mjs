@@ -1,6 +1,6 @@
 /* The step bar offers the sheet's written scale and one click applies it.
  * Uses corpus sheets (sample-plans/corpus — local only). Built app on :5199. */
-import { chromium } from 'playwright-core';
+import { chromium } from './browser.mjs';
 import fs from 'node:fs';
 import { openPdf } from './helpers.mjs';
 

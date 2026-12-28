@@ -1,7 +1,7 @@
 /* v0.7: invoice maker — prefilled from a seeded quote, configurable tax rows
  * (label + rate + on/off + add/remove) with math asserted to the cent,
  * inline edits, overrides, persistence, and web print. */
-import { chromium } from 'playwright-core';
+import { chromium } from './browser.mjs';
 import { getDocument } from '../app/node_modules/pdfjs-dist/legacy/build/pdf.mjs';
 
 const EXE =

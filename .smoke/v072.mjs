@@ -1,7 +1,7 @@
 /* v0.7.2: kind colors + legend, panel filters, tool presets, page rename,
  * page rotation (overlay stays attached, scale still correct), and
  * click-a-dimension prefill in Set Scale. */
-import { chromium } from 'playwright-core';
+import { chromium } from './browser.mjs';
 import { getDocument } from '../app/node_modules/pdfjs-dist/legacy/build/pdf.mjs';
 
 const EXE =
