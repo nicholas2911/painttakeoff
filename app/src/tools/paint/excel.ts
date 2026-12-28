@@ -23,7 +23,7 @@ interface PageInput {
 
 function measurementRows(pages: PageInput[]): Cell[][] {
   const rows: Cell[][] = [
-    ['PaintTakeoff quote — measurements'],
+    ['Paint quote — measurements'],
     [],
     ['Page', 'Label', 'Kind', 'Length LF', 'Height ft', 'Gross SF', 'Deductions SF', 'Net SF', 'Ceiling SF', 'Trim LF'],
   ];
@@ -146,7 +146,7 @@ function quoteRows(quote: Quote, pb: PriceBook, addOns: AddOnPriced[]): Cell[][]
   const addOnsCost = addOns.reduce((s, a) => s + a.cost, 0);
   const addOnsPrice = addOns.reduce((s, a) => s + a.price, 0);
   return [
-    ['PaintTakeoff quote'],
+    ['Paint quote'],
     [],
     ['Line item', 'Qty', 'Unit', 'Labour hours', 'Gallons', 'Cost', 'Price'],
     ...(pb.wallPricingMode === 'simple'
@@ -225,7 +225,7 @@ function quoteRows(quote: Quote, pb: PriceBook, addOns: AddOnPriced[]): Cell[][]
  *  subtotal per group and a grand total that matches the Quote sheet. */
 function breakdownRows(groups: QuoteGroup[], quote: Quote, pb: PriceBook, addOns: AddOnPriced[]): Cell[][] {
   const rows: Cell[][] = [
-    ['PaintTakeoff quote — breakdown'],
+    ['Paint quote — breakdown'],
     [],
     ['Group', 'Where', 'Item', 'Qty', 'Unit', 'Labour hours', 'Gallons', 'Cost', 'Price'],
   ];

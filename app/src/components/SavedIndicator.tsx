@@ -23,7 +23,7 @@ export default function SavedIndicator(props: { onBackup?(): void }) {
   if (s.failedAt) {
     return (
       <span className="saved-ind failed" role="status">
-        ⚠ Not saved — this computer’s storage for PaintTakeoff is full.{' '}
+        ⚠ Not saved — this computer’s storage for Pricing Toolbox is full.{' '}
         {props.onBackup && (
           <button className="unit-switch" onClick={props.onBackup}>
             Back up this project

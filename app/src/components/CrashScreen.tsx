@@ -34,7 +34,7 @@ export default class CrashScreen extends Component<{ children: ReactNode }, { er
         )}
         {window.painttakeoff && (
           <button className="unit-switch" onClick={() => window.painttakeoff?.windowControls.close()}>
-            Close PaintTakeoff
+            Close Pricing Toolbox
           </button>
         )}
       </div>

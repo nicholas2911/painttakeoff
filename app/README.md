@@ -1,4 +1,4 @@
-# PaintTakeoff — app
+# Pricing Toolbox — app
 
 Painting-contractor takeoff/quoting tool. This increment implements
 **M1 (PDF plan viewer)** and **M2 (per-page scale calibration)** from
@@ -28,7 +28,7 @@ npm run electron:build  # build + package portable exe to app/release/
 ```
 
 The portable artifact is
-`app/release/PaintTakeoff-<version>-portable.exe` — a single
+`app/release/Pricing-Toolbox-<version>-portable.exe` — a single
 double-clickable file (it self-extracts to a temp dir on each run, so
 first launch takes a few seconds). The unpacked build
 (`app/release/win-unpacked/PaintTakeoff.exe` + its folder) starts faster
@@ -36,7 +36,7 @@ if you keep it in place.
 
 ## Releases & auto-update
 
-Installed copies (the NSIS installer, `PaintTakeoff Setup <version>.exe`)
+Installed copies (the NSIS installer, `Pricing Toolbox Setup <version>.exe`)
 auto-update from GitHub Releases via `electron-updater`. The portable exe
 does NOT auto-update — it's for USB sticks.
 

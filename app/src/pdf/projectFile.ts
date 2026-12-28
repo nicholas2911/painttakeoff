@@ -95,12 +95,12 @@ export async function readProjectFile(f: Blob): Promise<ProjectFile> {
   try {
     parsed = JSON.parse(await f.text());
   } catch {
-    throw new Error('That file isn’t a PaintTakeoff project.');
+    throw new Error('That file isn’t a Pricing Toolbox project.');
   }
   if (parsed?.format !== FORMAT || !parsed.project?.fingerprint || !Array.isArray(parsed.project.pages) || typeof parsed.pdf !== 'string') {
-    throw new Error('That file isn’t a PaintTakeoff project.');
+    throw new Error('That file isn’t a Pricing Toolbox project.');
   }
-  if (parsed.version > 2) throw new Error('That project was saved by a newer PaintTakeoff — update the app first.');
+  if (parsed.version > 2) throw new Error('That project was saved by a newer Pricing Toolbox — update the app first.');
   const missing = (parsed.project.files ?? []).slice(1).some((x) => !parsed.more?.some((m) => m.key === x.key && typeof m.pdf === 'string'));
   if (missing) throw new Error('One of that backup’s PDFs is missing from the file.');
   return parsed;

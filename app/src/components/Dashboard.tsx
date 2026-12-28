@@ -124,7 +124,7 @@ export default function Dashboard(props: {
           <button className="big-open-button" onClick={props.onNewProject}>
             <FolderIcon size={20} /> New project
           </button>
-          <button className="dash-import" onClick={props.onImportProject} title="Open a .ptproj backup saved from PaintTakeoff">
+          <button className="dash-import" onClick={props.onImportProject} title="Open a .ptproj backup saved from Pricing Toolbox">
             Open a backup
           </button>
         </div>

@@ -33,7 +33,7 @@ const isMin = () =>
 await page.waitForSelector('.titlebar', { timeout: 30000 });
 check('custom title bar present', true);
 check('three window buttons', (await page.locator('.win-btn').count()) === 3);
-check('brand wordmark', (await page.locator('.wordmark').textContent()) === 'PaintTakeoff');
+check('brand wordmark', (await page.locator('.wordmark').textContent()) === 'Pricing Toolbox');
 check('windowed root has rounding', await page.evaluate(() =>
   getComputedStyle(document.querySelector('.app')).borderRadius !== '0px'));
 

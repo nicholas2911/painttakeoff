@@ -32,7 +32,7 @@
   },
   "build": {
     "appId": "com.painttakeoff.app",
-    "productName": "PaintTakeoff",
+    "productName": "Pricing Toolbox",
     "directories": {
       "output": "release"
     },
@@ -42,6 +42,7 @@
       "package.json"
     ],
     "win": {
+      "executableName": "PaintTakeoff",
       "target": [
         "nsis",
         "portable"
@@ -51,10 +52,11 @@
       "oneClick": true,
       "perMachine": false,
       "createDesktopShortcut": true,
-      "createStartMenuShortcut": true
+      "createStartMenuShortcut": true,
+      "shortcutName": "Pricing Toolbox"
     },
     "portable": {
-      "artifactName": "PaintTakeoff-${version}-portable.exe"
+      "artifactName": "Pricing-Toolbox-${version}-portable.exe"
     },
     "publish": {
       "provider": "github",

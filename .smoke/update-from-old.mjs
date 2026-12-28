@@ -54,6 +54,10 @@ const snapshot = async (page) => ({
 // ---------- the old version: a job ----------
 let { app, page } = await launch(OLD);
 const oldV = await app.evaluate(({ app }) => app.getVersion());
+/** Windows keeps an app's saved work under this name: it must never change,
+ *  whatever the app is called on screen. */
+const folder = () => app.evaluate(({ app }) => app.getName());
+const oldFolder = await folder();
 await page.getByRole('button', { name: 'Get started' }).click({ timeout: 2500 }).catch(() => {});
 await openPdf(page, PDF);
 await goPage5(page);
@@ -83,6 +87,7 @@ await close();
 // Signing in for real needs an emailed code, so the rest runs automated.
 ({ app, page } = await launch(NEW));
 await page.locator('.dash-card').first().waitFor();
+check('its saved work is looked for in the same place', (await folder()) === oldFolder && oldFolder === 'painttakeoff', `${oldFolder}, ${await folder()}`);
 check('the project is on Home', (await page.locator('.dash-card').count()) === 1);
 // The same version twice (a build before its number changes) has no news.
 if (newV !== oldV) check('what’s new shows', ((await page.locator('.whatsnew').textContent().catch(() => '')) ?? '').includes(newV));

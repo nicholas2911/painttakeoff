@@ -37,7 +37,7 @@ export default function TitleBar(props: {
     <div className="titlebar">
       <div className="tb-brand">
         <Logo size={24} />
-        <span className="wordmark">PaintTakeoff</span>
+        <span className="wordmark">Pricing Toolbox</span>
         {updates ? (
           <button
             className="tb-version"

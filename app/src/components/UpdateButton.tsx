@@ -34,7 +34,7 @@ export default function UpdateButton(props: {
     return (
       <button
         className="update-btn pulse"
-        title="A new version of PaintTakeoff is ready to download"
+        title="A new version of Pricing Toolbox is ready to download"
         onClick={props.onDownload}
       >
         New update{state.version ? `: ${state.version}` : ''}
@@ -52,7 +52,7 @@ export default function UpdateButton(props: {
     return (
       <button
         className="update-btn ready"
-        title="Restart PaintTakeoff to finish the update"
+        title="Restart Pricing Toolbox to finish the update"
         onClick={props.onRestart}
       >
         Restart to update

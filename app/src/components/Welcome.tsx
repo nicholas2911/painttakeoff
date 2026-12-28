@@ -149,7 +149,7 @@ export default function Welcome(props: {
       <div className="welcome-brand">
         <div className="welcome-mark">
           <Logo size={56} />
-          <span className="welcome-name">Tool Box</span>
+          <span className="welcome-name">Pricing Toolbox</span>
           <span className="welcome-pill">beta</span>
         </div>
         <div className="welcome-pitch">

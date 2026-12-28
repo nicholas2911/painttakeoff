@@ -123,6 +123,7 @@
     "A new logo: on your desktop and taskbar, in the installer and at the top of the app. The app works the same as before."
   ],
   "0.14.0": [
+    "The app has a new name: Pricing Toolbox. Your projects, prices and sign-in are all still here.",
     "Every price is now your own. The app starts with none of them filled in and asks only for the ones a job uses. Grey numbers are examples and never count.",
     "If you already typed in your prices, they are kept. It asks once about any that were still ours.",
     "New Tutorial button beside the ?. It shows you each part of the app on a sample house, with answers to common questions. Skip or leave any time.",
