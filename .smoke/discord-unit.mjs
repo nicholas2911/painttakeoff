@@ -25,6 +25,7 @@ const discord = {
   channels: [{ id: id(20), type: 0, name: 'general' }], members: { [OWNER]: [], [BOT]: [] }, messages: {}, threads: {}, slow: 0, fail: null, calls: [], revoked: [], user: SAM, badCode: false,
 };
 const data = { links: {}, saved: {}, reports: [], tickets: {}, asked: false, settings: { app_id: '1', guild: '', owner: '', tester_role: '', support: '', owner_only: '' }, setup: null, keys: new Set(), open: {}, closed: [], people: [], last: '0.11.1', notes: null };
+const mail = { waiting: [], asked: [], said: {}, no: {} };
 const pair = generateKeyPairSync('ed25519');
 const publicKey = pair.publicKey.export({ format: 'der', type: 'spki' }).subarray(-32).toString('hex');
 const later = [];
@@ -40,6 +41,9 @@ globalThis.fetch = async (url, o = {}) => {
     data.keys.add(h.apikey);
     const a = JSON.parse(o.body);
     const fn = u.pathname.split('/').pop();
+    if (u.pathname === '/auth/v1/invite') { mail.asked.push([a.email, h.apikey === 'sb_secret_test' && h.Authorization === 'Bearer sb_secret_test']); const no = mail.no[a.email]; if (no === 'down') throw new Error('no network'); return no ? reply(...no) : reply(200, { id: 'x' }); }
+    if (fn === 'claim_welcomes') return reply(200, { people: mail.waiting.splice(0, 5) });
+    if (fn === 'set_welcome') { mail.said[a.address] = a.result; return reply(200, {}); }
     if (fn === 'take_discord_link') { const member = data.links[a.link] ?? null; delete data.links[a.link]; return reply(200, { member }); }
     if (fn === 'discord_settings') return reply(200, { ...data.settings, last_release: data.last });
     if (fn === 'save_discord') { data.saved[a.who] = [a.discord, a.called]; return reply(200, {}); }
@@ -121,7 +125,7 @@ const ends = (s, r) => s === `302 https://toolbox-beta-27t.pages.dev/discord?r=$
 
 // ---------- the database script ----------
 // Supabase refuses an update or delete with no "where" from the app or a function.
-const sql = ['reports', 'discord'].map((f) => readFileSync(new URL(`../supabase/${f}.sql`, import.meta.url), 'utf8')).join('\n').replace(/--.*/g, '');
+const sql = ['reports', 'discord', 'welcome'].map((f) => readFileSync(new URL(`../supabase/${f}.sql`, import.meta.url), 'utf8')).join('\n').replace(/--.*/g, '');
 const loose = (sql.match(/\b(update public\.|delete from )[^;]*;/g) ?? []).filter((s) => !/\bwhere\b/.test(s));
 check('every update and delete says which rows', loose.length === 0, loose.join(' | '));
 
@@ -276,6 +280,29 @@ discord.noKick = false;
 data.people = [{ member: 'me', name: 'Me', discord: OWNER }, { member: 'gone', name: 'Gone', discord: id(88) }];
 await post('removals');
 check('…never you, and someone who already left is fine', !!discord.members[OWNER] && data.people.length === 0 && /choose Kick/.test(boss()));
+
+// ---------- the welcome email ----------
+const notes = () => discord.messages[data.settings.owner_only] ?? [];
+const quietly = notes().length;
+check('nobody is waiting: no email goes out', (await (await post('welcome')).json()).sent === 0 && mail.asked.length === 0);
+mail.no = { 'old@x.test': [422, { code: 422, error_code: 'email_exists' }], 'busy@x.test': [429, { error_code: 'over_email_send_rate_limit' }], 'gone@x.test': 'down' };
+mail.waiting = [{ email: ' New@X.test', last: false }, { email: 'old@x.test', last: false }, { email: 'busy@x.test', last: false }, { email: 'gone@x.test', last: false }];
+check('someone new is emailed, with stray spaces and capitals tidied', (await (await post('welcome')).json()).sent === 1 && mail.asked[0].join() === 'new@x.test,true' && mail.said[' New@X.test'] === 'sent', JSON.stringify(mail.said));
+check('…someone who already signed in isn’t, and the list says so', /^already signed in/.test(mail.said['old@x.test']));
+check('…too many emails, or no answer: left waiting for the next try', !('busy@x.test' in mail.said) && !('gone@x.test' in mail.said) && notes().length === quietly);
+mail.waiting = [{ email: 'busy@x.test', last: true }];
+await post('welcome');
+check('the last try fails too: the list says why, and you are told', mail.said['busy@x.test'] === 'failed: over_email_send_rate_limit' && notes().length === quietly + 1 && notes().at(-1).allowed_mentions.users.join() === OWNER, mail.said['busy@x.test']);
+mail.no['typo@x'] = [400, { error_code: 'validation_failed', msg: 'no' }];
+mail.waiting = [{ email: 'typo@x', last: false }];
+discord.fail = /POST .*\/messages/;
+await post('welcome');
+discord.fail = null;
+check('a bad address fails straight away, even if Discord is down', mail.said['typo@x'] === 'failed: validation_failed');
+check('…and the address itself never goes to Discord', !JSON.stringify(discord.messages).includes('x.test'));
+mail.waiting = [{ email: 'daily@x.test', last: false }];
+await post('daily');
+check('the daily check sends any that were missed', mail.said['daily@x.test'] === 'sent');
 
 // ---------- new versions ----------
 const news = () => (discord.messages[data.settings.announcements] ?? []).length + (discord.messages[data.settings.small_updates] ?? []).length;

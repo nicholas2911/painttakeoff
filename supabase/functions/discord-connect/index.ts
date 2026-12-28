@@ -5,6 +5,7 @@
  *   POST {job:"tickets"}  open a private ticket for each report without one
  *   POST {job:"removals"} take out people who are off the invite list
  *   POST {job:"release"}  post each version that hasn't been, in order
+ *   POST {job:"welcome"}  email people just added to the invite list
  *   POST {job:"daily"}    log tickets that went quiet, and all of the above
  *   POST {job:"setup"}    build the server's roles and channels
  *   POST {job:"retire"}   delete #small-updates, once #updates has it all
@@ -32,10 +33,14 @@ class Refused extends Error {
   }
 }
 
+function secret(): string {
+  const keys = env('SUPABASE_SECRET_KEYS');
+  return keys ? JSON.parse(keys).default : env('SUPABASE_SERVICE_ROLE_KEY');
+}
+
 /** Call one of the database functions kept for this one. */
 async function db(fn: string, args: Json = {}): Promise<Json> {
-  const keys = env('SUPABASE_SECRET_KEYS');
-  const key = keys ? JSON.parse(keys).default : env('SUPABASE_SERVICE_ROLE_KEY');
+  const key = secret();
   const headers: Record<string, string> = { apikey: key, 'Content-Type': 'application/json' };
   // The older kind of key goes in both places.
   if (key.startsWith('ey')) headers.Authorization = `Bearer ${key}`;
@@ -332,6 +337,42 @@ async function retire(): Promise<Json> {
   if (lost) throw new Error(`#${RETIRED} kept: ${lost}`);
   await bot('DELETE', `/channels/${old.id}`);
   return { result: `done. #${RETIRED} is deleted.` };
+}
+
+// ---------- the welcome email ----------
+
+/** Email the people just added to the invite list. The words are Supabase's
+ *  "Invite user" email. One that can't be sent now is tried again later. */
+async function welcome(): Promise<number> {
+  const key = secret();
+  let sent = 0;
+  for (const p of (await db('claim_welcomes')).people as { email: string; last: boolean }[]) {
+    const r = await fetch(`${env('SUPABASE_URL')}/auth/v1/invite`, {
+      method: 'POST',
+      headers: { apikey: key, Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: p.email.trim().toLowerCase() }),
+    }).catch(() => null);
+    const v: Json = (await r?.json().catch(() => null)) ?? {};
+    const why = String(v.error_code ?? v.code ?? '').replace(/[^\w]/g, '').slice(0, 60);
+    let result = 'sent';
+    if (r?.ok) sent++;
+    else if (why === 'email_exists') result = 'already signed in before, so no email was needed';
+    else {
+      console.error(`welcome: ${r?.status ?? 'no answer'} ${why}`);
+      const passing = !r || r.status >= 500 || r.status === 429 || r.status === 401 || r.status === 403;
+      if (passing && !p.last) continue;
+      result = `failed: ${why || r?.status || 'no answer'}`;
+    }
+    await db('set_welcome', { address: p.email, result });
+    if (result.startsWith('failed')) await tellOwner('A welcome email couldn’t be sent. The **welcome** column in the invite list says which one: check the address there.');
+  }
+  return sent;
+}
+
+/** A note in owner-only. It never stops the work it is about. */
+async function tellOwner(text: string): Promise<void> {
+  const s = await db('discord_settings');
+  if (s.owner_only) await bot('POST', `/channels/${s.owner_only}/messages`, { content: `<@${s.owner}> ${text}`, allowed_mentions: { parse: [], users: [s.owner] } }).catch((e) => console.error(`owner note: ${e.message}`));
 }
 
 // ---------- tickets ----------
@@ -653,8 +694,9 @@ Deno.serve(async (req: Request) => {
     if (job === 'tickets') return say(200, { opened: await tickets() });
     if (job === 'removals') return await removals(), say(200, {});
     if (job === 'release') return say(200, { posted: await release() });
+    if (job === 'welcome') return say(200, { sent: await welcome() });
     if (job === 'daily') {
-      for (const part of [tickets, quiet, removals, release]) await part().catch((e) => console.error(`daily: ${(e as Error).message}`));
+      for (const part of [tickets, quiet, removals, release, welcome]) await part().catch((e) => console.error(`daily: ${(e as Error).message}`));
       return say(200, {});
     }
     if (job === 'setup' || job === 'retire') {
