@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { _electron as electron, chromium } from 'playwright-core';
-import { openPdf, reopenProject, skipDoubleCheck } from './helpers.mjs';
+import { openPdf, reopenProject, skipDoubleCheck, useExamples } from './helpers.mjs';
 
 const [OLD, NEW, DATA] = process.argv.slice(2);
 if (!DATA || (fs.existsSync(DATA) && fs.readdirSync(DATA).length)) throw new Error('give an empty data folder');
@@ -91,7 +91,22 @@ await reopenProject(page);
 await goPage5(page);
 const after = await snapshot(page);
 check('same measurements', after.items === before.items);
-check('same totals', after.bar === before.bar, after.bar);
+// From 0.14.0 a price needs the user's own numbers. An update from before
+// that asks for the ones never typed in, and gives the same price with them.
+const price = (t) => t.match(/\$[\d,]+/)?.[0];
+if (after.bar.includes('No price yet')) {
+  const sizes = (t) => t.match(/[\d,.]+ sq ft|[\d,.]+ m²/g)?.join();
+  check('same sizes, and no price from numbers never typed in', sizes(after.bar) === sizes(before.bar) && !price(after.bar), after.bar);
+  await page.locator('.price-basics').getByRole('button', { name: 'Skip for now' }).click({ timeout: 1500 }).catch(() => {});
+  await page.keyboard.press('q');
+  await page.locator('.price-questions').waitFor();
+  await useExamples(page);
+  await page.locator('.price-questions .go-button').click();
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(300);
+  after.bar = (await snapshot(page)).bar;
+}
+check('same totals', price(after.bar) === price(before.bar) && !!price(before.bar), `${before.bar} → ${after.bar}`);
 check('every tool has its tab', (await page.locator('.tool-tabs [role=tab]').count()) === 9);
 await page.locator('.tool-tabs').getByRole('tab', { name: 'Electrical', exact: true }).click();
 check('a trade tab opens its bar', /^Electrical.*Home run/.test((await page.locator('.trade-bar').textContent()) ?? ''));
