@@ -103,7 +103,7 @@ globalThis.fetch = async (url, o = {}) => {
   }
   if ((q = path.match(/^\/channels\/(\d+)\/messages\/(\d+)$/))) { Object.assign(discord.messages[q[1]].find((x) => x.id === q[2]), b); return reply(200, {}); }
   if ((q = path.match(/^\/channels\/(\d+)$/)) && (m === 'GET' || discord.threads[q[1]]) && m !== 'DELETE') { const t = discord.threads[q[1]]; if (!t) return reply(404, {}); if (m === 'PATCH') Object.assign(t, b); return reply(200, { id: t.id, thread_metadata: { archived: !!t.archived } }); }
-  if ((q = path.match(/^\/channels\/(\d+)$/))) { if (m === 'DELETE') { delete discord.threads[q[1]]; return reply(200, {}); } Object.assign(discord.channels.find((c) => c.id === q[1]), b); return reply(200, {}); }
+  if ((q = path.match(/^\/channels\/(\d+)$/))) { if (m === 'DELETE') { delete discord.threads[q[1]]; discord.channels = discord.channels.filter((c) => c.id !== q[1]); return reply(200, {}); } Object.assign(discord.channels.find((c) => c.id === q[1]), b); return reply(200, {}); }
   return reply(404, {});
 };
 console.error = () => {};
@@ -131,7 +131,7 @@ data.asked = true;
 discord.slow = 2;
 await post('setup');
 check('setup finishes, even when told to slow down', /^done\./.test(data.setup?.result ?? ''), data.setup?.result);
-check('…it made the roles and channels', ['Owner', 'Helper', 'Tester'].every((r) => discord.roles.some((x) => x.name === r)) && ['start-here', 'updates', 'chat', 'support', 'owner-only', 'ticket-logs'].every((c) => discord.channels.some((x) => x.name === c)));
+check('…it made the roles and channels', ['Owner', 'Helper', 'Tester'].every((r) => discord.roles.some((x) => x.name === r)) && ['start-here', 'announcements', 'updates', 'chat', 'support', 'owner-only', 'ticket-logs'].every((c) => discord.channels.some((x) => x.name === c)));
 check('…no role can do anything by itself', discord.roles.filter((r) => 'permissions' in r).every((r) => r.permissions === '0'));
 check('…and you got the Owner role', discord.members[OWNER].includes(discord.roles.find((r) => r.name === 'Owner').id));
 /** Discord's own rules for who can do what in a channel. */
@@ -145,12 +145,12 @@ const can = (channel, roles, what, user) => {
   put(o.filter((x) => x.id === user));
   return (p & (1n << BIT.see)) !== 0n && (p & (1n << BIT[what])) !== 0n;
 };
-const all = ['start-here', 'updates', 'chat', 'support', 'owner-only', 'ticket-logs'];
+const all = ['start-here', 'announcements', 'updates', 'chat', 'support', 'owner-only', 'ticket-logs'];
 const who = (what, roles) => all.filter((c) => can(c, roles, what)).join();
 check('someone who isn’t a linked tester sees only start-here', who('see', []) === 'start-here', who('see', []));
 check('…and can’t write anywhere', who('write', []) === '');
 check('ticket-logs is yours alone', !['Tester', 'Helper', 'Update pings'].some((r) => can('ticket-logs', [r], 'see')) && !can('ticket-logs', [], 'see'));
-check('a Tester sees everything but owner-only', who('see', ['Tester']) === 'start-here,updates,chat,support', who('see', ['Tester']));
+check('a Tester sees everything but owner-only', who('see', ['Tester']) === 'start-here,announcements,updates,chat,support', who('see', ['Tester']));
 check('…writes only in chat', who('write', ['Tester']) === 'chat', who('write', ['Tester']));
 check('…answers inside tickets, but can’t see other people’s', can('support', ['Tester'], 'reply') && !can('support', ['Tester'], 'allTickets'));
 check('…and can’t start threads or invite people', ['thread', 'private', 'invite'].every((w) => who(w, ['Tester']) === ''));
@@ -304,9 +304,11 @@ check('an old one is ignored, and it still says the newest', (await said()) === 
 data.notes = { version: '9.9.9; drop', notes: ['x'] };
 check('an odd one is refused', (await post('release')).status === 500 && news() === 5);
 
-// ---------- from two channels to one, as the real server was ----------
+// ---------- the real server: #updates has the posts, #small-updates is going ----------
+discord.channels = discord.channels.filter((c) => c.name !== 'announcements');
 const upd = discord.channels.find((c) => c.name === 'updates');
-upd.name = 'announcements';
+upd.name = 'renamed-by-hand';
+Object.assign(discord.channels.find((c) => c.name === 'start-here'), { position: 4, parent_id: '77' });
 const small = { id: id(next++), type: 0, name: 'small-updates', topic: '', permission_overwrites: [] };
 discord.channels.push(small);
 const made = (v) => ({ id: id(next++), type: 0, author: { id: BOT }, content: `<@&${pings}>`, embeds: [{ type: 'rich', title: `Version ${v} is out`, description: `• ${v}`, color: 1 }] });
@@ -319,7 +321,10 @@ const posts = () => discord.messages[upd.id].map((m) => m.embeds.map((e) => e.ti
 const n0 = discord.calls.length;
 data.asked = true;
 await post('setup');
-check('the same channel is renamed, not a new one', upd.name === 'updates' && data.settings.announcements === upd.id && discord.channels.filter((c) => c.name === 'updates').length === 1, data.setup.result);
+check('the bot keeps posting in the same channel, called updates', upd.name === 'updates' && data.settings.announcements === upd.id && discord.channels.filter((c) => c.name === 'updates').length === 1, data.setup.result);
+const ann = discord.channels.filter((c) => c.name === 'announcements');
+check('announcements is a new, empty channel of its own, next to start-here', ann.length === 1 && ann[0].id !== upd.id && ann[0].position === 4 && ann[0].parent_id === '77' && !discord.messages[ann[0].id]?.length && /Made: #announcements\./.test(data.setup.result), data.setup.result);
+check('…testers read it, only you write in it', can('announcements', ['Tester'], 'see') && !can('announcements', ['Tester'], 'write') && !can('announcements', ['Helper'], 'write') && !can('announcements', [], 'see'));
 check('every version is in it, in order, under the post it followed', posts() === '0.12.0+0.12.1+0.12.2 |  | 0.13.0+0.13.1 | 0.14.0', posts());
 check('…without posting or deleting anything', !discord.calls.slice(n0).some((c) => /^DELETE|^POST .*messages/.test(c)) && discord.messages[small.id].length === 3);
 check('…and only you still see the old channel', !can('small-updates', ['Tester'], 'see') && !can('small-updates', ['Helper'], 'see') && can('small-updates', [], 'see', BOT));
@@ -327,10 +332,27 @@ const same = posts();
 data.asked = true;
 await post('setup');
 check('running it again changes nothing', posts() === same);
-discord.channels.splice(discord.channels.indexOf(small), 1);
+check('it says the old channel can go', /#small-updates: every post is in #updates, so it can go\./.test(data.setup.result), data.setup.result);
+const old = () => discord.channels.some((c) => c.name === 'small-updates');
+check('nobody asked: the old channel can’t be deleted', (await post('retire')).status === 403 && old());
+const retire = async () => { data.asked = true; await post('retire'); return data.setup.result; };
+discord.messages[small.id].push({ ...made('0'), author: { id: OWNER }, embeds: [], content: 'mine' });
+check('something in it isn’t in updates: kept, and it says so', /^failed: #small-updates kept: 1 of its 4 posts/.test(await retire()) && old(), data.setup.result);
+discord.messages[small.id].splice(-1, 1, made('0.13.2'));
+check('…the same for a version', /^failed: .*kept: 1 of its 4/.test(await retire()) && old(), data.setup.result);
+discord.messages[small.id].pop();
+const rooms = discord.channels.length;
+const n1 = discord.calls.length;
+check('nothing would be lost: only that channel is deleted', /^done\. #small-updates is deleted/.test(await retire()) && !old() && discord.channels.length === rooms - 1 && posts() === same, data.setup.result);
+check('…with one delete', discord.calls.slice(n1).filter((c) => c.startsWith('DELETE')).join() === `DELETE /channels/${small.id}`);
+check('asking again is fine', /already gone/.test(await retire()));
 data.asked = true;
 await post('setup');
-check('you deleted the old channel: it stays gone', /^done/.test(data.setup.result) && !discord.channels.some((c) => c.name === 'small-updates') && posts() === same);
+check('it stays gone', /^done/.test(data.setup.result) && !old() && posts() === same);
+data.last = '0.14.0';
+data.notes = { version: '0.14.1', notes: ['Next'] };
+await post('release');
+check('the next version goes in updates, never in announcements', /0\.14\.1$/.test(posts()) && !discord.messages[ann[0].id]?.length, posts());
 
 check('anything else is refused', (await post('delete')).status === 400 && (await handler(new Request('https://x.test/', { method: 'POST', body: 'junk' }))).status === 400);
 

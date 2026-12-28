@@ -7,6 +7,7 @@
  *   POST {job:"release"}  post each version that hasn't been, in order
  *   POST {job:"daily"}    log tickets that went quiet, and all of the above
  *   POST {job:"setup"}    build the server's roles and channels
+ *   POST {job:"retire"}   delete #small-updates, once #updates has it all
  *
  * Anyone can call this address, so it takes no orders: it only does what it
  * finds waiting in the database (supabase/discord.sql). The keys are Edge
@@ -91,15 +92,23 @@ const ROLES = [
 
 /** What each channel is for, and who can do what. `all` is everyone in the
  *  server, linked or not. The server's owner can always do everything. */
-const CHANNELS: { name: string; was?: string; topic: string; all: [bigint[], bigint[]]; helper?: [bigint[], bigint[]]; tester?: [bigint[], bigint[]] }[] = [
+const CHANNELS: { name: string; topic: string; all: [bigint[], bigint[]]; helper?: [bigint[], bigint[]]; tester?: [bigint[], bigint[]] }[] = [
   {
     name: 'start-here',
     topic: 'How this works, and how to get help',
     all: [[P.view, P.history, P.react], [...TALK, P.invite]],
   },
   {
+    // Yours to write in. The bot never posts here.
+    name: 'announcements',
+    topic: 'News about the beta, from Nick',
+    all: [[], [P.view, ...TALK, P.invite]],
+    helper: [[P.view, P.history, P.react], []],
+    tester: [[P.view, P.history, P.react], []],
+  },
+  {
+    // The bot's: one post per version.
     name: 'updates',
-    was: 'announcements',
     topic: 'Every new version, one by one. The newest is at the bottom.',
     all: [[], [P.view, ...TALK, P.invite]],
     helper: [[P.view, P.history, P.react], []],
@@ -133,7 +142,7 @@ const CHANNELS: { name: string; was?: string; topic: string; all: [bigint[], big
 ];
 
 /** Small versions used to go here. Its posts are copied into #updates and
- *  only the server's owner still sees it. Fine if it has been deleted. */
+ *  only the server's owner still sees it, until the retire job deletes it. */
 const RETIRED = 'small-updates';
 
 // In a code box, where bold and headings don't work: plain text, short lines.
@@ -202,6 +211,7 @@ async function setup(): Promise<Json> {
   const g = guilds[0].id as string;
   const guild = (await bot('GET', `/guilds/${g}`)).v;
   const did: string[] = [];
+  const saved = await db('discord_settings');
 
   const role: Record<string, string> = {};
   for (const r of ROLES) {
@@ -214,6 +224,9 @@ async function setup(): Promise<Json> {
 
   const here = (await bot('GET', `/guilds/${g}/channels`)).v as Json[];
   const channel: Record<string, string> = {};
+  // The one the bot posts versions in stays that one, whatever it's called now.
+  const posting = here.find((x) => x.type === 0 && x.id === (saved.announcements || null));
+  let above: Json | undefined;
   for (const c of CHANNELS) {
     const rule = (id: string, type: number, [allow, deny]: [bigint[], bigint[]]) => ({ id, type, allow: bits(...allow), deny: bits(...deny) });
     const permission_overwrites = [
@@ -223,13 +236,17 @@ async function setup(): Promise<Json> {
       ...(c.helper ? [rule(role.Helper, 0, c.helper)] : []),
       ...(c.tester ? [rule(role.Tester, 0, c.tester)] : []),
     ];
-    const had = here.find((x) => x.type === 0 && x.name === c.name) ?? here.find((x) => x.type === 0 && !!c.was && x.name === c.was);
+    const had = (c.name === 'updates' && posting) || here.find((x) => x.type === 0 && x.name === c.name && x !== posting);
     if (had) await bot('PATCH', `/channels/${had.id}`, { name: c.name, topic: c.topic, permission_overwrites });
     else did.push(`#${c.name}`);
-    channel[c.name] = had?.id ?? (await bot('POST', `/guilds/${g}/channels`, { name: c.name, type: 0, topic: c.topic, permission_overwrites })).v.id;
+    // A new one goes next to the one before it in the list.
+    const where = above ? { position: above.position, parent_id: above.parent_id } : {};
+    above = had ?? ((await bot('POST', `/guilds/${g}/channels`, { name: c.name, type: 0, topic: c.topic, permission_overwrites, ...where })).v as Json);
+    channel[c.name] = above.id;
   }
 
   const old = here.find((x) => x.type === 0 && x.name === RETIRED);
+  let left = '';
   if (old) {
     await gather(channel.updates, old.id, me.id);
     await bot('PATCH', `/channels/${old.id}`, {
@@ -239,6 +256,7 @@ async function setup(): Promise<Json> {
         { id: g, type: 0, allow: '0', deny: bits(P.view, ...TALK, P.invite) },
       ],
     });
+    left = ` #${RETIRED}: ${(await leftIn(old.id, channel.updates, me.id)) || 'every post is in #updates, so it can go'}.`;
   }
 
   // One message of ours in each, kept up to date.
@@ -252,7 +270,7 @@ async function setup(): Promise<Json> {
   const can = BigInt(guilds[0].permissions ?? '0');
   const lacks = can & 8n ? [] : [can & 2n ? '' : 'Kick Members', can & (1n << 17n) ? '' : 'Mention @everyone, @here and All Roles'].filter(Boolean);
   const settings = await appSettings();
-  const extra = here.filter((x) => !CHANNELS.some((c) => (c.name === x.name || c.was === x.name) && x.type === 0) && x.name !== RETIRED).map((x) => x.name);
+  const extra = here.filter((x) => !Object.values(channel).includes(x.id) && x !== old).map((x) => x.name);
   return {
     guild: g,
     owner: guild.owner_id,
@@ -263,7 +281,7 @@ async function setup(): Promise<Json> {
     announcements: channel.updates,
     small_updates: '',
     ticket_logs: channel['ticket-logs'],
-    result: `done. Made: ${did.join(', ') || 'nothing new'}.${extra.length ? ` Not ours, left alone: ${extra.join(', ')}.` : ''}${settings}${lacks.length ? ` Turn on for the bot’s role: ${lacks.join('; ')}.` : ''}`,
+    result: `done. Made: ${did.join(', ') || 'nothing new'}.${left}${extra.length ? ` Not ours, left alone: ${extra.join(', ')}.` : ''}${settings}${lacks.length ? ` Turn on for the bot’s role: ${lacks.join('; ')}.` : ''}`,
   };
 }
 
@@ -291,6 +309,29 @@ async function gather(to: string, from: string, me: string): Promise<void> {
       .map(({ title, description, color }: Json) => ({ title, description, color }));
     await bot('PATCH', `/channels/${to}/messages/${m.id}`, { embeds });
   }
+}
+
+/** What would be lost if `from` was deleted. Empty: nothing. */
+async function leftIn(from: string, to: string, me: string): Promise<string> {
+  const read = async (c: string) => (await bot('GET', `/channels/${c}/messages?limit=100`)).v as Json[];
+  const [there, kept] = [await read(from), await read(to)];
+  const have = new Set(kept.filter((m) => m.author?.id === me).flatMap((m) => (m.embeds ?? []).map(versionOf)));
+  const lost = there.filter((m) => m.author?.id !== me || !m.embeds?.length || !m.embeds.every((e: Json) => have.has(versionOf(e)))).length;
+  return there.length === 100 ? 'too many posts to check' : lost ? `${lost} of its ${there.length} posts aren’t in #updates` : '';
+}
+
+/** Delete the old channel for good, if nothing in it would be lost. */
+async function retire(): Promise<Json> {
+  const s = await db('discord_settings');
+  const me = (await bot('GET', '/users/@me')).v;
+  const here = (await bot('GET', `/guilds/${s.guild}/channels`)).v as Json[];
+  const old = here.find((x) => x.type === 0 && x.name === RETIRED);
+  if (!old) return { result: `done. #${RETIRED} was already gone.` };
+  if (!here.some((x) => x.id === s.announcements)) throw new Error('#updates is missing');
+  const lost = await leftIn(old.id, s.announcements, me.id);
+  if (lost) throw new Error(`#${RETIRED} kept: ${lost}`);
+  await bot('DELETE', `/channels/${old.id}`);
+  return { result: `done. #${RETIRED} is deleted.` };
 }
 
 // ---------- tickets ----------
@@ -616,9 +657,9 @@ Deno.serve(async (req: Request) => {
       for (const part of [tickets, quiet, removals, release]) await part().catch((e) => console.error(`daily: ${(e as Error).message}`));
       return say(200, {});
     }
-    if (job === 'setup') {
+    if (job === 'setup' || job === 'retire') {
       if (!(await db('take_setup')).go) return say(403, { error: 'nobody asked' });
-      const done = await setup().catch((e) => ({ result: `failed: ${(e as Error).message}` }));
+      const done = await (job === 'setup' ? setup : retire)().catch((e) => ({ result: `failed: ${(e as Error).message}` }));
       await db('save_setup', { done });
       // Reports that came in before there was anywhere to put them.
       await tickets();

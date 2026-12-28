@@ -564,7 +564,8 @@ Starts when the trade tools are good enough to beta test with other trades.
     #ticket-logs and locks it; a ticket silent for a week is logged by the
     daily check (pg_cron, `discord-daily`).
   - A release posts `app/src/whatsNew.json` to #updates, one version at a time with none
-    skipped (`.github/check-version.cjs`), and pings the Update pings role, which people
+    skipped (`.github/check-version.cjs`). #announcements is the owner's own
+    channel: the bot never posts there. Each release pings the Update pings role, which people
     turn on with a button in #start-here.
   - Taking an email off `invites` removes that person from the server.
 - Activity page (owner only, link on Home): who is testing, when each was last
