@@ -571,8 +571,11 @@ Starts when the trade tools are good enough to beta test with other trades.
   - Adding an email to `invites` sends the welcome email by itself
     (`supabase/welcome.sql`; the same function calls Supabase's invite). The
     `welcome` column says what happened; emptying it sends it again.
+    The Activity page has an invite box for the owner (`owner_invite()` in
+    `supabase/owner.sql`): add, send the email again, or remove someone who
+    never signed in.
 - Activity page (owner only, link on Home): who is testing, when each was last
-  online, who hasn't signed in yet, and their reports. Read only, and only what
+  online, who hasn't signed in yet, and their reports. It shows only what
   we already held. The server decides who may see it: `owners` and
   `owner_activity()` in `supabase/owner.sql`. Anything new to collect goes in
   the privacy wording first (sign-in page, download page, #start-here).

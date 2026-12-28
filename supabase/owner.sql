@@ -1,7 +1,8 @@
 -- The Activity page in the app: who is testing, and what they've reported.
--- Only the people in public.owners can open it, and it can only be read.
+-- Only the people in public.owners can open it. The one thing they can change
+-- from there is the invite list, and only for people who never signed in.
 --
--- Run once in the SQL Editor, after discord.sql (safe to run again). Then
+-- Run once in the SQL Editor, after discord.sql and welcome.sql (safe to run again). Then
 -- make yourself an owner, with the email you sign in to the app with:
 --   insert into public.owners (member)
 --   select id from public.members where lower(email) = lower('YOUR EMAIL')
@@ -74,7 +75,7 @@ begin
     ),
     -- Invited, and never signed in.
     'waiting', (
-      select coalesce(jsonb_agg(jsonb_build_object('email', btrim(i.email), 'invited', i.invited) order by i.invited desc, i.email), '[]'::jsonb)
+      select coalesce(jsonb_agg(jsonb_build_object('email', btrim(i.email), 'invited', i.invited, 'note', i.note, 'welcome', coalesce(i.welcome, '')) order by i.invited desc, i.email), '[]'::jsonb)
       from public.invites as i
       where not exists (select 1 from public.members as m where lower(btrim(m.email)) = lower(btrim(i.email)))
     ),
@@ -93,6 +94,58 @@ begin
 end;
 $$;
 
+-- The invite box. `job` is add, again (send the welcome email again) or
+-- remove. Saving a row sends the email (welcome.sql). Answers in one word.
+create or replace function public.owner_invite(job text, address text, about text default '')
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  who text := lower(btrim(coalesce(address, '')));
+  known boolean;
+  listed public.invites;
+  n int;
+begin
+  if not public.is_owner() then
+    raise exception 'not_owner' using errcode = 'PT403';
+  end if;
+  known := exists (select 1 from public.members as m where lower(btrim(m.email)) = who);
+  select * into listed from public.invites as i where lower(btrim(i.email)) = who limit 1;
+
+  if job = 'add' then
+    if length(who) > 254 or who !~ '^[^\s@<>,;"]+@[^\s@<>,;"]+\.[^\s@<>,;".]{2,}$' then
+      return '{"result": "bad"}'::jsonb;
+    end if;
+    if listed.email is not null then
+      return jsonb_build_object('result', case when known then 'member' else 'listed' end);
+    end if;
+    insert into public.invites (email, note) values (who, left(btrim(coalesce(about, '')), 200)) on conflict do nothing;
+    get diagnostics n = row_count;
+    return jsonb_build_object('result', case when n = 0 then 'listed' when known then 'back' else 'added' end);
+  end if;
+
+  -- The rest is only for people still waiting: a tester is never touched.
+  if job not in ('again', 'remove') then
+    return '{"result": "bad"}'::jsonb;
+  elsif known then
+    return '{"result": "member"}'::jsonb;
+  elsif listed.email is null then
+    return '{"result": "gone"}'::jsonb;
+  elsif job = 'remove' then
+    delete from public.invites where email = listed.email;
+    return '{"result": "removed"}'::jsonb;
+  elsif listed.welcome_tried > now() - interval '1 minute' or (coalesce(listed.welcome, '') = '' and listed.welcome_tries < 5) then
+    return '{"result": "soon"}'::jsonb;
+  end if;
+  update public.invites set welcome = '' where email = listed.email;
+  return '{"result": "again"}'::jsonb;
+end;
+$$;
+
+revoke execute on function public.owner_invite(text, text, text) from public, anon, authenticated, service_role;
+grant execute on function public.owner_invite(text, text, text) to authenticated;
 revoke execute on function public.is_owner() from public, anon, authenticated, service_role;
 revoke execute on function public.am_owner() from public, anon, authenticated, service_role;
 revoke execute on function public.owner_activity() from public, anon, authenticated, service_role;

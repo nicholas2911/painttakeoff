@@ -375,12 +375,22 @@ const candidates = [
   { x: 700, y: 1600 }, { x: 1000, y: 1600 }, { x: 300, y: 1150 }, { x: 1500, y: 1150 },
 ];
 let end1 = null;
+let end2 = null;
+// A click is read in the background, which takes longer on a busy computer:
+// wait for it to be a point, or for a message saying it was text.
+const settled = async (done) => {
+  const was = await page2.locator('.toast').textContent().catch(() => '');
+  for (let i = 0; i < 40; i++) {
+    await page2.waitForTimeout(100);
+    if (await done()) return true;
+    if (i > 5 && (await page2.locator('.toast').textContent().catch(() => '')) !== was) return false;
+  }
+  return false;
+};
 for (const c of candidates) {
   const pos = await screenPos(page2, c, 0, 'fit');
   await page2.mouse.click(pos.x, pos.y);
-  await page2.waitForTimeout(400);
-  const t = await page2.locator('.step-bar-title').textContent();
-  if (t?.includes('2 of 2')) { end1 = c; break; }
+  if (await settled(async () => (await page2.locator('.step-bar-title').textContent())?.includes('2 of 2'))) { end1 = c; break; }
 }
 check('first end placed', end1 !== null);
 let modalUp = false;
@@ -388,8 +398,7 @@ for (const c of candidates) {
   if (end1 && c.x === end1.x && c.y === end1.y) continue;
   const pos = await screenPos(page2, c, 0, 'fit');
   await page2.mouse.click(pos.x, pos.y);
-  await page2.waitForTimeout(500);
-  if ((await page2.locator('.modal .length-boxes').count()) > 0) { modalUp = true; break; }
+  if (await settled(async () => (await page2.locator('.modal .length-boxes').count()) > 0)) { modalUp = true; end2 = c; break; }
 }
 check('second end opens the length modal', modalUp);
 await page2.waitForSelector('.modal .length-boxes', { timeout: 10000 });
@@ -443,6 +452,19 @@ await page2.waitForTimeout(400);
 check('edit switches the line to Edited manually',
   (await page2.locator('.dim-edited').textContent())?.includes('Edited manually') ?? false);
 check('edit clears the highlight', (await scanOrange()) === null);
+await page2.getByRole('button', { name: 'Cancel' }).click();
+await page2.waitForTimeout(300);
+
+// --- a third click before the box opens isn't the start of another line ---
+await page2.getByRole('button', { name: 'Set Scale' }).click();
+const [q1, q2] = [await screenPos(page2, end1, 0, 'fit'), await screenPos(page2, end2, 0, 'fit')];
+await page2.evaluate(([a, b]) => {
+  const c = document.querySelector('.overlay-canvas');
+  for (const p of [a, b, a]) for (const type of ['pointerdown', 'pointerup']) c.dispatchEvent(new PointerEvent(type, { clientX: p.x, clientY: p.y, button: 0, buttons: type === 'pointerdown' ? 1 : 0, pointerId: 1, isPrimary: true, bubbles: true }));
+}, [q1, q2]);
+await page2.waitForSelector('.modal .length-boxes', { timeout: 10000 });
+await page2.waitForTimeout(800);
+check('three quick clicks: the box opens and nothing is left behind it', (await scanOrange()) === null);
 await page2.getByRole('button', { name: 'Cancel' }).click();
 await page2.waitForTimeout(300);
 

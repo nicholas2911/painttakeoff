@@ -818,6 +818,9 @@ export default function Overlay(props: OverlayProps) {
           const p1 = pendingRef.current;
           pendingRef.current = null;
           setPending(null);
+          // An extra click made before the length box opened is dropped, or it
+          // would start another line behind it.
+          resetEpoch.current++;
           props.onTwoPoints(clickMode, p1, p);
         }
       });

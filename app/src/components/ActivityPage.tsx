@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { useEscape } from '../useEscape';
-import { ago, daysAgo, hasAccess, loadActivity, type Activity, type FiledReport, type Person } from '../activity';
+import { ago, changeInvite, daysAgo, hasAccess, loadActivity, looksLikeEmail, type Activity, type FiledReport, type Invited, type Person } from '../activity';
 import { REPORT_KINDS } from '../reports';
 import { catalogue } from '../tools/catalogue';
 
@@ -14,7 +14,7 @@ function toolsOf(p: Person): string {
 }
 
 /** The owner's page: who is testing, who hasn't started, and what's been
- *  reported. Only looks; changes are made in Supabase. */
+ *  reported. People can be invited here; other changes are made in Supabase. */
 export default function ActivityPage(props: { onBack(): void }) {
   useEscape(props.onBack);
   const [data, setData] = useState<Activity | null>(null);
@@ -75,6 +75,8 @@ export default function ActivityPage(props: { onBack(): void }) {
               <Tile label="Open reports" value={open.length} />
             </dl>
 
+            <InviteBox waiting={data.waiting} reload={load} />
+
             <section aria-label="People">
               <h2 className="dash-section-title">People</h2>
               <table className="activity-table">
@@ -109,19 +111,6 @@ export default function ActivityPage(props: { onBack(): void }) {
               <p className="tools-note">Last used is the last time their app was online, so work done offline shows up later.</p>
             </section>
 
-            {data.waiting.length > 0 && (
-              <section aria-label="Invited, not signed in yet">
-                <h2 className="dash-section-title">Invited, not signed in yet</h2>
-                <ul className="activity-waiting">
-                  {data.waiting.map((w) => (
-                    <li key={w.email}>
-                      {w.email} <span>invited {ago(Date.parse(`${w.invited}T12:00:00`)).toLowerCase()}</span>
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            )}
-
             <section aria-label="Reports">
               <div className="activity-head">
                 <h2 className="dash-section-title">Reports</h2>
@@ -142,6 +131,119 @@ export default function ActivityPage(props: { onBack(): void }) {
         )}
       </div>
     </div>
+  );
+}
+
+const MAIL: Record<Invited['mail'], string> = {
+  sending: 'Sending the welcome email…',
+  sent: 'Welcome email sent',
+  failed: 'The welcome email couldn’t be sent. Check the address.',
+  none: 'No welcome email sent',
+  unknown: '',
+};
+
+/** Invite someone, and the people who haven't signed in yet. */
+function InviteBox({ waiting, reload }: { waiting: Invited[]; reload(): Promise<void> }) {
+  const [email, setEmail] = useState('');
+  const [about, setAbout] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [said, setSaid] = useState<{ ok: boolean; say: string } | null>(null);
+  const [asking, setAsking] = useState('');
+  const box = useRef<HTMLInputElement>(null);
+
+  // Look again by itself until the email has gone, for about half a minute.
+  const looks = useRef(0);
+  useEffect(() => {
+    if (busy || looks.current >= 6 || !waiting.some((w) => w.mail === 'sending')) return;
+    const t = window.setTimeout(() => {
+      looks.current++;
+      void reload();
+    }, 5000);
+    return () => window.clearTimeout(t);
+  }, [waiting, busy, reload]);
+
+  const change = async (job: 'add' | 'again' | 'remove', who: string) => {
+    setBusy(true);
+    setSaid(null);
+    setAsking('');
+    const r = await changeInvite(job, who, about);
+    if (r.ok && job === 'add') {
+      setEmail('');
+      setAbout('');
+    }
+    looks.current = 0;
+    if (r.ok) await reload();
+    setSaid(r);
+    setBusy(false);
+    box.current?.focus();
+  };
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    if (busy) return;
+    if (looksLikeEmail(email)) return void change('add', email);
+    setSaid({ ok: false, say: email.trim() ? 'That email address doesn’t look right. Check it and try again.' : 'Type their email first.' });
+    box.current?.focus();
+  };
+
+  return (
+    <section aria-label="Invite someone">
+      <h2 className="dash-section-title">Invite someone</h2>
+      <form className="activity-invite" noValidate onSubmit={submit}>
+        <label className="np-field">
+          <span>Their email</span>
+          <input ref={box} className="np-input" type="email" autoComplete="off" spellCheck={false} maxLength={254} value={email} onChange={(e) => setEmail(e.target.value)} />
+        </label>
+        <label className="np-field">
+          <span>Name and trade (only you see this)</span>
+          <input className="np-input" autoComplete="off" maxLength={200} value={about} onChange={(e) => setAbout(e.target.value)} />
+        </label>
+        <button type="submit" className="welcome-start" disabled={busy}>
+          {busy ? 'One moment…' : 'Send invite'}
+        </button>
+      </form>
+      <p className={`activity-said${said && !said.ok ? ' activity-bad' : ''}`} role="status">
+        {said?.say ?? 'This lets them sign in, and emails them the download link.'}
+      </p>
+      {waiting.length > 0 && (
+        <>
+          <h3 className="activity-small-title">Invited, not signed in yet</h3>
+          <ul className="activity-waiting">
+            {waiting.map((w) => (
+              <li key={w.email}>
+                <div>
+                  <strong>{w.email}</strong>
+                  <span className="activity-sub">
+                    {[w.note, `Invited ${ago(Date.parse(`${w.invited}T12:00:00`)).toLowerCase()}`, MAIL[w.mail]].filter(Boolean).join(' · ')}
+                  </span>
+                </div>
+                {asking === w.email ? (
+                  <div className="activity-acts">
+                    <span>They won’t be able to sign in.</span>
+                    <button type="button" className="tool" disabled={busy} onClick={() => void change('remove', w.email)}>
+                      Remove
+                    </button>
+                    <button type="button" className="tool" autoFocus onClick={() => setAsking('')}>
+                      Keep
+                    </button>
+                  </div>
+                ) : (
+                  <div className="activity-acts">
+                    {w.mail !== 'sending' && w.mail !== 'unknown' && (
+                      <button type="button" className="tool" disabled={busy} aria-label={`Send the welcome email to ${w.email} again`} onClick={() => void change('again', w.email)}>
+                        {w.mail === 'none' ? 'Send email' : 'Send again'}
+                      </button>
+                    )}
+                    <button type="button" className="tool" disabled={busy} aria-label={`Remove ${w.email}`} onClick={() => setAsking(w.email)}>
+                      Remove
+                    </button>
+                  </div>
+                )}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </section>
   );
 }
 

@@ -108,6 +108,86 @@ await page.evaluate(() => { document.documentElement.dataset.theme = 'dark'; doc
 await page.setViewportSize({ width: 1280, height: 860 });
 await shot('dark');
 
+// ---------- inviting ----------
+await page.evaluate(() => { document.documentElement.dataset.theme = 'light'; });
+const mailbox = page.getByLabel('Their email');
+const about = page.getByLabel('Name and trade');
+const send = page.getByRole('button', { name: 'Send invite' });
+const said = async () => (await page.locator('.activity-said').innerText()).trim();
+const invites = () => srv.calls.filter((c) => c.path === '/rpc/owner_invite').map((c) => c.body);
+const today = new Date().toLocaleDateString('en-CA');
+srv.invite = ({ job, address, about: note }) => {
+  const w = srv.activity.waiting;
+  const had = w.find((x) => x.email === address);
+  if (job === 'add') {
+    if (srv.activity.people.some((x) => x.email === address)) return 'member';
+    if (had) return 'listed';
+    w.unshift({ email: address, invited: today, note, welcome: '' });
+    return 'added';
+  }
+  if (!had) return 'gone';
+  if (job === 'remove') { srv.activity.waiting = w.filter((x) => x !== had); return 'removed'; }
+  if (had.welcome === '') return 'soon';
+  had.welcome = '';
+  return 'again';
+};
+check('an older server says nothing about emails, and offers no resend', !/email/i.test((await page.locator('.activity-waiting li').first().innerText()).replace('new@example.com', '')) && (await page.getByRole('button', { name: /Send the welcome email/ }).count()) === 0);
+await send.click();
+check('nothing typed: asks for an email', /Type their email/.test(await said()));
+for (const bad of ['kim', 'kim@', 'kim@site', 'kim @x.ca', 'a@x.ca, b@x.ca', 'kim@x..', 'kim@x.c']) { await mailbox.fill(bad); await mailbox.press('Enter'); check(`“${bad}” is caught`, /doesn’t look right/.test(await said())); }
+check('…and none of them reached the server', invites().length === 0);
+await mailbox.fill('  Kim.Tester@Example.com ');
+await about.fill('Kim, painter');
+await mailbox.press('Enter');
+await page.getByText('is on the list').waitFor();
+check('a good one is sent once, tidied, with the note', invites().length === 1 && invites()[0].address === 'kim.tester@example.com' && invites()[0].about === 'Kim, painter' && invites()[0].job === 'add', JSON.stringify(invites()));
+const w = (n) => page.locator('.activity-waiting li', { hasText: n });
+check('…it says so, clears the boxes, and is ready for the next', /welcome email is on its way/.test(await said()) && (await mailbox.inputValue()) === '' && (await about.inputValue()) === '' && (await mailbox.evaluate((e) => e === document.activeElement)));
+check('…and they are in the list, with their email on its way', /Kim, painter · Invited today · Sending the welcome email/.test(await w('kim.tester').innerText()) && (await tiles())['Invited, not signed in yet'] === 3, (await w('kim.tester').innerText()).replace(/\s+/g, ' '));
+await shot('invite');
+srv.activity.waiting[0].welcome = 'sent 2026-12-28';
+await w('kim.tester').getByText('Welcome email sent').waitFor({ timeout: 9000 });
+check('it finds out by itself that the email went', true);
+check('…and the message is still there', /on its way/.test(await said()));
+const asks = calls('owner_activity');
+await page.waitForTimeout(6000);
+check('…then stops asking', calls('owner_activity') === asks);
+await mailbox.fill('KIM.tester@example.com');
+await send.click();
+await page.getByText('already on the list').waitFor();
+check('the same person twice: says so and keeps what was typed', (await mailbox.inputValue()) === 'KIM.tester@example.com' && (await page.locator('.activity-waiting li').count()) === 3);
+await mailbox.fill('sam@example.com');
+await send.click();
+await page.getByText('is already a tester').waitFor();
+check('someone who is already testing: says so', true);
+await page.getByRole('button', { name: 'Send the welcome email to kim.tester@example.com again' }).click();
+await page.getByText('to kim.tester@example.com again').waitFor();
+check('send again asks for just that one', invites().at(-1).job === 'again' && invites().at(-1).address === 'kim.tester@example.com');
+srv.activity.waiting[0].welcome = 'failed: validation_failed';
+await w('kim.tester').getByText('couldn’t be sent').waitFor({ timeout: 9000 });
+check('a failed email says what to do', /Check the address/.test(await w('kim.tester').innerText()));
+await page.setViewportSize({ width: 900, height: 600 });
+const n2 = invites().length;
+await page.getByRole('button', { name: 'Remove kim.tester@example.com' }).click();
+check('remove asks first', /won’t be able to sign in/.test(await w('kim.tester').innerText()) && invites().length === n2);
+check('…and it all fits the smallest window', await page.evaluate(() => { const d = document.querySelector('.activity-page'); return d.scrollWidth <= d.clientWidth && [...document.querySelectorAll('.activity-invite, .activity-waiting li')].every((e) => e.scrollWidth <= e.clientWidth); }));
+await w('kim.tester').scrollIntoViewIfNeeded();
+await shot('invite-small');
+await page.getByRole('button', { name: 'Keep' }).click();
+check('…keep changes nothing', invites().length === n2 && (await w('kim.tester').count()) === 1);
+await page.getByRole('button', { name: 'Remove kim.tester@example.com' }).click();
+await w('kim.tester').getByRole('button', { name: 'Remove', exact: true }).click();
+await page.getByText('is off the list').waitFor();
+check('…remove takes off only them', (await w('kim.tester').count()) === 0 && (await page.locator('.activity-waiting li').count()) === 2);
+srv.mode = 'offline';
+await mailbox.fill('zed@example.com');
+await send.click();
+await page.getByText('No answer from the server').waitFor();
+check('no internet: says so and keeps what was typed', (await mailbox.inputValue()) === 'zed@example.com');
+srv.mode = 'ok';
+await mailbox.fill('');
+await page.setViewportSize({ width: 1280, height: 860 });
+
 // ---------- when it can't load ----------
 srv.mode = 'offline';
 await page.getByRole('button', { name: 'Refresh' }).click();
@@ -119,7 +199,7 @@ await page.getByRole('button', { name: 'Refresh' }).click();
 await page.getByText('isn’t open to your account').waitFor();
 check('no longer an owner: refused, and the list goes', (await page.locator('.activity-table').count()) === 0);
 const kept = await page.evaluate(() => JSON.stringify(Object.entries(localStorage)));
-check('nobody’s details are kept on the computer', !/sam@example|Sam Test|Message 4|new@example/.test(kept));
+check('nobody’s details are kept on the computer', !/sam@example|Sam Test|Message 4|new@example|kim|zed@/i.test(kept));
 await page.keyboard.press('Escape');
 await page.locator('.dash-account').waitFor();
 check('Esc goes back Home, and the link is gone', (await link().count()) === 0);

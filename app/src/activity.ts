@@ -1,5 +1,6 @@
 /**
- * The owner's Activity page: who is testing and what they reported. The
+ * The owner's Activity page: who is testing, inviting people, and what they
+ * reported. The
  * server decides who may see it (supabase/owner.sql); hiding the link here is
  * only tidiness. Nothing it returns is saved on the computer.
  */
@@ -32,16 +33,31 @@ export interface FiledReport {
   status: string;
   open: boolean;
 }
+/** On the invite list, and never signed in. */
+export interface Invited {
+  email: string;
+  invited: string;
+  note: string;
+  /** What became of the welcome email. 'unknown': the server didn't say. */
+  mail: 'sending' | 'sent' | 'failed' | 'none' | 'unknown';
+}
 export interface Activity {
   latest: string;
   people: Person[];
-  waiting: { email: string; invited: string }[];
+  waiting: Invited[];
   reports: FiledReport[];
 }
 
 const text = (v: unknown) => (typeof v === 'string' ? v : '');
 const when = (v: unknown) => Date.parse(text(v)) || 0;
 const rows = (v: unknown) => (Array.isArray(v) ? v : []).filter((x): x is Record<string, unknown> => !!x && typeof x === 'object');
+
+/** The `welcome` column, as supabase/welcome.sql writes it. */
+function mailOf(v: unknown): Invited['mail'] {
+  if (typeof v !== 'string') return 'unknown';
+  if (!v) return 'sending';
+  return v.startsWith('sent') ? 'sent' : v.startsWith('failed') ? 'failed' : 'none';
+}
 
 /** Who the server last said yes to, so Home doesn't flicker. */
 let known = '';
@@ -84,7 +100,7 @@ export async function loadActivity(): Promise<Activity | { trouble: string; refu
         owner: p.owner === true,
         tools: Array.isArray(p.tools) ? p.tools.filter((t): t is string => typeof t === 'string') : [],
       })),
-      waiting: rows(r.waiting).map((w) => ({ email: text(w.email), invited: text(w.invited) })),
+      waiting: rows(r.waiting).map((w) => ({ email: text(w.email), invited: text(w.invited), note: text(w.note), mail: mailOf(w.welcome) })),
       reports: rows(r.reports).map((x) => ({
         id: Number(x.id) || 0,
         member: text(x.member),
@@ -105,6 +121,36 @@ export async function loadActivity(): Promise<Activity | { trouble: string; refu
     }
     if (e instanceof AuthError && e.status === 401) return { trouble: 'Sign in again to see this.' };
     return { trouble: 'Can’t load this right now. Check your internet and try again.' };
+  }
+}
+
+/** Enough to catch a slip. The server has the last word. */
+export const looksLikeEmail = (v: string) => /^[^\s@<>,;"]+@[^\s@<>,;"]+\.[^\s@<>,;".]{2,}$/.test(v.trim());
+
+const SAID: Record<string, [ok: boolean, say: (email: string) => string]> = {
+  added: [true, (e) => `${e} is on the list. The welcome email is on its way.`],
+  back: [true, (e) => `${e} is back on the list. They’ve signed in before, so no email was needed.`],
+  again: [true, (e) => `Sending the welcome email to ${e} again.`],
+  removed: [true, (e) => `${e} is off the list.`],
+  listed: [false, (e) => `${e} is already on the list, below.`],
+  member: [false, (e) => `${e} is already a tester.`],
+  soon: [false, () => 'It was only just sent. Give it a minute, then try again.'],
+  gone: [false, (e) => `${e} isn’t on the list any more.`],
+  bad: [false, () => 'That email address doesn’t look right. Check it and try again.'],
+};
+
+/** Change the invite list. Adding someone sends them the welcome email. */
+export async function changeInvite(job: 'add' | 'again' | 'remove', email: string, about = ''): Promise<{ ok: boolean; say: string }> {
+  const address = email.trim().toLowerCase();
+  try {
+    const r = await callServer('owner_invite', { job, address, about: about.trim() });
+    const [ok, say] = SAID[text(r.result)] ?? [false, () => 'That didn’t work. Try again.'];
+    return { ok, say: say(address) };
+  } catch (e) {
+    if (e instanceof AuthError && e.status === 403) return { ok: false, say: 'Only the owner can do that.' };
+    if (e instanceof AuthError && e.status === 401) return { ok: false, say: 'Sign in again to do that.' };
+    // It may have got there: the list says.
+    return { ok: false, say: 'No answer from the server. Check your internet, press Refresh to see if it worked, then try again.' };
   }
 }
 

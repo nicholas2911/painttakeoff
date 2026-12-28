@@ -34,6 +34,7 @@ export async function standin() {
     discord: null,
     /** What owner_activity answers, and the only email it answers. */
     owner: '',
+    invite: () => 'bad',
     activity: null,
     refresh: new Map(),
     n: 0,
@@ -84,6 +85,10 @@ export async function standin() {
           if (rest === '/rpc/owner_activity') {
             if (!s.owner || claims?.email !== s.owner) return say(403, { code: 'PT403', message: 'not_owner' });
             return say(200, s.activity);
+          }
+          if (rest === '/rpc/owner_invite') {
+            if (!s.owner || claims?.email !== s.owner) return say(403, { code: 'PT403', message: 'not_owner' });
+            return say(200, { result: s.invite(body) });
           }
           if (s.rest === 'missing') return say(404, { code: 'PGRST202', message: 'no such function' });
           if (s.rest === 'full') return say(429, { code: 'PT429', message: 'too_many_reports' });

@@ -51,6 +51,16 @@ const snapshot = async (page) => ({
   items: await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('pt:v1:measure:')).map((k) => localStorage.getItem(k)).join()),
 });
 
+const typePrices = async (page) => {
+  await page.locator('.price-basics').getByRole('button', { name: 'Skip for now' }).click({ timeout: 1500 }).catch(() => {});
+  await page.keyboard.press('q');
+  await page.locator('.price-questions').waitFor();
+  await useExamples(page);
+  await page.locator('.price-questions .go-button').click();
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(300);
+};
+
 // ---------- the old version: a job ----------
 let { app, page } = await launch(OLD);
 const oldV = await app.evaluate(({ app }) => app.getVersion());
@@ -70,6 +80,11 @@ await page.mouse.click(cx - 150, cy);
 await page.mouse.click(cx, cy);
 await page.mouse.dblclick(cx + 150, cy + 60);
 await page.waitForTimeout(800);
+// From 0.14.0 the old version needs prices typed in too: they must survive.
+if ((await snapshot(page)).bar.includes('No price yet')) {
+  await typePrices(page);
+  await page.waitForTimeout(500);
+}
 const before = await snapshot(page);
 check(`${oldV}: a wall is measured`, before.items.includes('"kind":"length"'), before.bar);
 await app.close();
@@ -102,13 +117,7 @@ const price = (t) => t.match(/\$[\d,]+/)?.[0];
 if (after.bar.includes('No price yet')) {
   const sizes = (t) => t.match(/[\d,.]+ sq ft|[\d,.]+ m²/g)?.join();
   check('same sizes, and no price from numbers never typed in', sizes(after.bar) === sizes(before.bar) && !price(after.bar), after.bar);
-  await page.locator('.price-basics').getByRole('button', { name: 'Skip for now' }).click({ timeout: 1500 }).catch(() => {});
-  await page.keyboard.press('q');
-  await page.locator('.price-questions').waitFor();
-  await useExamples(page);
-  await page.locator('.price-questions .go-button').click();
-  await page.keyboard.press('Escape');
-  await page.waitForTimeout(300);
+  await typePrices(page);
   after.bar = (await snapshot(page)).bar;
 }
 check('same totals', price(after.bar) === price(before.bar) && !!price(before.bar), `${before.bar} → ${after.bar}`);
