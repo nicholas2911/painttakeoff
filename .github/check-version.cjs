@@ -19,6 +19,9 @@ const next = `${a}.${b}.${c + 1}`;
 // The same version again is a second try at one that failed halfway.
 if (now !== last && now !== next) stop(`${now} is out of step: the last release is ${last}, so the next one is ${next}`);
 if (!news[now]?.length) stop(`${now} has nothing in whatsNew.json, so Discord and the app would have nothing to say`);
+// The website's spare link, used when it can't look up the newest version.
+const site = fs.readFileSync(path.join(__dirname, '..', 'download-page', 'index.html'), 'utf8');
+if (!site.includes(`/releases/download/v${now}/Pricing-Toolbox-Setup-${now}.exe"`)) stop(`the spare link in download-page/index.html doesn't lead to ${now}`);
 const rank = (v) => v.split('.').reduce((n, x) => n * 1e4 + Number(x), 0);
 // The ones before go along too, so a post that failed is made up next time.
 const earlier = Object.fromEntries(Object.entries(news).filter(([v]) => rank(v) < rank(now)).sort((x, y) => rank(x[0]) - rank(y[0])).slice(-10));
