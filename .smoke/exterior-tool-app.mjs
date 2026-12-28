@@ -205,7 +205,6 @@ const e1 = await estText();
 check('scopes: siding, gutters, roofing', /Siding[\d,]+ sq ft/.test(e1) && /Gutters[\d,]+ ft, \d+ downspout/.test(e1) && /Roofing[\d.]+ squares/.test(e1));
 check('roof slopes with pitch, plan and true size; edges with true length', /Roof 1.*?6\/12/.test(e1) && /Rakes[\d,]+ ft[\d,]+ ft/.test(e1));
 check('materials: siding boxes, shingles, starter, drip edge, ice-and-water', /S-1 Vinyl siding.*?200 sq ft each/.test(e1) && /R-1 Architectural shingles, 33.3 sq ft each/.test(e1) && /Starter shingles/.test(e1) && /Drip edge/.test(e1) && /Ice-and-water membrane/.test(e1));
-check('says the rates are starting values', /starting rates/.test(e1));
 check('no warnings about windows or missing edges now', !/isn’t placed|No eaves|No ridges/.test(e1));
 const p1 = await price();
 check('its price matches the bar', Math.round(p1) === Math.round(money(await text(bar))), `${p1} vs ${await text(bar)}`);

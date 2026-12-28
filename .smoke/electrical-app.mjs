@@ -208,7 +208,7 @@ const e1 = await estText();
 check('devices by sheet', /RDuplex receptaclePower.*?: 6, .*?: 410/.test(e1), e1.match(/RDuplex.{0,60}/)?.[0]);
 check('scopes: power, lighting, wiring, low voltage, panels & feeders', /Power10 devices/.test(e1) && /Lighting3 devices/.test(e1) && /Circuit wiring[\d,]+ ft, 3 breakers/.test(e1) && /Data & low voltage[\d,]+ ft/.test(e1) && /Panels & feeders[\d,]+ ft of feeder/.test(e1));
 check('wiring shows what was added to the plan’s lengths; breakers their spaces', /Drops and slack/.test(e1) && /Panel spaces needed5/.test(e1), e1.match(/Panel spaces needed\d+/)?.[0]);
-check('it asks for the missing panel, and says the rates are starting values', /No panel in this price/.test(e1) && /starting rates/.test(e1));
+check('it asks for the missing panel', /No panel in this price/.test(e1));
 const p1 = await price();
 check('its price matches the bar', Math.round(p1) === Math.round(money(await text(bar))), `${p1} vs ${await text(bar)}`);
 await shot('estimate');

@@ -45,6 +45,7 @@ interface ToolbarProps {
   units: UnitSystem;
   onToggleUnits(): void;
   onShowShortcuts(): void;
+  onTutorial?(): void;
   measureCount: number;
   panelOpen: boolean;
   onTogglePanel(): void;
@@ -137,6 +138,7 @@ export default function Toolbar(props: ToolbarProps) {
     accent = false,
   ) => (
     <button
+      data-tour={m === 'calibrate' ? 'scale' : m.toLowerCase()}
       className={`tool big-tool ${mode === m ? 'active' : ''} ${accent ? 'accent-tool' : ''}`}
       title={title}
       onClick={() => {
@@ -156,7 +158,7 @@ export default function Toolbar(props: ToolbarProps) {
           <HomeIcon />
           <span className="tb-label">Home</span>
         </button>
-        <button className="tool big-tool" disabled={!plan} onClick={props.onOpenPlans} title="Add a PDF, swap in a newer version, or take one out">
+        <button className="tool big-tool" data-tour="plans" disabled={!plan} onClick={props.onOpenPlans} title="Add a PDF, swap in a newer version, or take one out">
           <FolderIcon />
           <span className="tb-label">Plans</span>
         </button>
@@ -307,6 +309,7 @@ export default function Toolbar(props: ToolbarProps) {
 
       <div className="tb-group">
         <select
+          data-tour="scale-list"
           className="preset-select"
           disabled={!plan}
           value=""
@@ -346,7 +349,7 @@ export default function Toolbar(props: ToolbarProps) {
           {plan && <span>{` (${props.measureCount})`}</span>}
         </button>
         {props.toolTabs && (
-          <span className="tool-tabs" role="tablist" aria-label="Tools">
+          <span className="tool-tabs" data-tour="trades" role="tablist" aria-label="Tools">
             {props.toolTabs.map((t) => (
               <button
                 key={t.id}
@@ -362,7 +365,7 @@ export default function Toolbar(props: ToolbarProps) {
             ))}
           </span>
         )}
-        <button className="tool" disabled={!plan} onClick={props.onOpenQuote} title={props.mainTitle ?? 'See your quote'}>
+        <button className="tool" data-tour="main" disabled={!plan} onClick={props.onOpenQuote} title={props.mainTitle ?? 'See your quote'}>
           <QuoteIcon />
           <span className="tb-main-label">{props.mainLabel ?? 'Quote'}</span>
         </button>
@@ -372,6 +375,7 @@ export default function Toolbar(props: ToolbarProps) {
         </button>
         <button
           className="tool"
+          data-tour="prices"
           onClick={props.onOpenPriceBook}
           title={props.settingsTitle ?? 'Your rates — labour, paint, markup'}
           aria-label="Price book"
@@ -423,6 +427,11 @@ export default function Toolbar(props: ToolbarProps) {
             meters
           </button>
         </div>
+        {props.onTutorial && (
+          <button className="tool" disabled={!plan} onClick={props.onTutorial} title="A quick tour of the buttons">
+            Tutorial
+          </button>
+        )}
         <button className="tool icon-tool" onClick={props.onShowShortcuts} title="Shortcuts &amp; tips">
           <QuestionIcon />
         </button>

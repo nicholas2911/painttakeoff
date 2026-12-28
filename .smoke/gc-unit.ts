@@ -142,7 +142,7 @@ for (let i = 0; i < 2000; i++) {
 check('2,000 random bids: phases and steps add up to the cent', bad === 0, String(bad));
 
 // ---------- saving and templates ----------
-const full: Bid = { ...start, weeks: 6, profitAs: 'margin', profit: 0.15, lines: [...start.lines, { ...sub, chosen: 'a' }, { ...newAllowance(), name: 'Lights', amount: 2000 }] };
+const full: Bid = { ...start, weeks: 6, weeksSet: true, profitAs: 'margin', profit: 0.15, lines: [...start.lines, { ...sub, chosen: 'a' }, { ...newAllowance(), name: 'Lights', amount: 2000 }] };
 const sorted = (x: unknown): string =>
   JSON.stringify(x, (_k, v) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1))) : v));
 check('a bid survives saving', sorted(parseBid(JSON.stringify(full))) === sorted(full));

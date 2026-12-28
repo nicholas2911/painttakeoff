@@ -132,7 +132,6 @@ check('Q on the Walls tab opens the estimate', await est.isVisible());
 const estText = ((await est.textContent()) ?? '').replace(/\s+/g, ' ');
 check('…it lists steel studs and Type X board for type C', /3⅝ in\. steel stud/.test(estText) && /⅝ in\. Type X board/.test(estText));
 check('…and sound batts', /Sound batts/.test(estText));
-check('…and says the rates are starting values', /starting rates/.test(estText));
 const estPrice = money((await page.locator('[data-testid=walls-price]').textContent()) ?? '');
 const barNow = money(await text(bar));
 check('…its price matches the bar', Math.round(estPrice) === Math.round(barNow), `${estPrice} vs ${barNow}`);
@@ -166,7 +165,7 @@ check('Esc closes the types window only', !(await typesWin.isVisible()) && (awai
 await est.getByRole('button', { name: 'Rates…' }).click();
 const rates = page.locator('.walls-pricebook');
 await rates.waitFor({ timeout: 3000 }).catch(() => {});
-check('Rates… opens the Walls & Ceilings rates', await rates.isVisible() && /starting values/.test((await rates.textContent()) ?? ''));
+check('Rates… opens the Walls & Ceilings rates', await rates.isVisible() && /Labour rate/.test((await rates.textContent()) ?? ''));
 const labour = rates.locator('label', { hasText: 'Labour rate ($/hr)' }).locator('input');
 await labour.fill('90');
 await labour.blur();

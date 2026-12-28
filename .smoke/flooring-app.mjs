@@ -195,7 +195,6 @@ check('…the finish schedule lists the room, floor and tile wall', /Bedroom roo
 check('…scopes: hard flooring, tile, base, transitions', /Hard flooring/.test(estText) && /Tile/.test(estText) && /Base/.test(estText) && /Transitions/.test(estText));
 check('…materials: LVP cartons, T-1 tile, thinset, grout, wood base, a transition strip', /LVP-1 Luxury vinyl plank, 20 sq ft carton/.test(estText) && /T-1 /.test(estText) && /Thinset/.test(estText) && /Grout/.test(estText) && /Wood base, 16 ft length/.test(estText) && /Transition strip/.test(estText));
 check('…the room\'s base is 51 ft (54 less a 3 ft door)', /Bedroom room.*?51 ft/.test(estText));
-check('…and says the rates are starting values', /starting rates/.test(estText));
 const estPrice = money((await page.locator('[data-testid=flooring-price]').textContent()) ?? '');
 check('…its price matches the bar', Math.round(estPrice) === Math.round(money(await text(bar))), `${estPrice} vs ${money(await text(bar))}`);
 if (SHOTS) {
@@ -230,7 +229,7 @@ check('a dearer tile raises the estimate', estPrice2 > estPrice, `${estPrice} �
 await est.getByRole('button', { name: 'Rates…' }).click();
 const rates = page.locator('.flooring-pricebook');
 await rates.waitFor({ timeout: 3000 }).catch(() => {});
-check('Rates… opens the Flooring & Tile rates', (await rates.isVisible()) && /starting values/.test((await rates.textContent()) ?? ''));
+check('Rates… opens the Flooring & Tile rates', (await rates.isVisible()) && /Labour rate/.test((await rates.textContent()) ?? ''));
 const labour = rates.locator('label', { hasText: 'Labour rate ($/hr)' }).locator('input');
 await labour.fill('90');
 await labour.blur();

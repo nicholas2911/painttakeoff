@@ -10,7 +10,7 @@
  *   node gc-app.mjs [--shots] */
 import { chromium } from './browser.mjs';
 import { getDocument } from '../app/node_modules/pdfjs-dist/legacy/build/pdf.mjs';
-import { reopenProject, skipDoubleCheck } from './helpers.mjs';
+import { fourWeeks, reopenProject, skipDoubleCheck } from './helpers.mjs';
 
 const EXE = (await import('./chrome.mjs')).chromePath();
 const PDF = 'C:/Users/Nicholas/Desktop/coding/paint-takeoff/friend-examples/2 Drawings - Architectural.pdf';
@@ -88,7 +88,7 @@ await tab('Walls & Ceilings');
 const wallsPrice = money(await text(bar));
 
 // ---------- own work on the General Contractor tab ----------
-await tab('General Contractor');
+await fourWeeks(page);
 check('the toolbar button says Bid', (await page.locator('.tb-main-label', { hasText: /^Bid$/ }).count()) === 1);
 const barPrice0 = money(await text(bar));
 check('the bid holds both trades already', barPrice0 > paintPrice + wallsPrice, `${barPrice0} vs ${paintPrice} + ${wallsPrice}`);
@@ -134,7 +134,7 @@ const row = (t, name) => sheet.locator(`table[aria-label="${t}"] tbody tr`, { ha
 const paintRow = await row('Your trades', 'Paint').textContent();
 check('your trades: live prices, flooring waiting', Math.round(money(paintRow)) === paintPrice && /nothing measured yet/.test(await row('Your trades', 'Flooring & Tile').textContent()), paintRow);
 check('warns about the subs with no price', /Plumbing, Electrical, Heating & cooling/.test(await text('[data-testid=gc-noprice]')));
-check('says the rates are starting values', /starting rates/.test((await sheet.textContent()) ?? ''));
+check('nothing is missing, so it says nothing is', (await sheet.locator('[data-testid=gc-needs]').count()) === 0);
 const p0 = await bidPrice();
 check('…its price matches the bar', Math.round(p0) === Math.round(money(await text(bar))), `${p0}`);
 await shot('sheet');

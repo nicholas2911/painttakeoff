@@ -34,7 +34,7 @@ check('light theme default', (await page.evaluate(() => document.documentElement
 // --- 2. open a plan ---
 await openPdf(page, PDF);
 const barText = async () => page.locator('.step-bar').textContent();
-check('step 2 banner after open', (await barText())?.includes('Step 2 of 3'));
+check('step 2 banner after open', (await barText())?.includes('Step 2 of 4'));
 check('badge: no scale', (await page.locator('.scale-badge').textContent())?.includes('No scale'));
 
 // --- 3. measure without scale -> friendly hint, not an error ---
@@ -85,7 +85,7 @@ check('badge: scale is set ✓', (await page.locator('.scale-badge').textContent
 if ((await barText())?.includes('Same scale on the other sheets?')) console.log('PASS  offers the scale to same-size sheets');
 await page.getByRole('button', { name: 'No thanks' }).click({ timeout: 2000 }).catch(() => {});
 await page.waitForTimeout(200);
-check('step 3 banner', (await barText())?.includes('Step 3 of 3'));
+check('step 3 banner', (await barText())?.includes('Step 3 of 4'));
 
 // --- 6. measure (click-click, double-click finishes) ---
 await page.getByRole('button', { name: 'Measure', exact: true }).click();

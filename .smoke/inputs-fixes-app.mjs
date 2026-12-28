@@ -8,7 +8,7 @@
  * Usage: node inputs-fixes-app.mjs [--url=http://localhost:5199/]
  */
 import { chromium } from './browser.mjs';
-import { openPdf, skipDoubleCheck } from './helpers.mjs';
+import { openPdf, skipDoubleCheck, useExamples } from './helpers.mjs';
 
 const EXE = (await import('./chrome.mjs')).chromePath();
 const URL = process.argv.find((a) => a.startsWith('--url='))?.slice(6) ?? 'http://localhost:5199/';
@@ -111,11 +111,13 @@ check('after a reload: labour 70, smooth 1200, markup 12.5',
   (await pbBox('Loaded labour rate').inputValue()) === '70' && (await pbBox('Smooth (SF/gal)').inputValue()) === '1200' && (await pbBox('Markup on cost').inputValue()) === '12.5',
   `${await pbBox('Loaded labour rate').inputValue()} / ${await pbBox('Smooth (SF/gal)').inputValue()} / ${await pbBox('Markup on cost').inputValue()}`);
 // Reset needs a second click
-const reset = page.getByRole('button', { name: /Reset to Ontario defaults/ });
+const reset = page.getByRole('button', { name: /Clear all my prices/ });
 await reset.click();
 check('Reset asks first (rates unchanged after one click)', (await pbBox('Loaded labour rate').inputValue()) === '70');
 await page.getByRole('button', { name: /Click again/ }).click();
-check('…and resets on the second click', (await pbBox('Loaded labour rate').inputValue()) === '55', await pbBox('Loaded labour rate').inputValue());
+check('…and empties the box on the second click', (await pbBox('Loaded labour rate').inputValue()) === '' && (await pbBox('Loaded labour rate').getAttribute('placeholder')) === 'e.g. 55', await pbBox('Loaded labour rate').inputValue());
+await useExamples(page);
+check('…Use takes the example', (await pbBox('Loaded labour rate').inputValue()) === '55');
 await page.keyboard.press('Escape');
 await sleep(300);
 if ((await page.inputValue('.page-input')) !== '5') {

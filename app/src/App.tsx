@@ -72,6 +72,9 @@ import Toolbar from './components/Toolbar';
 import { useEscape } from './useEscape';
 import { localDay } from './dates';
 import TitleBar from './components/TitleBar';
+import Tutorial from './tour/Tutorial';
+import { saveTour, tourParts } from './tour/parts';
+import { rememberSample, sampleFile, SAMPLE_NAME, sampleProject } from './tour/sample';
 import Welcome from './components/Welcome';
 import ReportModal from './components/ReportForm';
 import { flushReports } from './reports';
@@ -633,6 +636,42 @@ export default function App() {
     [newProjectFiles, openPicked],
   );
 
+  // ---------- the tutorial ----------
+  const [tourOn, setTourOn] = useState(false);
+  /** Point out the buttons on the open plan, or on our sample house. */
+  const startTour = async () => {
+    saveTour({ offered: true });
+    setTourOn(true);
+    if (plan) return;
+    const before = sampleProject();
+    if (before && loadProjects().some((p) => p.id === before)) {
+      if (!(await openProject(before))) setTourOn(false);
+      return;
+    }
+    setLoading(true);
+    try {
+      const picked = await openPicked([await sampleFile()]);
+      if (!picked) return setTourOn(false);
+      const id = newProjectId();
+      const { files, next } = numberFiles(id, picked, 1, true);
+      const fingerprint = markFor(picked);
+      const now = Date.now();
+      const project: ProjectMeta = {
+        id, name: SAMPLE_NAME, company: '', notes: '', fingerprint, files, nextPage: next, numPages: next - 1, pages: [0], createdAt: now, modifiedAt: now, openedAt: now,
+      };
+      await createProject(project, picked);
+      rememberSample(id);
+      setProjects(loadProjects());
+      openPlan(planFrom(SAMPLE_NAME, fingerprint, files.map((file, i) => ({ file, pdf: picked[i].pdf }))), project.pages, project);
+    } catch (err) {
+      console.error(err);
+      setTourOn(false);
+      showToast(err instanceof Error && err.message ? err.message : 'Couldn’t open the sample house. Try again.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
   /** Pages not wanted after all: let the PDFs go. */
   const dropPending = useCallback(() => {
     if (pending) void destroyPlan(pending.plan);
@@ -866,6 +905,7 @@ export default function App() {
   /** Back to the dashboard — everything is persisted, so no confirm. */
   const [homeTick, setHomeTick] = useState(0);
   const goHome = useCallback(() => {
+    setTourOn(false);
     setPlan(null);
     setCurrentProject(null);
     setSelectedPages([]);
@@ -2501,7 +2541,7 @@ export default function App() {
   };
   const planReady = !!plan && !loading;
   useEffect(() => {
-    if (planReady && !MANY_TOOLS) askBasics(0);
+    if (planReady && !MANY_TOOLS && !tourOn) askBasics(0);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per plan opened
   }, [planReady]);
   const countColor = (m: Measurement) => (m.kind === 'count' ? trade.countColor?.(m)?.[theme] : undefined);
@@ -3369,7 +3409,7 @@ export default function App() {
                   This sheet says <strong>{scaleNote.note}</strong>.{' '}
                 </>
               )}
-              <button className="tool go-button step-bar-action" onClick={() => applyScaleRatio(scaleNote.ratio)}>
+              <button className="tool go-button step-bar-action" data-tour="scale-read" onClick={() => applyScaleRatio(scaleNote.ratio)}>
                 Use 1:{scaleNote.ratio}
               </button>{' '}
               {scaleNote.halfSize && (
@@ -3450,7 +3490,7 @@ export default function App() {
         </StepBar>
       );
     } else {
-      stepBar = trade.jobPrice === null ? (
+      stepBar = trade.jobPrice === null && trade.jobBar.length > 0 ? (
         <StepBar kind="action" title={`Step 4 of 4 · Check your ${MANY_TOOLS ? `${tradeTool.name} ` : ''}prices`}>
           You’ve measured {trade.jobBar.join(', ')}. To see a price, fill in {needWords(trade.prices.needs)}.{' '}
           <button className="tool go-button step-bar-action" onClick={trade.openMain}>
@@ -3549,6 +3589,7 @@ export default function App() {
         units={units}
         onToggleUnits={toggleUnits}
         onShowShortcuts={() => setShortcutsOpen(true)}
+        onTutorial={() => void startTour()}
         measureCount={pageMeasurements.length}
         panelOpen={panelOpen}
         onTogglePanel={() =>
@@ -3889,6 +3930,7 @@ export default function App() {
       {!plan && !welcomeOpen && homePage === 'activity' && <ActivityPage onBack={() => setHomePage('home')} />}
       {!plan && !welcomeOpen && homePage === 'home' && (
         <Dashboard
+          onTutorial={() => void startTour()}
           onOpenTools={() => setHomePage('tools')}
           onOpenActivity={() => setHomePage('activity')}
           activeToolId={tradeTool.id}
@@ -4053,6 +4095,7 @@ export default function App() {
           onCancel={() => setCustomScaleOpen(false)}
         />
       )}
+      {tourOn && plan && !loading && <Tutorial parts={tourParts(tradeTool, MANY_TOOLS)} onExit={() => setTourOn(false)} />}
       {shortcutsOpen && <ShortcutsModal onClose={() => setShortcutsOpen(false)} />}
       {currentProject && templateOpen && (
         <TemplateModal

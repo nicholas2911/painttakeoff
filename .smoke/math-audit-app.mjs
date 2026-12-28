@@ -198,6 +198,7 @@ const manitoba = async () => {
   await page.locator('.tb-main-label', { hasText: /^Bid$/ }).click();
   const sheet = page.locator('.modal', { has: page.getByRole('button', { name: 'Create invoice' }) }).first();
   await sheet.waitFor();
+  await sheet.getByLabel('Job length (weeks)').fill('4');
   await sheet.getByRole('button', { name: /client/i }).first().click();
   const bidTotal = async () => nums(await page.locator('[data-testid=client-total]').textContent())[0];
   const bidPrice = async () => nums(await page.locator('[data-testid=client-price]').textContent())[0];

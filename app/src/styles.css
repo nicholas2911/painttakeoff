@@ -5727,3 +5727,126 @@ input.price-empty::placeholder {
   border-top: 1px solid var(--border);
   z-index: 2;
 }
+
+/* ---------- the tutorial ---------- */
+.tour-shade {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 38;
+  pointer-events: none;
+}
+.tour-dim {
+  fill: rgba(20, 25, 20, 0.45);
+}
+.tour-ring {
+  fill: none;
+  stroke: var(--gold);
+  stroke-width: 3;
+}
+.tour-card {
+  position: fixed;
+  z-index: 39;
+  width: 420px;
+  max-width: calc(100vw - 24px);
+  max-height: calc(100vh - 180px);
+  overflow-y: auto;
+  background: var(--bg-panel);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
+  padding: 14px 18px 16px;
+}
+.tour-card.corner {
+  left: 14px;
+  bottom: 48px;
+}
+.tour-head,
+.tour-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.tour-where,
+.tour-exit {
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  padding: 3px 6px;
+  margin: 0 -6px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--text-dim);
+  cursor: pointer;
+}
+.tour-where:hover,
+.tour-exit:hover {
+  background: var(--bg-raised);
+  color: var(--text);
+}
+.tour-title {
+  font-size: 18px;
+  margin: 8px 0 4px;
+}
+.tour-text {
+  font-size: 14.5px;
+  line-height: 1.5;
+  margin: 0 0 12px;
+}
+.tour-faq {
+  border-top: 1px solid var(--border);
+  margin-bottom: 14px;
+}
+.tour-faq details {
+  border-bottom: 1px solid var(--border);
+  font-size: 13.5px;
+}
+.tour-faq summary {
+  padding: 8px 2px;
+  cursor: pointer;
+  font-weight: 600;
+}
+.tour-faq p {
+  margin: 0;
+  padding: 0 2px 10px 18px;
+  line-height: 1.45;
+  color: var(--text-dim);
+}
+.tour-list {
+  margin: 8px 0 14px;
+  padding: 0 0 0 22px;
+  font-size: 14px;
+}
+.tour-list button {
+  display: flex;
+  justify-content: space-between;
+  width: 100%;
+  font: inherit;
+  text-align: left;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--text);
+  cursor: pointer;
+}
+.tour-list button:hover,
+.tour-list button[aria-current] {
+  background: var(--accent-soft);
+}
+.tour-offer {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 18px;
+  padding: 12px 16px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--accent-soft);
+  font-size: 14.5px;
+}
+.tour-offer > span {
+  flex: 1;
+}

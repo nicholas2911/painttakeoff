@@ -8,6 +8,7 @@
  *  - rotated 270°: the opening popover and pin land at the click
  */
 import { chromium } from './browser.mjs';
+import { useExamples } from './helpers.mjs';
 import { getDocument } from '../app/node_modules/pdfjs-dist/legacy/build/pdf.mjs';
 
 const EXE =
@@ -117,8 +118,9 @@ const margin = page.locator('.pb-field', { hasText: 'Markup on cost' }).locator(
 await margin.fill('12.5');
 await margin.blur();
 check('margin 12.5% stays 12.5', (await margin.inputValue()) === '12.5', await margin.inputValue());
-await page.getByRole('button', { name: 'Reset to Ontario defaults' }).click();
-await page.getByRole('button', { name: /Click again/ }).click(); // reset asks first (v0.9.1)
+await page.getByRole('button', { name: 'Clear all my prices' }).click();
+await page.getByRole('button', { name: /Click again/ }).click(); // it asks first (v0.9.1)
+await useExamples(page);
 await page.getByRole('button', { name: 'Done' }).click();
 
 // ---------- new wall pins its height ----------

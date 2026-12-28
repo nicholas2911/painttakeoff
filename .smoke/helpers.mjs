@@ -28,3 +28,21 @@ export async function skipDoubleCheck(page) {
   await page.waitForTimeout(600);
   if (await btn.count()) await btn.click({ timeout: 3000 }).catch(() => {});
 }
+
+/** Take every example price in the window that is open ("Use 55"). */
+export async function useExamples(page) {
+  const use = page.locator('.modal .price-use');
+  while (await use.count()) await use.first().click();
+}
+
+/** A General Contractor bid asks how long the job is: 4 weeks. Leaves the
+ *  bid closed, on the General Contractor tab. */
+export async function fourWeeks(page) {
+  await page.locator('.tool-tabs').getByRole('tab', { name: 'General Contractor', exact: true }).click();
+  await page.keyboard.press('q');
+  const weeks = page.locator('.gc-sheet').getByLabel('Job length (weeks)');
+  await weeks.fill('4');
+  await weeks.blur();
+  await page.keyboard.press('Escape');
+  await page.locator('.gc-sheet').waitFor({ state: 'detached' });
+}

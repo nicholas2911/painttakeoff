@@ -3,7 +3,7 @@
  * Also: price book edit/persist/reset, cross-metric warning, Excel export.
  */
 import { chromium } from './browser.mjs';
-import { openPdf, reopenProject } from './helpers.mjs';
+import { openPdf, reopenProject, useExamples } from './helpers.mjs';
 import { getDocument } from '../app/node_modules/pdfjs-dist/legacy/build/pdf.mjs';
 import fs from 'node:fs';
 
@@ -126,10 +126,12 @@ await reopenProject(page);
 await page.getByTitle('Your rates — labour, paint, markup').click();
 const labourAfter = await page.locator('.pb-field', { hasText: 'Loaded labour rate' }).locator('input').inputValue();
 check('price book persists across reload', labourAfter === '60');
-await page.getByRole('button', { name: 'Reset to Ontario defaults' }).click();
+await page.getByRole('button', { name: 'Clear all my prices' }).click();
 await page.getByRole('button', { name: /Click again/ }).click(); // reset asks first (v0.9.1)
-const labourReset = await page.locator('.pb-field', { hasText: 'Loaded labour rate' }).locator('input').inputValue();
-check('reset restores 55', labourReset === '55');
+const labourReset = page.locator('.pb-field', { hasText: 'Loaded labour rate' }).locator('input');
+check('clearing empties the rate, 55 only as an example', (await labourReset.inputValue()) === '' && (await labourReset.getAttribute('placeholder')) === 'e.g. 55');
+await useExamples(page);
+check('…and Use takes it', (await labourReset.inputValue()) === '55');
 await page.getByRole('button', { name: 'Done' }).click();
 
 // (the project is still open: the same PDF again would be a new, empty one)
@@ -149,8 +151,9 @@ await page.screenshot({ path: 'quote-warning.png' });
 await page.getByRole('button', { name: 'Close' }).click();
 // restore defaults for the export
 await page.getByTitle('Your rates — labour, paint, markup').click();
-await page.getByRole('button', { name: 'Reset to Ontario defaults' }).click();
-await page.getByRole('button', { name: /Click again/ }).click(); // reset asks first (v0.9.1)
+await page.getByRole('button', { name: 'Clear all my prices' }).click();
+await page.getByRole('button', { name: /Click again/ }).click(); // it asks first (v0.9.1)
+await useExamples(page);
 await page.getByRole('button', { name: 'Done' }).click();
 
 // ---------- Excel export ----------

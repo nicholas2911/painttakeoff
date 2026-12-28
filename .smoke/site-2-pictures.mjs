@@ -1,4 +1,4 @@
-import { chromium } from 'playwright-core';
+import { chromium } from './browser.mjs';
 import { openPdf, skipDoubleCheck } from './helpers.mjs';
 const EXE=(await import('./chrome.mjs')).chromePath(); const D=process.argv[2];
 const b=await chromium.launch({executablePath:EXE});

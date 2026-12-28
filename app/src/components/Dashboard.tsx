@@ -8,6 +8,7 @@ import { toolsAllowed, toolsOn } from '../tools/switches';
 import { askOwner, knownOwner } from '../activity';
 import AccountNotice from './AccountNotice';
 import DiscordLink from './DiscordLink';
+import { loadTour, saveTour } from '../tour/parts';
 import whatsNew from '../whatsNew.json';
 import pkg from '../../package.json';
 
@@ -60,6 +61,8 @@ export default function Dashboard(props: {
   onDeleteProject(id: string): void;
   /** The Tools page: what's on, what's coming. */
   onOpenTools(): void;
+  /** The tutorial, on our sample house. */
+  onTutorial(): void;
   /** Who is testing: only offered to the app's owner. */
   onOpenActivity(): void;
   /** The trade plans open in, and starting a project in another. */
@@ -79,6 +82,7 @@ export default function Dashboard(props: {
       on = false;
     };
   }, []);
+  const [offer, setOffer] = useState(() => !loadTour().offered);
   const [query, setQuery] = useState('');
   const shown = query.trim()
     ? props.projects.filter(
@@ -102,6 +106,9 @@ export default function Dashboard(props: {
         <div className="dash-inner">
           <div className="dash-account">
             {props.account && <span>{[props.account.name || props.account.email, props.account.company].filter(Boolean).join(' · ')}</span>}
+            <button type="button" className="dash-more-link" onClick={props.onTutorial} title="A quick tour of the buttons, on a sample house">
+              Tutorial
+            </button>
             {props.signedIn && <DiscordLink />}
             {props.signedIn && owner && (
               <button type="button" className="dash-more-link" onClick={props.onOpenActivity}>
@@ -125,6 +132,25 @@ export default function Dashboard(props: {
 
       <div className="dash-inner">
         <AccountNotice onSignIn={props.onSignIn} />
+        {empty && offer && (
+          <div className="tour-offer">
+            <span>
+              <strong>New here?</strong> Take the quick tour. It opens a sample house and shows you each button.
+            </span>
+            <button className="tool go-button" onClick={props.onTutorial}>
+              Start the tour
+            </button>
+            <button
+              className="tool"
+              onClick={() => {
+                saveTour({ offered: true });
+                setOffer(false);
+              }}
+            >
+              No thanks
+            </button>
+          </div>
+        )}
         {props.whatsNew && notes && (
           <div className="whatsnew">
             <div className="whatsnew-title">
