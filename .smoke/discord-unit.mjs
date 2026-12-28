@@ -41,7 +41,7 @@ globalThis.fetch = async (url, o = {}) => {
     const a = JSON.parse(o.body);
     const fn = u.pathname.split('/').pop();
     if (fn === 'take_discord_link') { const member = data.links[a.link] ?? null; delete data.links[a.link]; return reply(200, { member }); }
-    if (fn === 'discord_settings') return reply(200, data.settings);
+    if (fn === 'discord_settings') return reply(200, { ...data.settings, last_release: data.last });
     if (fn === 'save_discord') { data.saved[a.who] = [a.discord, a.called]; return reply(200, {}); }
     if (fn === 'claim_reports') return reply(200, { reports: data.reports.splice(0, 5) });
     if (fn === 'set_ticket') { data.tickets[a.report] = a.thread; if (a.private) data.open[a.thread] = { id: a.report, kind: 'numbers', message: 'Wall too long', trade: 'Walls', place: '', version: '0.12.0', detail: '', sent: '2026-12-25T10:00:00+00:00', name: 'Sam Test' }; return reply(200, {}); }
@@ -131,7 +131,7 @@ data.asked = true;
 discord.slow = 2;
 await post('setup');
 check('setup finishes, even when told to slow down', /^done\./.test(data.setup?.result ?? ''), data.setup?.result);
-check('…it made the roles and channels', ['Owner', 'Helper', 'Tester'].every((r) => discord.roles.some((x) => x.name === r)) && ['start-here', 'announcements', 'small-updates', 'chat', 'support', 'owner-only', 'ticket-logs'].every((c) => discord.channels.some((x) => x.name === c)));
+check('…it made the roles and channels', ['Owner', 'Helper', 'Tester'].every((r) => discord.roles.some((x) => x.name === r)) && ['start-here', 'updates', 'chat', 'support', 'owner-only', 'ticket-logs'].every((c) => discord.channels.some((x) => x.name === c)));
 check('…no role can do anything by itself', discord.roles.filter((r) => 'permissions' in r).every((r) => r.permissions === '0'));
 check('…and you got the Owner role', discord.members[OWNER].includes(discord.roles.find((r) => r.name === 'Owner').id));
 /** Discord's own rules for who can do what in a channel. */
@@ -145,12 +145,12 @@ const can = (channel, roles, what, user) => {
   put(o.filter((x) => x.id === user));
   return (p & (1n << BIT.see)) !== 0n && (p & (1n << BIT[what])) !== 0n;
 };
-const all = ['start-here', 'announcements', 'small-updates', 'chat', 'support', 'owner-only', 'ticket-logs'];
+const all = ['start-here', 'updates', 'chat', 'support', 'owner-only', 'ticket-logs'];
 const who = (what, roles) => all.filter((c) => can(c, roles, what)).join();
 check('someone who isn’t a linked tester sees only start-here', who('see', []) === 'start-here', who('see', []));
 check('…and can’t write anywhere', who('write', []) === '');
 check('ticket-logs is yours alone', !['Tester', 'Helper', 'Update pings'].some((r) => can('ticket-logs', [r], 'see')) && !can('ticket-logs', [], 'see'));
-check('a Tester sees everything but owner-only', who('see', ['Tester']) === 'start-here,announcements,small-updates,chat,support', who('see', ['Tester']));
+check('a Tester sees everything but owner-only', who('see', ['Tester']) === 'start-here,updates,chat,support', who('see', ['Tester']));
 check('…writes only in chat', who('write', ['Tester']) === 'chat', who('write', ['Tester']));
 check('…answers inside tickets, but can’t see other people’s', can('support', ['Tester'], 'reply') && !can('support', ['Tester'], 'allTickets'));
 check('…and can’t start threads or invite people', ['thread', 'private', 'invite'].every((w) => who(w, ['Tester']) === ''));
@@ -288,16 +288,49 @@ discord.fail = null;
 check('posting fails: it will be tried again', data.last === '0.11.1' && news() === 0);
 await Promise.all([post('release'), post('release')]);
 const big1 = discord.messages[data.settings.announcements]?.[0];
-check('a new version is posted once, in announcements', news() === 1 && big1.embeds[0].title === 'Version 0.12.0 is out' && /• One\n• Two/.test(big1.embeds[0].description));
+check('a new version is posted once, in updates', news() === 1 && big1.embeds[0].title === 'Version 0.12.0 is out' && /• One\n• Two/.test(big1.embeds[0].description));
 check('…and pings only the people who asked', big1.allowed_mentions.parse.length === 0 && big1.allowed_mentions.roles.join() === pings && big1.content === `<@&${pings}>`);
+const up = () => discord.messages[data.settings.announcements];
+const titles = () => up().flatMap((m) => m.embeds.map((e) => e.title.split(' ')[1])).join();
+const said = async () => (await (await post('release')).json()).posted;
 data.notes = { version: '0.12.1', notes: ['Fix'] };
+check('a small one goes to the same channel, and it says what is posted', (await said()) === '0.12.1' && titles() === '0.12.0,0.12.1', titles());
+data.notes = { version: '0.12.10', notes: ['Ten'], earlier: { '0.12.9': ['Nine'], '0.12.0': ['a'], '0.12.1': ['b'], '0.12.2': ['Two'] } };
 await post('release');
-check('a small one goes to small-updates', discord.messages[data.settings.small_updates]?.length === 1);
+check('some were missed: all are made up, once, in order', titles() === '0.12.0,0.12.1,0.12.2,0.12.9,0.12.10', titles());
+check('…and only the newest pings', up().slice(2).map((m) => m.allowed_mentions.roles.length).join() === '0,0,1');
 data.notes = { version: '0.12.0', notes: ['Old'] };
-await post('release');
+check('an old one is ignored, and it still says the newest', (await said()) === '0.12.10' && news() === 5);
 data.notes = { version: '9.9.9; drop', notes: ['x'] };
-await post('release');
-check('an old or odd one is ignored', news() === 2);
+check('an odd one is refused', (await post('release')).status === 500 && news() === 5);
+
+// ---------- from two channels to one, as the real server was ----------
+const upd = discord.channels.find((c) => c.name === 'updates');
+upd.name = 'announcements';
+const small = { id: id(next++), type: 0, name: 'small-updates', topic: '', permission_overwrites: [] };
+discord.channels.push(small);
+const made = (v) => ({ id: id(next++), type: 0, author: { id: BOT }, content: `<@&${pings}>`, embeds: [{ type: 'rich', title: `Version ${v} is out`, description: `• ${v}`, color: 1 }] });
+discord.messages[upd.id] = [made('0.12.0'), { ...made('0'), author: { id: OWNER }, embeds: [], content: 'hi all' }];
+discord.messages[small.id] = [made('0.12.1'), made('0.12.2')];
+discord.messages[upd.id].push(made('0.13.0'));
+discord.messages[small.id].push(made('0.13.1'));
+discord.messages[upd.id].push(made('0.14.0'));
+const posts = () => discord.messages[upd.id].map((m) => m.embeds.map((e) => e.title.split(' ')[1]).join('+')).join(' | ');
+const n0 = discord.calls.length;
+data.asked = true;
+await post('setup');
+check('the same channel is renamed, not a new one', upd.name === 'updates' && data.settings.announcements === upd.id && discord.channels.filter((c) => c.name === 'updates').length === 1, data.setup.result);
+check('every version is in it, in order, under the post it followed', posts() === '0.12.0+0.12.1+0.12.2 |  | 0.13.0+0.13.1 | 0.14.0', posts());
+check('…without posting or deleting anything', !discord.calls.slice(n0).some((c) => /^DELETE|^POST .*messages/.test(c)) && discord.messages[small.id].length === 3);
+check('…and only you still see the old channel', !can('small-updates', ['Tester'], 'see') && !can('small-updates', ['Helper'], 'see') && can('small-updates', [], 'see', BOT));
+const same = posts();
+data.asked = true;
+await post('setup');
+check('running it again changes nothing', posts() === same);
+discord.channels.splice(discord.channels.indexOf(small), 1);
+data.asked = true;
+await post('setup');
+check('you deleted the old channel: it stays gone', /^done/.test(data.setup.result) && !discord.channels.some((c) => c.name === 'small-updates') && posts() === same);
 
 check('anything else is refused', (await post('delete')).status === 400 && (await handler(new Request('https://x.test/', { method: 'POST', body: 'junk' }))).status === 400);
 

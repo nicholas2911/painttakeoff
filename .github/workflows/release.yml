@@ -39,6 +39,15 @@ jobs:
             exit 1
           fi
 
+      # One at a time, none skipped, and with something to say about it.
+      - name: Check this version follows the last one
+        shell: bash
+        run: |
+          last=$(gh release view --json tagName -q .tagName)
+          node ../.github/check-version.cjs "$GITHUB_REF_NAME" "$last" notes.json
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
       - name: Install dependencies
         run: npm ci
 
@@ -59,7 +68,6 @@ jobs:
         continue-on-error: true
         shell: bash
         run: |
-          node -e "const v=require('./package.json').version;require('fs').writeFileSync('notes.json',JSON.stringify({version:v,notes:require('./src/whatsNew.json')[v]||[]}))"
           gh release upload "$GITHUB_REF_NAME" notes.json --clobber
           sleep 10
           curl -sS --fail -m 60 -X POST -H 'Content-Type: application/json' -d '{"job":"release"}' https://jfqoswblgevjhrddbada.supabase.co/functions/v1/discord-connect

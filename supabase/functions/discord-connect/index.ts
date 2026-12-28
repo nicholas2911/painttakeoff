@@ -4,7 +4,7 @@
  *   POST signed by Discord someone pressed a button in the server
  *   POST {job:"tickets"}  open a private ticket for each report without one
  *   POST {job:"removals"} take out people who are off the invite list
- *   POST {job:"release"}  post the newest version, if it hasn't been
+ *   POST {job:"release"}  post each version that hasn't been, in order
  *   POST {job:"daily"}    log tickets that went quiet, and all of the above
  *   POST {job:"setup"}    build the server's roles and channels
  *
@@ -91,22 +91,16 @@ const ROLES = [
 
 /** What each channel is for, and who can do what. `all` is everyone in the
  *  server, linked or not. The server's owner can always do everything. */
-const CHANNELS: { name: string; topic: string; all: [bigint[], bigint[]]; helper?: [bigint[], bigint[]]; tester?: [bigint[], bigint[]] }[] = [
+const CHANNELS: { name: string; was?: string; topic: string; all: [bigint[], bigint[]]; helper?: [bigint[], bigint[]]; tester?: [bigint[], bigint[]] }[] = [
   {
     name: 'start-here',
     topic: 'How this works, and how to get help',
     all: [[P.view, P.history, P.react], [...TALK, P.invite]],
   },
   {
-    name: 'announcements',
-    topic: 'New versions and big news',
-    all: [[], [P.view, ...TALK, P.invite]],
-    helper: [[P.view, P.history, P.react], []],
-    tester: [[P.view, P.history, P.react], []],
-  },
-  {
-    name: 'small-updates',
-    topic: 'Minor fixes and changes',
+    name: 'updates',
+    was: 'announcements',
+    topic: 'Every new version, one by one. The newest is at the bottom.',
     all: [[], [P.view, ...TALK, P.invite]],
     helper: [[P.view, P.history, P.react], []],
     tester: [[P.view, P.history, P.react], []],
@@ -138,10 +132,14 @@ const CHANNELS: { name: string; topic: string; all: [bigint[], bigint[]]; helper
   },
 ];
 
+/** Small versions used to go here. Its posts are copied into #updates and
+ *  only the server's owner still sees it. Fine if it has been deleted. */
+const RETIRED = 'small-updates';
+
 // In a code box, where bold and headings don't work: plain text, short lines.
 const WELCOME = [
   '```',
-  'WELCOME TO THE TOOL BOX BETA',
+  'WELCOME TO THE PRICING TOOLBOX BETA',
   'Get help here, and hear what’s new.',
   '',
   'CAN’T SEE THE OTHER CHANNELS?',
@@ -225,10 +223,22 @@ async function setup(): Promise<Json> {
       ...(c.helper ? [rule(role.Helper, 0, c.helper)] : []),
       ...(c.tester ? [rule(role.Tester, 0, c.tester)] : []),
     ];
-    const had = here.find((x) => x.type === 0 && x.name === c.name);
-    if (had) await bot('PATCH', `/channels/${had.id}`, { topic: c.topic, permission_overwrites });
+    const had = here.find((x) => x.type === 0 && x.name === c.name) ?? here.find((x) => x.type === 0 && !!c.was && x.name === c.was);
+    if (had) await bot('PATCH', `/channels/${had.id}`, { name: c.name, topic: c.topic, permission_overwrites });
     else did.push(`#${c.name}`);
     channel[c.name] = had?.id ?? (await bot('POST', `/guilds/${g}/channels`, { name: c.name, type: 0, topic: c.topic, permission_overwrites })).v.id;
+  }
+
+  const old = here.find((x) => x.type === 0 && x.name === RETIRED);
+  if (old) {
+    await gather(channel.updates, old.id, me.id);
+    await bot('PATCH', `/channels/${old.id}`, {
+      topic: 'Not used any more: every version is in #updates. Safe to delete.',
+      permission_overwrites: [
+        { id: me.id, type: 1, allow: bits(P.view, P.history), deny: '0' },
+        { id: g, type: 0, allow: '0', deny: bits(P.view, ...TALK, P.invite) },
+      ],
+    });
   }
 
   // One message of ours in each, kept up to date.
@@ -242,7 +252,7 @@ async function setup(): Promise<Json> {
   const can = BigInt(guilds[0].permissions ?? '0');
   const lacks = can & 8n ? [] : [can & 2n ? '' : 'Kick Members', can & (1n << 17n) ? '' : 'Mention @everyone, @here and All Roles'].filter(Boolean);
   const settings = await appSettings();
-  const extra = here.filter((x) => !CHANNELS.some((c) => c.name === x.name && x.type === 0)).map((x) => x.name);
+  const extra = here.filter((x) => !CHANNELS.some((c) => (c.name === x.name || c.was === x.name) && x.type === 0) && x.name !== RETIRED).map((x) => x.name);
   return {
     guild: g,
     owner: guild.owner_id,
@@ -250,11 +260,37 @@ async function setup(): Promise<Json> {
     support: channel.support,
     owner_only: channel['owner-only'],
     updates_role: role['Update pings'],
-    announcements: channel.announcements,
-    small_updates: channel['small-updates'],
+    announcements: channel.updates,
+    small_updates: '',
     ticket_logs: channel['ticket-logs'],
     result: `done. Made: ${did.join(', ') || 'nothing new'}.${extra.length ? ` Not ours, left alone: ${extra.join(', ')}.` : ''}${settings}${lacks.length ? ` Turn on for the bot’s role: ${lacks.join('; ')}.` : ''}`,
   };
+}
+
+/** '0.12.10' sorts after '0.12.9'. */
+const rank = (v: string) => v.split('.').reduce((n, x) => n * 1e4 + Number(x), 0);
+const versionOf = (e: Json) => /^Version (\d+\.\d+\.\d+) is out$/.exec(e?.title ?? '')?.[1];
+
+/** Copy versions posted in `from` into the post in `to` that came just before
+ *  them, so one channel has every version in order. Nobody is pinged again. */
+async function gather(to: string, from: string, me: string): Promise<void> {
+  const posts = async (c: string) => ((await bot('GET', `/channels/${c}/messages?limit=100`)).v as Json[]).filter((m) => m.author?.id === me && m.embeds?.some(versionOf));
+  const kept = await posts(to);
+  const have = new Set(kept.flatMap((m) => m.embeds.map(versionOf)));
+  const first = (m: Json) => rank(versionOf(m.embeds.find(versionOf))!);
+  const add = new Map<Json, Json[]>();
+  for (const e of (await posts(from)).flatMap((m) => m.embeds as Json[])) {
+    const v = versionOf(e);
+    if (!v || have.has(v)) continue;
+    const home = kept.filter((m) => first(m) < rank(v)).sort((a, b) => first(b) - first(a))[0];
+    if (home) add.set(home, [...(add.get(home) ?? []), e]);
+  }
+  for (const [m, more] of add) {
+    const embeds = [...m.embeds, ...more]
+      .sort((a: Json, b: Json) => rank(versionOf(a) ?? '0') - rank(versionOf(b) ?? '0'))
+      .map(({ title, description, color }: Json) => ({ title, description, color }));
+    await bot('PATCH', `/channels/${to}/messages/${m.id}`, { embeds });
+  }
 }
 
 // ---------- tickets ----------
@@ -412,33 +448,41 @@ async function removals(): Promise<void> {
   }
 }
 
-async function release(): Promise<void> {
+/** Post every version that hasn't been posted, one by one and in order, and
+ *  say which is the newest posted. */
+async function release(): Promise<string> {
   const s = await db('discord_settings');
-  if (!s.announcements || !s.small_updates) return;
+  if (!s.announcements) return s.last_release;
   const r = await fetch(NOTES);
   // Older versions have no notes file.
-  if (r.status === 404) return;
+  if (r.status === 404) return s.last_release;
   if (!r.ok) throw new Error(`notes: ${r.status}`);
-  const { version, notes } = await r.json();
-  if (typeof version !== 'string' || !/^\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(version) || !Array.isArray(notes)) throw new Error('notes: not as expected');
-  const { go, was } = await db('take_release', { version });
-  if (!go) return;
-  // 0.12.0 is big news, 0.12.1 is a small update.
-  const small = !version.endsWith('.0');
-  try {
-    await bot('POST', `/channels/${small ? s.small_updates : s.announcements}/messages`, {
-      content: s.updates_role ? `<@&${s.updates_role}>` : '',
-      embeds: [{
-        title: `Version ${version} is out`,
-        description: `${notes.map((n) => `• ${n}`).join('\n')}`.slice(0, 3800) + '\n\nOpen the app and it offers the update at the top of the window.',
-        color: 0x1f5c45,
-      }],
-      allowed_mentions: { parse: [], roles: s.updates_role ? [s.updates_role] : [] },
-    });
-  } catch (e) {
-    await db('undo_release', { version, was });
-    throw e;
+  const { version, notes, earlier } = await r.json();
+  const all = Object.entries({ ...(earlier ?? {}), [version]: notes }) as [string, unknown][];
+  if (all.length > 20 || !all.every(([v, n]) => /^\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(v) && Array.isArray(n))) throw new Error('notes: not as expected');
+  let last = s.last_release as string;
+  for (const [v, n] of all.sort((a, b) => rank(a[0]) - rank(b[0]))) {
+    const { go, was } = await db('take_release', { version: v });
+    if (!go) continue;
+    // Only the newest pings, however many were waiting.
+    const ping = s.updates_role && v === version;
+    try {
+      await bot('POST', `/channels/${s.announcements}/messages`, {
+        content: ping ? `<@&${s.updates_role}>` : '',
+        embeds: [{
+          title: `Version ${v} is out`,
+          description: `${(n as unknown[]).map((x) => `• ${x}`).join('\n')}`.slice(0, 3800) + '\n\nOpen the app and it offers the update at the top of the window.',
+          color: 0x1f5c45,
+        }],
+        allowed_mentions: { parse: [], roles: ping ? [s.updates_role] : [] },
+      });
+    } catch (e) {
+      await db('undo_release', { version: v, was });
+      throw e;
+    }
+    last = v;
   }
+  return last;
 }
 
 async function tickets(): Promise<number> {
@@ -567,7 +611,7 @@ Deno.serve(async (req: Request) => {
   try {
     if (job === 'tickets') return say(200, { opened: await tickets() });
     if (job === 'removals') return await removals(), say(200, {});
-    if (job === 'release') return await release(), say(200, {});
+    if (job === 'release') return say(200, { posted: await release() });
     if (job === 'daily') {
       for (const part of [tickets, quiet, removals, release]) await part().catch((e) => console.error(`daily: ${(e as Error).message}`));
       return say(200, {});
