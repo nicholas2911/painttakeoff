@@ -111,12 +111,12 @@ export const FLOORING_DEFAULTS: FlooringPriceBook = {
   transitionsPerHr: 3,
 };
 
-const KEY = 'pt:v1:flooring-pricebook';
+export const FLOORING_BOOK_KEY = 'pt:v1:flooring-pricebook';
 
 export function loadFlooringPriceBook(): FlooringPriceBook {
   const d = FLOORING_DEFAULTS;
   try {
-    const raw = localStorage.getItem(KEY);
+    const raw = localStorage.getItem(FLOORING_BOOK_KEY);
     if (raw) {
       const p = JSON.parse(raw) as Partial<FlooringPriceBook>;
       return {
@@ -141,7 +141,7 @@ export function loadFlooringPriceBook(): FlooringPriceBook {
 
 export function saveFlooringPriceBook(book: FlooringPriceBook): void {
   try {
-    localStorage.setItem(KEY, JSON.stringify(book));
+    localStorage.setItem(FLOORING_BOOK_KEY, JSON.stringify(book));
   } catch {
     /* non-fatal */
   }

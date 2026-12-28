@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import NumberBox from '../../../components/NumberBox';
+import { PriceBox } from '../../shared/prices';
 import { useEscape } from '../../../useEscape';
 import {
   ICE_RULES,
@@ -152,7 +153,7 @@ export default function ExteriorJobModal(props: {
                 <td>
                   <div className="wt-inches">
                     <span>$</span>
-                    <NumberBox aria-label="Price" value={p.price} format={two} accept={(x) => x >= 0} onChange={(price) => setProduct(p.id, { price })} />
+                    <PriceBox path={`products/${p.id}/price`} aria-label="Price" value={p.price} format={two} accept={(x) => x >= 0} onChange={(price) => setProduct(p.id, { price })} />
                     <span>{use === 'siding' ? '/sq ft' : '/square'}</span>
                   </div>
                 </td>

@@ -2,6 +2,7 @@
  *  their hookups and labour; traced duct becomes sheet metal by the pound,
  *  and refrigerant, heating and condensate pipe is priced by the foot. */
 import type { TradeTool } from '../types';
+import { mineItemsPrefix } from '../shared/mine';
 import { HVAC_CHOICES, HVAC_GROUPS } from './choices';
 import { describeJob, HVAC_PREFIX, jobForTemplate, tagsOf } from './job';
 
@@ -17,7 +18,7 @@ export const hvacTool: TradeTool = {
   ownCounts: true,
   measureChoices: HVAC_CHOICES,
   choiceGroups: HVAC_GROUPS,
-  projectKeyPrefixes: [HVAC_PREFIX],
+  projectKeyPrefixes: [HVAC_PREFIX, mineItemsPrefix('hvac')],
   shortcuts: [{ keys: 'Q', what: 'Open the estimate' }],
   forTemplate: (prefix, value) => (prefix === HVAC_PREFIX ? jobForTemplate(value) : value),
   describeTemplate(data) {

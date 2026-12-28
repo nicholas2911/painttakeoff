@@ -28,8 +28,6 @@ export default function EstimateDoc(props: {
   toolId: string;
   scopes: readonly Scope[];
   totals: Totals;
-  /** The price book is untouched: its numbers are starting values. */
-  starterRates: boolean;
   /** Notes under the letterhead. */
   notes: ReactNode;
   /** Said when there is nothing to price. */
@@ -86,12 +84,6 @@ export default function EstimateDoc(props: {
             </div>
           </div>
 
-          {props.starterRates && (
-            <Warn>
-              These prices use the <strong>starting rates</strong>. Set your own costs and crew rates (Rates…) before
-              you send this.
-            </Warn>
-          )}
           {props.notes}
 
           {empty ? (

@@ -16,8 +16,10 @@ interface Props {
   /** The tab's parts for the page on screen and the job, already worded. */
   page: string[];
   job: string[];
-  /** The tool's price for the job, or null to leave $ off. */
+  /** The tool's price for the job; null while it needs the user's prices. */
   price: number | null;
+  /** How many it still needs. */
+  needs: number;
   pageLabel: string;
   /** Opens the tool's main window (Paint: the quote). */
   onOpenQuote(): void;
@@ -59,9 +61,13 @@ export default function TotalsBar(props: Props) {
       <span className="tb-part" title={job.join(' · ')}>
         <strong>Job:</strong> {job.join(' · ')}
       </span>
-      {props.price !== null && (
+      {props.price !== null ? (
         <button className="tb-price" title={props.priceTitle ?? 'Open the quote'} onClick={props.onOpenQuote}>
           ≈ ${whole(props.price)}
+        </button>
+      ) : (
+        <button className="tb-price tb-needs" title="Put in your own prices to see what this job comes to" onClick={props.onOpenQuote}>
+          No price yet · {props.needs} still needed
         </button>
       )}
     </span>

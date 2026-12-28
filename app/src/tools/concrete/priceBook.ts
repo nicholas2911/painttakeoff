@@ -136,6 +136,6 @@ export const CONCRETE_DEFAULTS: ConcretePriceBook = {
   flashingFtHr: 40,
 };
 
-const KEY = 'pt:v1:concrete-pricebook';
-export const loadConcretePriceBook = (): ConcretePriceBook => loadBook(KEY, CONCRETE_DEFAULTS);
-export const saveConcretePriceBook = (book: ConcretePriceBook): void => saveBook(KEY, book);
+export const CONCRETE_BOOK_KEY = 'pt:v1:concrete-pricebook';
+export const loadConcretePriceBook = (): ConcretePriceBook => loadBook(CONCRETE_BOOK_KEY, CONCRETE_DEFAULTS);
+export const saveConcretePriceBook = (book: ConcretePriceBook): void => saveBook(CONCRETE_BOOK_KEY, book);

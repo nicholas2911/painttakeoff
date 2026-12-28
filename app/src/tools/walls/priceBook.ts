@@ -121,12 +121,12 @@ export const WALLS_DEFAULTS: WallsPriceBook = {
   gridSFHr: 50,
 };
 
-const KEY = 'pt:v1:walls-pricebook';
+export const WALLS_BOOK_KEY = 'pt:v1:walls-pricebook';
 
 export function loadWallsPriceBook(): WallsPriceBook {
   const d = WALLS_DEFAULTS;
   try {
-    const raw = localStorage.getItem(KEY);
+    const raw = localStorage.getItem(WALLS_BOOK_KEY);
     if (raw) {
       const p = JSON.parse(raw) as Partial<WallsPriceBook>;
       return {
@@ -153,7 +153,7 @@ export function loadWallsPriceBook(): WallsPriceBook {
 
 export function saveWallsPriceBook(book: WallsPriceBook): void {
   try {
-    localStorage.setItem(KEY, JSON.stringify(book));
+    localStorage.setItem(WALLS_BOOK_KEY, JSON.stringify(book));
   } catch {
     /* non-fatal */
   }

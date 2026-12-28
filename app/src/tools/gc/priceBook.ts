@@ -68,12 +68,12 @@ export const GC_DEFAULTS: GcPriceBook = {
 /** A margin of 100% has no price: keep it below that. */
 export const MAX_MARGIN = 0.9;
 
-const KEY = 'pt:v1:gc-pricebook';
+export const GC_BOOK_KEY = 'pt:v1:gc-pricebook';
 
 export function loadGcPriceBook(): GcPriceBook {
   const d = GC_DEFAULTS;
   try {
-    const raw = localStorage.getItem(KEY);
+    const raw = localStorage.getItem(GC_BOOK_KEY);
     if (raw) {
       const p = JSON.parse(raw) as Partial<GcPriceBook>;
       return { ...structuredClone(d), ...p, rates: { ...d.rates, ...p.rates } };
@@ -86,7 +86,7 @@ export function loadGcPriceBook(): GcPriceBook {
 
 export function saveGcPriceBook(book: GcPriceBook): void {
   try {
-    localStorage.setItem(KEY, JSON.stringify(book));
+    localStorage.setItem(GC_BOOK_KEY, JSON.stringify(book));
   } catch {
     /* non-fatal */
   }

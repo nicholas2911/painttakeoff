@@ -21,6 +21,7 @@ import type { LoadedPlan } from '../pdf/pdfDocument';
 import type { ProjectMeta } from '../pdf/projectStore';
 import type { BusinessProfile, Province } from '../invoice/business';
 import type { InvoiceLine } from '../invoice/invoiceModel';
+import type { Prices } from './shared/prices';
 
 export type ToolId = 'paint' | 'walls' | 'flooring' | 'gc' | 'exterior' | 'electrical' | 'plumbing' | 'concrete' | 'hvac';
 
@@ -146,8 +147,11 @@ export interface ToolPage {
 export interface TradePrice {
   id: ToolId;
   name: string;
-  /** Before tax, that tool's own markup included. */
-  price: number;
+  /** Before tax, that tool's own markup included. Null: something is
+   *  measured, but the user's own prices aren't all in yet. */
+  price: number | null;
+  /** Opens that tool's main window (its questions, while it needs prices). */
+  open(): void;
   /** What the price covers, in the words its invoice uses. */
   parts(): string[];
 }
@@ -198,9 +202,12 @@ export interface ToolSession {
    *  already worded in the user's units ("walls 1,024 sq ft"). */
   pageBar: string[];
   jobBar: string[];
-  /** The job's price, add-ons included. */
-  jobPrice: number;
-  /** Invoice lines for the job as it stands. */
+  /** The job's price, add-ons included. Null while it needs a price the
+   *  user hasn't given: our own numbers never count. */
+  jobPrice: number | null;
+  /** What it still needs from the user, and the windows that ask. */
+  prices: Pick<Prices, 'needs' | 'basicsMissing' | 'basics'>;
+  /** Invoice lines for the job as it stands; none without a price. */
   buildInvoiceLines(): InvoiceLine[];
   /** The owner pays no sales tax on this job. */
   taxExempt?: boolean;

@@ -1,26 +1,26 @@
 import { useState, type ReactNode } from 'react';
-import NumberBox from '../../components/NumberBox';
 import { useEscape } from '../../useEscape';
+import { PriceBox, PriceNote } from './prices';
 import { rateAt, withRate, type RateGroup } from './rates';
 
-/** A trade's rates window, drawn from its list of rates. Every number is a
- *  starting value to change. */
+/** A trade's rates window, drawn from its list of rates. Prices start empty,
+ *  with an example behind them; plain facts (a roll's size) are filled in. */
 export default function RatesModal<B extends object>(props: {
   /** "Exterior rates" */
   title: string;
   className: string;
-  /** Said while the book is untouched. */
-  starterNote: ReactNode;
+  /** Where its other prices are. */
+  note?: ReactNode;
   groups: readonly RateGroup[];
-  defaults: B;
   book: B;
   onChange(b: B): void;
+  /** Every price back to empty. */
+  onClear(): void;
   onClose(): void;
 }) {
-  const { book, defaults } = props;
+  const { book } = props;
   useEscape(props.onClose);
   const [confirmReset, setConfirmReset] = useState(false);
-  const isStarter = JSON.stringify(book) === JSON.stringify(defaults);
 
   return (
     <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && props.onClose()}>
@@ -28,7 +28,7 @@ export default function RatesModal<B extends object>(props: {
         <div className="modal-title">
           {props.title} <span className="pb-sub">saved on this computer, for every job</span>
         </div>
-        {isStarter && <div className="pb-starter">{props.starterNote}</div>}
+        <PriceNote paths={props.groups.flatMap(([, rows]) => rows.map(([path]) => path))}>{props.note}</PriceNote>
         <div className="pb-grid">
           {props.groups.map(([title, rows]) => (
             <div className="pb-group" key={title}>
@@ -38,7 +38,9 @@ export default function RatesModal<B extends object>(props: {
                 return (
                   <label className="pb-field" key={path}>
                     <span>{label}</span>
-                    <NumberBox
+                    <PriceBox
+                      path={path}
+                      use
                       value={rateAt(book, path) * k}
                       format={(v) => String(Math.round(v * 100) / 100)}
                       accept={(x) => (kind === 'by' ? x > 0 : kind === 'pct' ? x <= 300 : x >= 0)}
@@ -60,11 +62,11 @@ export default function RatesModal<B extends object>(props: {
                 return;
               }
               setConfirmReset(false);
-              props.onChange(structuredClone(defaults));
+              props.onClear();
             }}
             onBlur={() => setConfirmReset(false)}
           >
-            {confirmReset ? 'Replace all your rates? Click again' : 'Reset to starting values'}
+            {confirmReset ? 'Clear all your prices? Click again' : 'Clear all my prices'}
           </button>
           <button className="tool go-button" onClick={props.onClose}>
             Done

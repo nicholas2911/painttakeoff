@@ -1,5 +1,6 @@
 import { useEffect, useRef, type ReactNode, type Ref } from 'react';
 import NumberBox from '../../../components/NumberBox';
+import { PriceBox } from '../../shared/prices';
 import { useEscape } from '../../../useEscape';
 import { Heading, Select, two, Unit } from '../../shared/JobFields';
 import { CONCRETE_CHOICES, type ConcreteChoice } from '../choices';
@@ -19,6 +20,10 @@ type Col<T> = readonly [name: string, title: string | undefined, field: (x: T, s
 
 const num = (label: string, value: number, onChange: (v: number) => void, accept: (x: number) => boolean = () => true) => (
   <NumberBox aria-label={label} value={value} format={two} accept={accept} onChange={onChange} />
+);
+/** One of the user's own prices: empty until they've typed it. */
+const own = (path: string, label: string, value: number, onChange: (v: number) => void, accept: (x: number) => boolean = () => true) => (
+  <PriceBox path={path} aria-label={label} value={value} format={two} accept={accept} onChange={onChange} />
 );
 const inches = (label: string, value: number, onChange: (v: number) => void) => <Unit after="in.">{num(label, value, onChange)}</Unit>;
 const whole = (label: string, value: number, onChange: (v: number) => void) => num(label, value, (v) => onChange(Math.round(v)), (x) => x <= 10000);
@@ -234,9 +239,9 @@ export default function ConcreteJobModal(props: {
             ['Kind', undefined, (u, s) => <Select label="Kind" value={u.kind} options={UNIT_KINDS} onChange={(kind) => s(kindRates(kind))} />],
             ['Thick', 'A block’s says how much its cores take', (u, s) => inches('Thickness', u.thickIn, (thickIn) => s({ thickIn }))],
             ['Per sq ft', 'How many to 1 sq ft of wall, mortar joints included', (u, s) => <NumberBox aria-label="Per sq ft" value={u.perSqFt} format={three} onChange={(perSqFt) => s({ perSqFt })} />],
-            ['Price', 'Each', (u, s) => <Unit before="$">{num('Price', u.price, (price) => s({ price }))}</Unit>],
+            ['Price', 'Each', (u, s) => <Unit before="$">{own(`units/${u.id}/price`, 'Price', u.price, (price) => s({ price }))}</Unit>],
             ['Per bag', 'Laid with one 30 kg bag of mortar', (u, s) => num('Per bag', u.perBag, (perBag) => s({ perBag }), (x) => x > 0)],
-            ['Per hour', 'Laid per worker-hour, counting the helpers’ hours too', (u, s) => num('Per hour', u.perHour, (perHour) => s({ perHour }), (x) => x > 0)],
+            ['Per hour', 'Laid per worker-hour, counting the helpers’ hours too', (u, s) => own(`units/${u.id}/perHour`, 'Per hour', u.perHour, (perHour) => s({ perHour }), (x) => x > 0)],
             ['Filled cores', `A filled core with one bar. ${spacing}`, (u, s) => (u.kind === 'block' ? inches('Filled cores', u.coreIn, (coreIn) => s({ coreIn })) : dash)],
             ['Filled rows', 'Bond beams: rows filled all along, with two bars. Not on faces traced on an elevation', (u, s) => (u.kind === 'block' ? whole('Filled rows', u.beams, (beams) => s({ beams })) : dash)],
             ['Bar', undefined, (u, s) => (u.kind === 'block' ? bar(u.bar, (b) => s({ bar: b })) : dash)],
@@ -254,7 +259,7 @@ export default function ConcreteJobModal(props: {
             <Schedule
               name="Mixes" letter="C" rows={job.mixes} gone=""
               onChange={(m) => set({ mixes: m })} onAdd={() => set({ mixes: [...job.mixes, newMix(job.mixes)] })} addLabel="+ Add mix"
-              cols={[['Price', 'Delivered, before small-load and winter charges', (m, s) => <Unit before="$" after="/m³">{num('Price', m.price, (price) => s({ price }))}</Unit>]]}
+              cols={[['Price', 'Delivered, before small-load and winter charges', (m, s) => <Unit before="$" after="/m³">{own(`mixes/${m.id}/price`, 'Price', m.price, (price) => s({ price }))}</Unit>]]}
             />
           </div>
           <div className="pb-group">

@@ -2,6 +2,7 @@
  *  roofing. It prices the siding, soffit and fascia Paint already uses,
  *  plus gables, roof slopes by pitch, roof edges and gutters. */
 import type { TradeTool } from '../types';
+import { mineItemsPrefix } from '../shared/mine';
 import { formatArea } from '../../measure/units';
 import { EXTERIOR_GROUPS, EXTERIOR_TOOL_CHOICES } from './choices';
 import { describeJob, EXTERIOR_PREFIX, jobForTemplate, productIdOf } from './job';
@@ -17,7 +18,7 @@ export const exteriorTool: TradeTool = {
   pricesCounts: false,
   measureChoices: EXTERIOR_TOOL_CHOICES,
   choiceGroups: EXTERIOR_GROUPS,
-  projectKeyPrefixes: [EXTERIOR_PREFIX],
+  projectKeyPrefixes: [EXTERIOR_PREFIX, mineItemsPrefix('exterior')],
   shortcuts: [{ keys: 'Q', what: 'Open the estimate' }],
   forTemplate: (prefix, value) => (prefix === EXTERIOR_PREFIX ? jobForTemplate(value) : value),
   describeTemplate(data) {

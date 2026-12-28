@@ -20,8 +20,6 @@ export default function ExteriorEstimateView(props: {
   takeoff: Takeoff;
   estimate: Estimate;
   pageLabelOf(n: number): string;
-  /** The price book is untouched: its numbers are starting values. */
-  starterRates: boolean;
   onOpenJob(): void;
   onOpenRates(): void;
   onSavePdf(): void;

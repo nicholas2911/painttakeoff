@@ -2,7 +2,7 @@
  * The Plumbing tool's state, pricing and windows for the open project.
  * Same shape as Electrical's hook: counts linked to fixtures, runs to pipe.
  */
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useMemo, useState, type ReactNode } from 'react';
 import type { ToolHost, ToolSession } from '../types';
 import type { CountMeasurement, Measurement } from '../../measure/measureStore';
 import type { InvoiceLine } from '../../invoice/invoiceModel';
@@ -10,38 +10,29 @@ import { formatLength } from '../../measure/units';
 import { NEW_ITEM } from '../shared/CountPicker';
 import { countedElsewhere } from '../shared/counts';
 import { estimate, takeoff } from './estimate';
-import { loadPlumbingPriceBook, PLUMBING_DEFAULTS, savePlumbingPriceBook, type PlumbingPriceBook } from './priceBook';
-import {
-  asFixture, fixtureOf, GROUP_COLORS, loadJob, newFixture, pipeFor, runKindOf, saveJob, starterJob, tagsOf, withoutTyped, withPlumbing,
-  type PlumbingJob, type TagPatch,
-} from './job';
+import { PLUMBING_BOOK_KEY, loadPlumbingPriceBook, PLUMBING_DEFAULTS, savePlumbingPriceBook } from './priceBook';
+import { PLUMBING_PREFIX, asFixture, fixtureOf, GROUP_COLORS, loadJob, newFixture, pipeFor, runKindOf, saveJob, tagsOf, withoutTyped, withPlumbing, type TagPatch } from './job';
 import { FixturePicker, JobBar, PlumbingMenu, PlumbingRow } from './views/PlumbingBits';
+import { useBook, useJobItems, usePrices } from '../shared/prices';
+import { KIT, STANDARD } from './asks';
 import PlumbingJobModal from './views/PlumbingJobModal';
-import PlumbingRatesModal from './views/PlumbingRatesModal';
+import PlumbingRatesModal, { GROUPS } from './views/PlumbingRatesModal';
 import PlumbingEstimateView from './views/PlumbingEstimateView';
 
 const FT_PER_M = 1 / 0.3048; // exact
 
 export function usePlumbingTool(host: ToolHost): ToolSession {
   const { plan, currentProject, quotePages, pageMeasurements, defaultHeightM, deduct, units, business, saveDocPdf, editMeasurement } = host;
-  const [book, setBook] = useState<PlumbingPriceBook>(() => loadPlumbingPriceBook());
-  const [jobInfo, setJobState] = useState<PlumbingJob>(() => starterJob());
+  const rates = useBook({
+    tool: 'plumbing', key: PLUMBING_BOOK_KEY, load: loadPlumbingPriceBook, save: savePlumbingPriceBook, defaults: PLUMBING_DEFAULTS, groups: GROUPS, standard: STANDARD,
+  });
+  const book = rates.book;
+  const items = useJobItems({ kit: KIT, project: currentProject, prefix: PLUMBING_PREFIX, load: loadJob, save: saveJob });
+  const { job: jobInfo, setJob } = items;
   const [estimateOpen, setEstimateOpen] = useState(false);
   /** This job's window, and the fixture whose name it opens on. */
   const [jobOpen, setJobOpen] = useState<{ focusId: string | null } | null>(null);
   const [ratesOpen, setRatesOpen] = useState(false);
-
-  useEffect(() => {
-    setJobState(currentProject ? loadJob(currentProject.id) : starterJob());
-  }, [currentProject]);
-
-  const setJob = useCallback(
-    (j: PlumbingJob) => {
-      setJobState(j);
-      if (currentProject) saveJob(currentProject.id, j);
-    },
-    [currentProject],
-  );
 
   const jobTakeoff = useMemo(() => takeoff(quotePages, jobInfo, defaultHeightM), [quotePages, jobInfo, defaultHeightM]);
   const job = useMemo(() => estimate(jobTakeoff, jobInfo, book), [jobTakeoff, jobInfo, book]);
@@ -66,9 +57,16 @@ export function usePlumbingTool(host: ToolHost): ToolSession {
     return out;
   }, [quotePages, jobInfo]);
 
+  const jobBar = barParts(job, units);
+  const prices = usePrices({
+    name: 'Plumbing', mainLabel: 'Estimate', groups: GROUPS, standard: STANDARD, basics: ['labourRate', 'markup'], book: rates, items,
+    run: (b, swap) => estimate(swap(jobTakeoff), swap(jobInfo), b),
+    deps: [jobTakeoff, jobInfo], takeoff: jobTakeoff, measured: jobBar,
+  });
+  const ready = prices.needs.length === 0;
   const buildInvoiceLines = useCallback(
-    (): InvoiceLine[] => job.scopes.map((s) => ({ description: s.name, qty: s.qty, amount: s.price })),
-    [job],
+    (): InvoiceLine[] => (ready ? job.scopes.map((s) => ({ description: s.name, qty: s.qty, amount: s.price })) : []),
+    [job, ready],
   );
 
   const pickFixture = useCallback(
@@ -114,9 +112,9 @@ export function usePlumbingTool(host: ToolHost): ToolSession {
   const openRates = useCallback(() => setRatesOpen(true), []);
   const keys = useMemo(() => ({ q: openEstimate }), [openEstimate]);
 
-  const windows: ReactNode = (
+  const windows: ReactNode = prices.provide(
     <>
-      {estimateOpen && (
+      {prices.gate(estimateOpen, closeEstimate, () => (
         <PlumbingEstimateView
           business={business}
           projectName={currentProject?.name ?? plan?.name ?? 'project'}
@@ -125,7 +123,6 @@ export function usePlumbingTool(host: ToolHost): ToolSession {
           takeoff={jobTakeoff}
           estimate={job}
           pageLabelOf={host.pageLabelOf}
-          starterRates={JSON.stringify(book) === JSON.stringify(PLUMBING_DEFAULTS)}
           onOpenJob={() => setJobOpen({ focusId: null })}
           onOpenRates={openRates}
           onSavePdf={() => void saveDocPdf('plumbing-estimate', 'Estimate')}
@@ -135,21 +132,23 @@ export function usePlumbingTool(host: ToolHost): ToolSession {
           }}
           onClose={closeEstimate}
         />
-      )}
+      ), (
+        <button className="tool" onClick={() => setJobOpen({ focusId: null })}>
+          This job…
+        </button>
+      ))}
       {jobOpen && (
         <PlumbingJobModal job={jobInfo} usage={usage} focusId={jobOpen.focusId} onChange={setJob} onClose={() => setJobOpen(null)} />
       )}
       {ratesOpen && (
         <PlumbingRatesModal
           book={book}
-          onChange={(b) => {
-            setBook(b);
-            savePlumbingPriceBook(b);
-          }}
+          onChange={rates.setBook}
+          onClear={rates.clear}
           onClose={() => setRatesOpen(false)}
         />
       )}
-    </>
+    </>,
   );
 
   return {
@@ -159,8 +158,9 @@ export function usePlumbingTool(host: ToolHost): ToolSession {
     keys,
     countsPriced: false,
     pageBar,
-    jobBar: barParts(job, units),
-    jobPrice: job.price,
+    jobBar,
+    jobPrice: prices.only(job.price),
+    prices,
     buildInvoiceLines,
     rowExtra: (m) => <PlumbingRow {...bits(m)} />,
     panelExtra: <JobBar job={jobInfo} untagged={jobTakeoff.untagged.counts} onOpen={() => setJobOpen({ focusId: null })} />,

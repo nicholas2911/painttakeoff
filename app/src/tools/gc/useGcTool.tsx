@@ -8,8 +8,11 @@ import type { ToolHost, ToolSession } from '../types';
 import type { InvoiceLine } from '../../invoice/invoiceModel';
 import { formatArea, formatLength } from '../../measure/units';
 import { loadBid, saveBid, starterBid, type Bid } from './bid';
-import { priceBid, quantities, type Quantities } from './price';
-import { GC_DEFAULTS, loadGcPriceBook, saveGcPriceBook, type GcPriceBook } from './priceBook';
+import { priceBid, quantities, waitingTrades, type Quantities } from './price';
+import { GC_BOOK_KEY, GC_DEFAULTS, loadGcPriceBook, saveGcPriceBook } from './priceBook';
+import type { Ask } from '../shared/mine';
+import { useBook, usePrices, type ItemState } from '../shared/prices';
+import { GROUPS } from './asks';
 import BidSheet from './views/BidSheet';
 import ClientBid from './views/ClientBid';
 import GcRatesModal from './views/GcRatesModal';
@@ -17,15 +20,27 @@ import GcRatesModal from './views/GcRatesModal';
 const M2_PER_SF = 0.09290304; // exact
 const M_PER_FT = 0.3048; // exact
 
+/** The job's length, asked for like a price: some lines are by the week. */
+interface Length {
+  length: { id: string; name: string; weeks: number }[];
+}
+const WEEKS = 'length/job/weeks';
+const lengthOf = (weeks: number): Length => ({ length: [{ id: 'job', name: 'Job length', weeks }] });
+const USUAL_WEEKS = 4;
+
 export function useGcTool(host: ToolHost): ToolSession {
   const { plan, currentProject, quotePages, pageMeasurements, defaultHeightM, units, business, trades, saveDocPdf } = host;
   // The tools in use are fixed for the app's life.
   const toolIds = useMemo(() => trades.map((t) => t.id), []); // eslint-disable-line react-hooks/exhaustive-deps
-  const [book, setBook] = useState<GcPriceBook>(() => loadGcPriceBook());
+  const rates = useBook({
+    tool: 'gc', key: GC_BOOK_KEY, load: loadGcPriceBook, save: saveGcPriceBook, defaults: GC_DEFAULTS, groups: GROUPS,
+  });
+  const book = rates.book;
   const [bid, setBidState] = useState<Bid>(() => starterBid(toolIds));
   const [sheetOpen, setSheetOpen] = useState(false);
   const [clientOpen, setClientOpen] = useState(false);
   const [ratesOpen, setRatesOpen] = useState(false);
+  const [asking, setAsking] = useState(false);
 
   useEffect(() => {
     setBidState(currentProject ? loadBid(currentProject.id, toolIds) : starterBid(toolIds));
@@ -63,13 +78,51 @@ export function useGcTool(host: ToolHost): ToolSession {
     return out;
   };
   const jobBar = barParts(jobQty);
-  const trade = trades.filter((t) => t.price > 0).length;
+  const trade = trades.filter((t) => t.price === null || t.price > 0).length;
   // A job with only trade work (tile walls, trim) still has a bid to show.
   if (!jobBar.length && trade > 0) jobBar.push(`${trade} trade${trade === 1 ? '' : 's'}`);
 
+  // ---------- the user's own numbers ----------
+  const setWeeks = (weeks: number, weeksSet = true) => setBid({ ...bid, weeks, weeksSet });
+  const items: ItemState<Length> = {
+    job: lengthOf(bid.weeks),
+    setJob: () => {},
+    kit: {
+      tool: 'gc',
+      starter: () => lengthOf(USUAL_WEEKS),
+      specs: [{ list: 'length', title: 'This job', blank: () => lengthOf(USUAL_WEEKS).length[0], fields: [['weeks', 'Weeks']] }],
+    },
+    mine: new Set(bid.weeksSet ? [WEEKS] : []),
+    set: (_, v) => setWeeks(v),
+    add: () => setWeeks(bid.weeks),
+    drop: () => setWeeks(USUAL_WEEKS, false),
+  };
+  const waiting = waitingTrades(bid, trades);
+  const tradeKey = trades.map((t) => `${t.id}:${t.price}`).join();
+  const own = usePrices({
+    name: 'General Contractor', mainLabel: 'Bid', groups: GROUPS, basics: ['profit', 'overhead', 'contingency'], book: rates, items,
+    // This bid's own markup is theirs.
+    settled: (path) => (path === 'profit' || path === 'overhead' || path === 'contingency') && bid[path] !== null,
+    // A trade still waiting for prices stands in as some cost, so what goes
+    // on top of it is asked for too.
+    run: (b, swap) => {
+      const p = priceBid(
+        { ...bid, weeks: swap(lengthOf(bid.weeks)).length[0].weeks }, jobQty, trades.map((t) => ({ ...t, price: t.price ?? 1000 })), b,
+      );
+      return [p.price, p.cost, p.options.map((o) => o.price)];
+    },
+    deps: [bid, jobQty, tradeKey],
+    measured: jobBar,
+  });
+  const prices = {
+    ...own,
+    needs: [...own.needs, ...waiting.map((t): Ask => ({ path: `trade/${t.id}/price`, label: `your ${t.name} prices`, group: 'Your trades' }))],
+  };
+  const ready = prices.needs.length === 0;
+
   /** One line per phase: the bid as the client saw it. */
   const buildInvoiceLines = (): InvoiceLine[] =>
-    priced.phases.map((p) => ({ description: p.name, qty: '', amount: p.price }));
+    ready ? priced.phases.map((p) => ({ description: p.name, qty: '', amount: p.price })) : [];
 
   const openBid = useCallback(() => setSheetOpen(true), []);
   const closeBid = useCallback(() => {
@@ -79,7 +132,7 @@ export function useGcTool(host: ToolHost): ToolSession {
   const openRates = useCallback(() => setRatesOpen(true), []);
   const keys = useMemo(() => ({ q: openBid }), [openBid]);
 
-  const windows: ReactNode = (
+  const windows: ReactNode = prices.provide(
     <>
       {sheetOpen && (
         <BidSheet
@@ -88,7 +141,14 @@ export function useGcTool(host: ToolHost): ToolSession {
           quantities={jobQty}
           trades={trades}
           priced={priced}
-          starterRates={JSON.stringify(book) === JSON.stringify(GC_DEFAULTS)}
+          needs={prices.needs}
+          asks={own.needs.length}
+          mine={rates.mine}
+          onAsk={() => setAsking(true)}
+          onOpenTrade={(t) => {
+            closeBid();
+            t.open();
+          }}
           onChange={setBid}
           onOpenRates={openRates}
           onOpenClientBid={() => setClientOpen(true)}
@@ -96,7 +156,8 @@ export function useGcTool(host: ToolHost): ToolSession {
           onClose={closeBid}
         />
       )}
-      {clientOpen && (
+      {asking && own.questions(() => setAsking(false), () => setAsking(false))}
+      {ready && clientOpen && (
         <ClientBid
           business={business}
           province={host.jobProvince}
@@ -114,14 +175,12 @@ export function useGcTool(host: ToolHost): ToolSession {
       {ratesOpen && (
         <GcRatesModal
           book={book}
-          onChange={(b) => {
-            setBook(b);
-            saveGcPriceBook(b);
-          }}
+          onChange={rates.setBook}
+          onClear={rates.clear}
           onClose={() => setRatesOpen(false)}
         />
       )}
-    </>
+    </>,
   );
 
   return {
@@ -132,7 +191,8 @@ export function useGcTool(host: ToolHost): ToolSession {
     countsPriced: true,
     pageBar: barParts(pageQty),
     jobBar,
-    jobPrice: priced.price,
+    jobPrice: ready ? priced.price : null,
+    prices,
     buildInvoiceLines,
     taxExempt: bid.taxExempt,
     rowExtra: () => null,

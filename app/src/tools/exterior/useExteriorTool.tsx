@@ -4,18 +4,20 @@
  * pages (only what it prices); it gives back totals, its price, its list
  * bits and its windows.
  */
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useMemo, useState, type ReactNode } from 'react';
 import type { ToolHost, ToolSession } from '../types';
 import type { Measurement } from '../../measure/measureStore';
 import type { InvoiceLine } from '../../invoice/invoiceModel';
 import { formatArea, formatLength } from '../../measure/units';
 import { cornersOf } from './geometry';
 import { estimate, takeoff } from './estimate';
-import { EXTERIOR_DEFAULTS, loadExteriorPriceBook, saveExteriorPriceBook, type ExteriorPriceBook } from './priceBook';
-import { loadJob, productIdOf, productUseOf, saveJob, starterJob, takesPitch, withExterior, type ExteriorJob } from './job';
+import { EXTERIOR_BOOK_KEY, EXTERIOR_DEFAULTS, loadExteriorPriceBook, saveExteriorPriceBook } from './priceBook';
+import { EXTERIOR_PREFIX, loadJob, productIdOf, productUseOf, saveJob, takesPitch, withExterior } from './job';
 import { ExteriorMenu, ExteriorRow, JobBar } from './views/ExteriorBits';
+import { useBook, useJobItems, usePrices } from '../shared/prices';
+import { KIT, STANDARD } from './asks';
 import ExteriorJobModal from './views/ExteriorJobModal';
-import ExteriorRatesModal from './views/ExteriorRatesModal';
+import ExteriorRatesModal, { GROUPS } from './views/ExteriorRatesModal';
 import ExteriorEstimateView from './views/ExteriorEstimateView';
 
 const SF_PER_M2 = 1 / 0.09290304; // exact
@@ -23,23 +25,15 @@ const FT_PER_M = 1 / 0.3048; // exact
 
 export function useExteriorTool(host: ToolHost): ToolSession {
   const { plan, currentProject, quotePages, pageMeasurements, defaultHeightM, deduct, units, business, saveDocPdf, editMeasurement } = host;
-  const [book, setBook] = useState<ExteriorPriceBook>(() => loadExteriorPriceBook());
-  const [jobInfo, setJobState] = useState<ExteriorJob>(() => starterJob());
+  const rates = useBook({
+    tool: 'exterior', key: EXTERIOR_BOOK_KEY, load: loadExteriorPriceBook, save: saveExteriorPriceBook, defaults: EXTERIOR_DEFAULTS, groups: GROUPS, standard: STANDARD,
+  });
+  const book = rates.book;
+  const items = useJobItems({ kit: KIT, project: currentProject, prefix: EXTERIOR_PREFIX, load: loadJob, save: saveJob });
+  const { job: jobInfo, setJob } = items;
   const [estimateOpen, setEstimateOpen] = useState(false);
   const [jobOpen, setJobOpen] = useState(false);
   const [ratesOpen, setRatesOpen] = useState(false);
-
-  useEffect(() => {
-    setJobState(currentProject ? loadJob(currentProject.id) : starterJob());
-  }, [currentProject]);
-
-  const setJob = useCallback(
-    (j: ExteriorJob) => {
-      setJobState(j);
-      if (currentProject) saveJob(currentProject.id, j);
-    },
-    [currentProject],
-  );
 
   const jobTakeoff = useMemo(() => takeoff(quotePages, jobInfo, book), [quotePages, jobInfo, book]);
   const job = useMemo(() => estimate(jobTakeoff, jobInfo, book), [jobTakeoff, jobInfo, book]);
@@ -88,9 +82,21 @@ export function useExteriorTool(host: ToolHost): ToolSession {
     return out;
   }, [quotePages]);
 
+  const jobBar = barParts(job);
+  const prices = usePrices({
+    name: 'Exterior', mainLabel: 'Estimate', groups: GROUPS, standard: STANDARD, basics: ['labourRate', 'markup'], book: rates, items,
+    // Steep roofs are slowed in the takeoff itself, so those rates redo it.
+    run: (b, swap) => {
+      const j = swap(jobInfo);
+      const same = JSON.stringify(b.steep) === JSON.stringify(book.steep);
+      return estimate(same ? swap(jobTakeoff) : takeoff(quotePages, j, b), j, b);
+    },
+    deps: [jobTakeoff, jobInfo], takeoff: jobTakeoff, measured: jobBar,
+  });
+  const ready = prices.needs.length === 0;
   const buildInvoiceLines = useCallback(
-    (): InvoiceLine[] => job.scopes.map((s) => ({ description: s.name, qty: s.qty, amount: s.price })),
-    [job],
+    (): InvoiceLine[] => (ready ? job.scopes.map((s) => ({ description: s.name, qty: s.qty, amount: s.price })) : []),
+    [job, ready],
   );
 
   const tag = useCallback(
@@ -137,9 +143,9 @@ export function useExteriorTool(host: ToolHost): ToolSession {
   const openRates = useCallback(() => setRatesOpen(true), []);
   const keys = useMemo(() => ({ q: openEstimate }), [openEstimate]);
 
-  const windows: ReactNode = (
+  const windows: ReactNode = prices.provide(
     <>
-      {estimateOpen && (
+      {prices.gate(estimateOpen, closeEstimate, () => (
         <ExteriorEstimateView
           business={business}
           projectName={currentProject?.name ?? plan?.name ?? 'project'}
@@ -148,7 +154,6 @@ export function useExteriorTool(host: ToolHost): ToolSession {
           takeoff={jobTakeoff}
           estimate={job}
           pageLabelOf={host.pageLabelOf}
-          starterRates={JSON.stringify(book) === JSON.stringify(EXTERIOR_DEFAULTS)}
           onOpenJob={() => setJobOpen(true)}
           onOpenRates={openRates}
           onSavePdf={() => void saveDocPdf('exterior-estimate', 'Estimate')}
@@ -158,7 +163,11 @@ export function useExteriorTool(host: ToolHost): ToolSession {
           }}
           onClose={closeEstimate}
         />
-      )}
+      ), (
+        <button className="tool" onClick={() => setJobOpen(true)}>
+          This job…
+        </button>
+      ))}
       {jobOpen && (
         <ExteriorJobModal
           job={jobInfo}
@@ -172,14 +181,12 @@ export function useExteriorTool(host: ToolHost): ToolSession {
       {ratesOpen && (
         <ExteriorRatesModal
           book={book}
-          onChange={(b) => {
-            setBook(b);
-            saveExteriorPriceBook(b);
-          }}
+          onChange={rates.setBook}
+          onClear={rates.clear}
           onClose={() => setRatesOpen(false)}
         />
       )}
-    </>
+    </>,
   );
 
   return {
@@ -189,8 +196,9 @@ export function useExteriorTool(host: ToolHost): ToolSession {
     keys,
     countsPriced: false,
     pageBar: barParts(page),
-    jobBar: barParts(job),
-    jobPrice: job.price,
+    jobBar,
+    jobPrice: prices.only(job.price),
+    prices,
     buildInvoiceLines,
     rowExtra,
     panelExtra,

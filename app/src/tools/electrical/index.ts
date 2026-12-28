@@ -2,6 +2,7 @@
  *  parts and labour; traced runs become wire, with the drops the plan
  *  doesn't show; home runs become breakers. */
 import type { TradeTool } from '../types';
+import { mineItemsPrefix } from '../shared/mine';
 import { ELECTRICAL_CHOICES, ELECTRICAL_GROUPS } from './choices';
 import { describeJob, ELECTRICAL_PREFIX, jobForTemplate, tagsOf } from './job';
 
@@ -17,7 +18,7 @@ export const electricalTool: TradeTool = {
   ownCounts: true,
   measureChoices: ELECTRICAL_CHOICES,
   choiceGroups: ELECTRICAL_GROUPS,
-  projectKeyPrefixes: [ELECTRICAL_PREFIX],
+  projectKeyPrefixes: [ELECTRICAL_PREFIX, mineItemsPrefix('electrical')],
   shortcuts: [{ keys: 'Q', what: 'Open the estimate' }],
   forTemplate: (prefix, value) => (prefix === ELECTRICAL_PREFIX ? jobForTemplate(value) : value),
   describeTemplate(data) {

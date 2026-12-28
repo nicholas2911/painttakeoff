@@ -1,7 +1,9 @@
 import { useState } from 'react';
-import NumberBox from '../../../components/NumberBox';
+import { PriceBox, PriceNote } from '../../shared/prices';
 import { useEscape } from '../../../useEscape';
-import { ONTARIO_DEFAULTS, marginFromMarkup, markupFromMargin, type PriceBook } from '../priceBook';
+import { bookAsks } from '../../shared/mine';
+import { GROUPS } from '../asks';
+import { marginFromMarkup, markupFromMargin, type PriceBook } from '../priceBook';
 import { PROV_TAX, PROVINCES, type BusinessProfile, type Province } from '../../../invoice/business';
 
 function Text(props: { label: string; value: string; placeholder?: string; onChange(v: string): void }) {
@@ -13,8 +15,11 @@ function Text(props: { label: string; value: string; placeholder?: string; onCha
   );
 }
 
+const ASKS = bookAsks(GROUPS).map((a) => a.path);
+
 function Num(props: {
   label: string;
+  path?: string;
   value: number;
   step?: number;
   onChange(v: number): void;
@@ -26,7 +31,9 @@ function Num(props: {
   return (
     <label className="pb-field">
       <span>{props.label}</span>
-      <NumberBox
+      <PriceBox
+        path={props.path}
+        use
         value={props.value}
         format={props.format}
         // Rates we divide by (coverage, production) must be > 0; percents
@@ -38,10 +45,11 @@ function Num(props: {
   );
 }
 
-function Pct(props: { label: string; value: number; max?: number; onChange(v: number): void }) {
+function Pct(props: { label: string; path: string; value: number; max?: number; onChange(v: number): void }) {
   return (
     <Num
       label={props.label}
+      path={props.path}
       value={props.value * 100}
       // Up to 2 decimals so 12.5% shows as 12.5, not 13.
       format={(v) => String(Math.round(v * 100) / 100)}
@@ -75,6 +83,8 @@ function Select<T extends string>(props: {
 export default function PriceBookModal(props: {
   book: PriceBook;
   onChange(book: PriceBook): void;
+  /** Every price back to empty. */
+  onClear(): void;
   business: BusinessProfile;
   onBusinessChange(b: BusinessProfile): void;
   onClose(): void;
@@ -97,12 +107,7 @@ export default function PriceBookModal(props: {
     <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && props.onClose()}>
       <div className="modal pricebook-modal">
         <div className="modal-title">Price Book <span className="pb-sub">your rates, saved on this computer</span></div>
-        {(Object.keys(ONTARIO_DEFAULTS) as (keyof PriceBook)[]).every((k) => JSON.stringify(b[k]) === JSON.stringify(ONTARIO_DEFAULTS[k])) && (
-          <div className="pb-starter">
-            These are <strong>starter rates</strong> (typical Ontario repaint figures). Change them to your own costs
-            before you send a quote.
-          </div>
-        )}
+        <PriceNote paths={ASKS} />
 
         <div className="pb-group pb-group-wide pb-business">
           <div className="pb-group-title">Your business</div>
@@ -153,7 +158,7 @@ export default function PriceBookModal(props: {
             <>
               <Num
                 label="All-in rate ($/SF of net wall area)"
-                value={b.simpleWallRate}
+                path="simpleWallRate" value={b.simpleWallRate}
                 step={0.1}
                 onChange={(v) => set({ simpleWallRate: v })}
               />
@@ -173,7 +178,7 @@ export default function PriceBookModal(props: {
         <div className="pb-grid">
           <div className="pb-group">
             <div className="pb-group-title">Labour</div>
-            <Num label="Loaded labour rate ($/hr)" value={b.labourRate} onChange={(v) => set({ labourRate: v })} />
+            <Num label="Loaded labour rate ($/hr)" path="labourRate" value={b.labourRate} onChange={(v) => set({ labourRate: v })} />
             <Select
               label="How you paint walls"
               value={b.wallMethod}
@@ -185,12 +190,12 @@ export default function PriceBookModal(props: {
               ]}
               onChange={(v) => set({ wallMethod: v })}
             />
-            <Num positive label="Cut & roll (SF/hr)" value={b.production.cutRoll} onChange={(v) => setProd({ cutRoll: v })} />
-            <Num positive label="Roll only (SF/hr)" value={b.production.rollOnly} onChange={(v) => setProd({ rollOnly: v })} />
-            <Num positive label="Spray (SF/hr)" value={b.production.spray} onChange={(v) => setProd({ spray: v })} />
-            <Num positive label="Textured (SF/hr)" value={b.production.textured} onChange={(v) => setProd({ textured: v })} />
-            <Pct label="Second coat time (%)" value={b.secondCoatFactor} onChange={(v) => set({ secondCoatFactor: v })} />
-            <Pct label="Prep share of hours (%)" value={b.prepShare} onChange={(v) => set({ prepShare: v })} />
+            <Num positive label="Cut & roll (SF/hr)" path="production.cutRoll" value={b.production.cutRoll} onChange={(v) => setProd({ cutRoll: v })} />
+            <Num positive label="Roll only (SF/hr)" path="production.rollOnly" value={b.production.rollOnly} onChange={(v) => setProd({ rollOnly: v })} />
+            <Num positive label="Spray (SF/hr)" path="production.spray" value={b.production.spray} onChange={(v) => setProd({ spray: v })} />
+            <Num positive label="Textured (SF/hr)" path="production.textured" value={b.production.textured} onChange={(v) => setProd({ textured: v })} />
+            <Pct label="Second coat time (%)" path="secondCoatFactor" value={b.secondCoatFactor} onChange={(v) => set({ secondCoatFactor: v })} />
+            <Pct label="Prep share of hours (%)" path="prepShare" value={b.prepShare} onChange={(v) => set({ prepShare: v })} />
           </div>
 
           <div className="pb-group">
@@ -206,9 +211,9 @@ export default function PriceBookModal(props: {
               ]}
               onChange={(v) => set({ coverageChoice: v })}
             />
-            <Num positive label="Smooth (SF/gal)" value={b.coverage.smooth} onChange={(v) => setCov({ smooth: v })} />
-            <Num positive label="Textured (SF/gal)" value={b.coverage.textured} onChange={(v) => setCov({ textured: v })} />
-            <Num positive label="Primer (SF/gal)" value={b.coverage.primer} onChange={(v) => setCov({ primer: v })} />
+            <Num positive label="Smooth (SF/gal)" path="coverage.smooth" value={b.coverage.smooth} onChange={(v) => setCov({ smooth: v })} />
+            <Num positive label="Textured (SF/gal)" path="coverage.textured" value={b.coverage.textured} onChange={(v) => setCov({ textured: v })} />
+            <Num positive label="Primer (SF/gal)" path="coverage.primer" value={b.coverage.primer} onChange={(v) => setCov({ primer: v })} />
             <Select
               label="Paint grade"
               value={b.paintGrade}
@@ -219,27 +224,27 @@ export default function PriceBookModal(props: {
               ]}
               onChange={(v) => set({ paintGrade: v })}
             />
-            <Num label="Contractor ($/gal)" value={b.paintPrice.contractor} onChange={(v) => setPaint({ contractor: v })} />
-            <Num label="Mid ($/gal)" value={b.paintPrice.mid} onChange={(v) => setPaint({ mid: v })} />
-            <Num label="Premium ($/gal)" value={b.paintPrice.premium} onChange={(v) => setPaint({ premium: v })} />
-            <Pct label="Waste, rolled (%)" value={b.wasteRolled} onChange={(v) => set({ wasteRolled: v })} />
-            <Pct label="Waste, sprayed (%)" value={b.wasteSprayed} onChange={(v) => set({ wasteSprayed: v })} />
+            <Num label="Contractor ($/gal)" path="paintPrice.contractor" value={b.paintPrice.contractor} onChange={(v) => setPaint({ contractor: v })} />
+            <Num label="Mid ($/gal)" path="paintPrice.mid" value={b.paintPrice.mid} onChange={(v) => setPaint({ mid: v })} />
+            <Num label="Premium ($/gal)" path="paintPrice.premium" value={b.paintPrice.premium} onChange={(v) => setPaint({ premium: v })} />
+            <Pct label="Waste, rolled (%)" path="wasteRolled" value={b.wasteRolled} onChange={(v) => set({ wasteRolled: v })} />
+            <Pct label="Waste, sprayed (%)" path="wasteSprayed" value={b.wasteSprayed} onChange={(v) => set({ wasteSprayed: v })} />
           </div>
 
           <div className="pb-group">
             <div className="pb-group-title">Outside (all-in cost, before markup)</div>
-            <Num label="Siding ($/SF)" value={b.sidingRate} onChange={(v) => set({ sidingRate: v })} />
-            <Num label="Fascia ($/LF)" value={b.fasciaRate} onChange={(v) => set({ fasciaRate: v })} />
-            <Num label="Soffit ($/LF)" value={b.soffitRate} onChange={(v) => set({ soffitRate: v })} />
-            <Num label="Deck / porch floor ($/SF)" value={b.deckRate} onChange={(v) => set({ deckRate: v })} />
+            <Num label="Siding ($/SF)" path="sidingRate" value={b.sidingRate} onChange={(v) => set({ sidingRate: v })} />
+            <Num label="Fascia ($/LF)" path="fasciaRate" value={b.fasciaRate} onChange={(v) => set({ fasciaRate: v })} />
+            <Num label="Soffit ($/LF)" path="soffitRate" value={b.soffitRate} onChange={(v) => set({ soffitRate: v })} />
+            <Num label="Deck / porch floor ($/SF)" path="deckRate" value={b.deckRate} onChange={(v) => set({ deckRate: v })} />
           </div>
 
           <div className="pb-group">
             <div className="pb-group-title">Extras & profit</div>
-            <Num label="Trim rate ($/LF)" value={b.trimRate} onChange={(v) => set({ trimRate: v })} />
-            <Num label="Door, both sides ($ each)" value={b.doorRate} onChange={(v) => set({ doorRate: v })} />
-            <Num label="Door frame ($ each)" value={b.frameRate} onChange={(v) => set({ frameRate: v })} />
-            <Num label="Window casing ($ each)" value={b.windowRate} onChange={(v) => set({ windowRate: v })} />
+            <Num label="Trim rate ($/LF)" path="trimRate" value={b.trimRate} onChange={(v) => set({ trimRate: v })} />
+            <Num label="Door, both sides ($ each)" path="doorRate" value={b.doorRate} onChange={(v) => set({ doorRate: v })} />
+            <Num label="Door frame ($ each)" path="frameRate" value={b.frameRate} onChange={(v) => set({ frameRate: v })} />
+            <Num label="Window casing ($ each)" path="windowRate" value={b.windowRate} onChange={(v) => set({ windowRate: v })} />
             <label className="pb-check">
               <input
                 type="checkbox"
@@ -248,9 +253,10 @@ export default function PriceBookModal(props: {
               />
               <span>Price the doors &amp; windows I mark on the plan</span>
             </label>
-            <Pct label="Markup on cost (%)" value={b.margin} max={1000} onChange={(v) => set({ margin: v })} />
+            <Pct label="Markup on cost (%)" path="margin" value={b.margin} max={1000} onChange={(v) => set({ margin: v })} />
             <Pct
               label="= profit margin (%)"
+              path="margin"
               value={marginFromMarkup(b.margin)}
               // a 100% margin would need infinite markup
               max={95}
@@ -264,7 +270,7 @@ export default function PriceBookModal(props: {
               />
               <span>Heavy prep adder ($/SF)</span>
             </label>
-            <Num label="Heavy prep ($/SF)" value={b.heavyPrepAdder} onChange={(v) => set({ heavyPrepAdder: v })} />
+            <Num label="Heavy prep ($/SF)" path="heavyPrepAdder" value={b.heavyPrepAdder} onChange={(v) => set({ heavyPrepAdder: v })} />
             <label className="pb-check">
               <input
                 type="checkbox"
@@ -273,15 +279,15 @@ export default function PriceBookModal(props: {
               />
               <span>High ceiling / lift adder</span>
             </label>
-            <Pct label="High ceiling labour add (%)" value={b.highCeilingAdder} max={500} onChange={(v) => set({ highCeilingAdder: v })} />
+            <Pct label="High ceiling labour add (%)" path="highCeilingAdder" value={b.highCeilingAdder} max={500} onChange={(v) => set({ highCeilingAdder: v })} />
             <Pct
               label="Sundries (% of paint cost) — tape, plastic, caulk, sleeves"
-              value={b.sundriesPct}
+              path="sundriesPct" value={b.sundriesPct}
               onChange={(v) => set({ sundriesPct: v })}
             />
             <Pct
               label="Overhead (% of job cost) — truck, insurance, office"
-              value={b.overheadPct}
+              path="overheadPct" value={b.overheadPct}
               onChange={(v) => set({ overheadPct: v })}
             />
           </div>
@@ -297,11 +303,11 @@ export default function PriceBookModal(props: {
                 return;
               }
               setConfirmReset(false);
-              props.onChange(structuredClone(ONTARIO_DEFAULTS));
+              props.onClear();
             }}
             onBlur={() => setConfirmReset(false)}
           >
-            {confirmReset ? 'Replace all your rates? Click again' : 'Reset to Ontario defaults'}
+            {confirmReset ? 'Clear all your prices? Click again' : 'Clear all my prices'}
           </button>
           <button className="tool go-button" onClick={props.onClose}>
             Done

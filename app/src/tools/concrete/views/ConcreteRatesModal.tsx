@@ -1,8 +1,8 @@
 import RatesModal from '../../shared/RatesModal';
 import type { RateGroup } from '../../shared/rates';
-import { CONCRETE_DEFAULTS, type ConcretePriceBook } from '../priceBook';
+import type { ConcretePriceBook } from '../priceBook';
 
-const GROUPS: readonly RateGroup[] = [
+export const GROUPS: readonly RateGroup[] = [
   ['Labour and markup', [
     ['labourRate', 'Concrete crew ($/hr per worker)'],
     ['masonRate', 'Masons and helpers ($/hr per worker)'],
@@ -84,21 +84,14 @@ const GROUPS: readonly RateGroup[] = [
 export const RATE_PATHS: readonly string[] = GROUPS.flatMap(([, rows]) => rows.map(([path]) => path));
 
 /** The Concrete & Masonry rates. */
-export default function ConcreteRatesModal(props: { book: ConcretePriceBook; onChange(b: ConcretePriceBook): void; onClose(): void }) {
+export default function ConcreteRatesModal(props: { book: ConcretePriceBook; onChange(b: ConcretePriceBook): void; onClear(): void; onClose(): void }) {
   return (
     <RatesModal
       {...props}
       title="Concrete & Masonry rates"
       className="cm-rates"
       groups={GROUPS}
-      defaults={CONCRETE_DEFAULTS}
-      starterNote={
-        <>
-          These are <strong>starting values</strong>, not facts: delivery charges from one 2026 Toronto-area price list,
-          crew times based on a public handbook, and rough guesses for the rest. Change them to your own before you send an
-          estimate. Concrete mixes and block are priced in This job.
-        </>
-      }
+      note="Concrete mixes and block are priced in This job."
     />
   );
 }

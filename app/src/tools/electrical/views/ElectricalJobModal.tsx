@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import NumberBox from '../../../components/NumberBox';
+import { PriceBox } from '../../shared/prices';
 import { useEscape } from '../../../useEscape';
 import { Heading, MaybeNumber, Select, two, Unit } from '../../shared/JobFields';
 import {
@@ -45,6 +46,10 @@ export default function ElectricalJobModal(props: {
   const num = (label: string, value: number, onChange: (v: number) => void, accept: (x: number) => boolean = () => true) => (
     <NumberBox aria-label={label} value={value} format={two} accept={accept} onChange={onChange} />
   );
+  /** One of the user's own prices: empty until they've typed it. */
+  const own = (path: string, label: string, value: number, onChange: (v: number) => void, accept: (x: number) => boolean = () => true) => (
+    <PriceBox path={path} aria-label={label} value={value} format={two} accept={accept} onChange={onChange} />
+  );
 
   return (
     <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && props.onClose()}>
@@ -83,12 +88,12 @@ export default function ElectricalJobModal(props: {
                     />
                   </td>
                   <td><Select label="System" value={d.system} options={SYSTEMS} onChange={(system) => setDevice(d.id, { system })} /></td>
-                  <td><Unit before="$">{num('Price', d.price, (price) => setDevice(d.id, { price }))}</Unit></td>
+                  <td><Unit before="$">{own(`devices/${d.id}/price`, 'Price', d.price, (price) => setDevice(d.id, { price }))}</Unit></td>
                   <td className="fc-check">
                     <input type="checkbox" aria-label="Others buy it" checked={d.supplied} onChange={(e) => setDevice(d.id, { supplied: e.target.checked })} />
                   </td>
                   <td><Select label="Box" value={d.box} options={BOXES} onChange={(box) => setDevice(d.id, { box })} /></td>
-                  <td>{num('Hours', d.hours, (hours) => setDevice(d.id, { hours }))}</td>
+                  <td>{own(`devices/${d.id}/hours`, 'Hours', d.hours, (hours) => setDevice(d.id, { hours }))}</td>
                   <td>
                     <Unit after="in.">
                       <MaybeNumber label="Height" value={d.mountIn} empty="ceiling" onChange={(mountIn) => setDevice(d.id, { mountIn })} />
@@ -145,19 +150,19 @@ export default function ElectricalJobModal(props: {
                   <td><input aria-label="Name" value={w.name} placeholder="14/2 NMD90" onChange={(e) => setWire(w.id, { name: e.target.value })} /></td>
                   <td><Select label="For" value={w.use} options={WIRE_USES} onChange={(use) => setWire(w.id, { use })} /></td>
                   <td><Select label="Type" value={w.kind} options={[['cable', 'Cable'], ['pipe', 'Pipe']]} onChange={(kind) => setWire(w.id, { kind })} /></td>
-                  <td><Unit before="$" after="/ft">{num('Price', w.price, (price) => setWire(w.id, { price }))}</Unit></td>
+                  <td><Unit before="$" after="/ft">{own(`wires/${w.id}/price`, 'Price', w.price, (price) => setWire(w.id, { price }))}</Unit></td>
                   <td>
                     {w.kind === 'pipe' ? (
                       <Unit after="/ft">
                         {num('Wires', w.wires, (v) => setWire(w.id, { wires: Math.round(v) }), (x) => x >= 1 && x <= 20)}
                         <span>× $</span>
-                        {num('Wire price', w.wirePrice, (wirePrice) => setWire(w.id, { wirePrice }))}
+                        {own(`wires/${w.id}/wirePrice`, 'Wire price', w.wirePrice, (wirePrice) => setWire(w.id, { wirePrice }))}
                       </Unit>
                     ) : (
                       <span className="we-dim">—</span>
                     )}
                   </td>
-                  <td><Unit after="ft">{num('Per hour', w.ftHr, (ftHr) => setWire(w.id, { ftHr }), (x) => x > 0)}</Unit></td>
+                  <td><Unit after="ft">{own(`wires/${w.id}/ftHr`, 'Per hour', w.ftHr, (ftHr) => setWire(w.id, { ftHr }), (x) => x > 0)}</Unit></td>
                   <td>
                     <Unit after="ft">
                       <MaybeNumber label="Average per device" value={w.avgFt} empty="traced" onChange={(avgFt) => setWire(w.id, { avgFt })} />
@@ -190,7 +195,7 @@ export default function ElectricalJobModal(props: {
                 {job.breakers.map((b) => (
                   <tr key={b.id}>
                     <td><input aria-label="Name" value={b.name} placeholder="20 A" onChange={(e) => setBreaker(b.id, { name: e.target.value })} /></td>
-                    <td><Unit before="$">{num('Price', b.price, (price) => setBreaker(b.id, { price }))}</Unit></td>
+                    <td><Unit before="$">{own(`breakers/${b.id}/price`, 'Price', b.price, (price) => setBreaker(b.id, { price }))}</Unit></td>
                     <td>
                       <Select
                         label="Spaces"

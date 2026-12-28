@@ -1,8 +1,8 @@
 import RatesModal from '../../shared/RatesModal';
 import type { RateGroup } from '../../shared/rates';
-import { EXTERIOR_DEFAULTS, type ExteriorPriceBook } from '../priceBook';
+import type { ExteriorPriceBook } from '../priceBook';
 
-const GROUPS: readonly RateGroup[] = [
+export const GROUPS: readonly RateGroup[] = [
   ['Labour and markup', [
     ['labourRate', 'Labour rate ($/hr)'],
     ['markup', 'Markup on cost (%)', 'pct'],
@@ -99,21 +99,14 @@ const GROUPS: readonly RateGroup[] = [
 export const RATE_PATHS: readonly string[] = GROUPS.flatMap(([, rows]) => rows.map(([path]) => path));
 
 /** The Exterior rates. */
-export default function ExteriorRatesModal(props: { book: ExteriorPriceBook; onChange(b: ExteriorPriceBook): void; onClose(): void }) {
+export default function ExteriorRatesModal(props: { book: ExteriorPriceBook; onChange(b: ExteriorPriceBook): void; onClear(): void; onClose(): void }) {
   return (
     <RatesModal
       {...props}
       title="Exterior rates"
       className="ex-rates"
       groups={GROUPS}
-      defaults={EXTERIOR_DEFAULTS}
-      starterNote={
-        <>
-          These are <strong>starting values</strong>, not facts: rough Ontario prices and common rules of thumb. Change
-          them to your own costs and crew rates before you send an estimate. Siding and roofing products are priced in
-          This job.
-        </>
-      }
+      note="Siding and roofing products are priced in This job."
     />
   );
 }

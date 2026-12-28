@@ -3,7 +3,7 @@
  * project. Same shape as the other tools' hooks: traced things take a type
  * from the job's schedules, counts a pad or pier.
  */
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useMemo, useState, type ReactNode } from 'react';
 import type { ToolHost, ToolSession } from '../types';
 import type { CountMeasurement, Measurement } from '../../measure/measureStore';
 import type { InvoiceLine } from '../../invoice/invoiceModel';
@@ -11,35 +11,29 @@ import { formatArea } from '../../measure/units';
 import { NEW_ITEM } from '../shared/CountPicker';
 import { countedElsewhere } from '../shared/counts';
 import { estimate, takeoff, volume, type Estimate } from './estimate';
-import { CONCRETE_DEFAULTS, loadConcretePriceBook, saveConcretePriceBook, type ConcretePriceBook } from './priceBook';
-import { asPad, choiceIn, loadJob, newPad, PAD_COLOR, padOf, saveJob, starterJob, typeOf, withoutTyped, withType, type ConcreteJob } from './job';
+import { CONCRETE_BOOK_KEY, CONCRETE_DEFAULTS, loadConcretePriceBook, saveConcretePriceBook } from './priceBook';
+import { CONCRETE_PREFIX, asPad, choiceIn, loadJob, newPad, PAD_COLOR, padOf, saveJob, typeOf, withoutTyped, withType, type ConcreteJob } from './job';
 import { ConcreteMenu, ConcreteRow, JobBar, PadPicker } from './views/ConcreteBits';
+import { useBook, useJobItems, usePrices } from '../shared/prices';
+import { KIT, STANDARD } from './asks';
 import ConcreteJobModal from './views/ConcreteJobModal';
-import ConcreteRatesModal from './views/ConcreteRatesModal';
+import ConcreteRatesModal, { GROUPS } from './views/ConcreteRatesModal';
 import ConcreteEstimateView from './views/ConcreteEstimateView';
 
 const SF_PER_M2 = 1 / 0.09290304; // exact
 
 export function useConcreteTool(host: ToolHost): ToolSession {
   const { plan, currentProject, quotePages, pageMeasurements, defaultHeightM, deduct, units, business, saveDocPdf, editMeasurement } = host;
-  const [book, setBook] = useState<ConcretePriceBook>(() => loadConcretePriceBook());
-  const [jobInfo, setJobState] = useState<ConcreteJob>(() => starterJob());
+  const rates = useBook({
+    tool: 'concrete', key: CONCRETE_BOOK_KEY, load: loadConcretePriceBook, save: saveConcretePriceBook, defaults: CONCRETE_DEFAULTS, groups: GROUPS, standard: STANDARD,
+  });
+  const book = rates.book;
+  const items = useJobItems({ kit: KIT, project: currentProject, prefix: CONCRETE_PREFIX, load: loadJob, save: saveJob });
+  const { job: jobInfo, setJob } = items;
   const [estimateOpen, setEstimateOpen] = useState(false);
   /** This job's window, and the pad whose name it opens on. */
   const [jobOpen, setJobOpen] = useState<{ focusId: string | null } | null>(null);
   const [ratesOpen, setRatesOpen] = useState(false);
-
-  useEffect(() => {
-    setJobState(currentProject ? loadJob(currentProject.id) : starterJob());
-  }, [currentProject]);
-
-  const setJob = useCallback(
-    (j: ConcreteJob) => {
-      setJobState(j);
-      if (currentProject) saveJob(currentProject.id, j);
-    },
-    [currentProject],
-  );
 
   const jobTakeoff = useMemo(() => takeoff(quotePages, jobInfo, book), [quotePages, jobInfo, book]);
   const job = useMemo(() => estimate(jobTakeoff, jobInfo, book), [jobTakeoff, jobInfo, book]);
@@ -65,9 +59,16 @@ export function useConcreteTool(host: ToolHost): ToolSession {
     return out;
   }, [quotePages, jobInfo]);
 
+  const jobBar = barParts(job, jobInfo, units);
+  const prices = usePrices({
+    name: 'Concrete & Masonry', mainLabel: 'Estimate', groups: GROUPS, standard: STANDARD, basics: ['labourRate', 'markup'], book: rates, items,
+    run: (b, swap) => estimate(swap(jobTakeoff), swap(jobInfo), b),
+    deps: [jobTakeoff, jobInfo], takeoff: jobTakeoff, measured: jobBar,
+  });
+  const ready = prices.needs.length === 0;
   const buildInvoiceLines = useCallback(
-    (): InvoiceLine[] => job.scopes.map((s) => ({ description: s.name, qty: s.qty, amount: s.price })),
-    [job],
+    (): InvoiceLine[] => (ready ? job.scopes.map((s) => ({ description: s.name, qty: s.qty, amount: s.price })) : []),
+    [job, ready],
   );
 
   const pickPad = useCallback(
@@ -109,9 +110,9 @@ export function useConcreteTool(host: ToolHost): ToolSession {
   const openRates = useCallback(() => setRatesOpen(true), []);
   const keys = useMemo(() => ({ q: openEstimate }), [openEstimate]);
 
-  const windows: ReactNode = (
+  const windows: ReactNode = prices.provide(
     <>
-      {estimateOpen && (
+      {prices.gate(estimateOpen, closeEstimate, () => (
         <ConcreteEstimateView
           business={business}
           projectName={currentProject?.name ?? plan?.name ?? 'project'}
@@ -120,7 +121,6 @@ export function useConcreteTool(host: ToolHost): ToolSession {
           takeoff={jobTakeoff}
           estimate={job}
           pageLabelOf={host.pageLabelOf}
-          starterRates={JSON.stringify(book) === JSON.stringify(CONCRETE_DEFAULTS)}
           onOpenJob={() => setJobOpen({ focusId: null })}
           onOpenRates={openRates}
           onSavePdf={() => void saveDocPdf('concrete-estimate', 'Estimate')}
@@ -130,21 +130,23 @@ export function useConcreteTool(host: ToolHost): ToolSession {
           }}
           onClose={closeEstimate}
         />
-      )}
+      ), (
+        <button className="tool" onClick={() => setJobOpen({ focusId: null })}>
+          This job…
+        </button>
+      ))}
       {jobOpen && (
         <ConcreteJobModal job={jobInfo} usage={usage} focusId={jobOpen.focusId} onChange={setJob} onClose={() => setJobOpen(null)} />
       )}
       {ratesOpen && (
         <ConcreteRatesModal
           book={book}
-          onChange={(b) => {
-            setBook(b);
-            saveConcretePriceBook(b);
-          }}
+          onChange={rates.setBook}
+          onClear={rates.clear}
           onClose={() => setRatesOpen(false)}
         />
       )}
-    </>
+    </>,
   );
 
   return {
@@ -154,8 +156,9 @@ export function useConcreteTool(host: ToolHost): ToolSession {
     keys,
     countsPriced: false,
     pageBar,
-    jobBar: barParts(job, jobInfo, units),
-    jobPrice: job.price,
+    jobBar,
+    jobPrice: prices.only(job.price),
+    prices,
     buildInvoiceLines,
     rowExtra: (m) => <ConcreteRow {...bits(m)} />,
     panelExtra: <JobBar job={jobInfo} untagged={jobTakeoff.untagged.counts} onOpen={() => setJobOpen({ focusId: null })} />,

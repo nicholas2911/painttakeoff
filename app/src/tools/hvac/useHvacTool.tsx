@@ -2,7 +2,7 @@
  * The HVAC tool's state, pricing and windows for the open project. Same
  * shape as Plumbing's hook: counts linked to items, runs to a size or pipe.
  */
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useMemo, useState, type ReactNode } from 'react';
 import type { ToolHost, ToolSession } from '../types';
 import type { CountMeasurement, Measurement } from '../../measure/measureStore';
 import type { InvoiceLine } from '../../invoice/invoiceModel';
@@ -11,39 +11,30 @@ import { NEW_ITEM } from '../shared/CountPicker';
 import { countedElsewhere } from '../shared/counts';
 import { isDuct } from './choices';
 import { estimate, takeoff } from './estimate';
-import { loadHvacPriceBook, HVAC_DEFAULTS, saveHvacPriceBook, type HvacPriceBook } from './priceBook';
-import {
-  asItem, GROUP_COLORS, itemOf, loadJob, newItem, ownSize, pipeFor, runKindOf, saveJob, starterJob, tagsOf, withHvac, withoutTyped,
-  type HvacJob, type TagPatch,
-} from './job';
+import { HVAC_BOOK_KEY, loadHvacPriceBook, HVAC_DEFAULTS, saveHvacPriceBook } from './priceBook';
+import { HVAC_PREFIX, asItem, GROUP_COLORS, itemOf, loadJob, newItem, ownSize, pipeFor, runKindOf, saveJob, tagsOf, withHvac, withoutTyped, type TagPatch } from './job';
 import { bySize, sizeKey, type Size } from './size';
 import { HvacMenu, HvacRow, ItemPicker, JobBar } from './views/HvacBits';
+import { useBook, useJobItems, usePrices } from '../shared/prices';
+import { KIT, STANDARD } from './asks';
 import HvacJobModal from './views/HvacJobModal';
-import HvacRatesModal from './views/HvacRatesModal';
+import HvacRatesModal, { GROUPS } from './views/HvacRatesModal';
 import HvacEstimateView from './views/HvacEstimateView';
 
 const FT_PER_M = 1 / 0.3048; // exact
 
 export function useHvacTool(host: ToolHost): ToolSession {
   const { plan, currentProject, quotePages, pageMeasurements, defaultHeightM, deduct, units, business, saveDocPdf, editMeasurement } = host;
-  const [book, setBook] = useState<HvacPriceBook>(() => loadHvacPriceBook());
-  const [jobInfo, setJobState] = useState<HvacJob>(() => starterJob());
+  const rates = useBook({
+    tool: 'hvac', key: HVAC_BOOK_KEY, load: loadHvacPriceBook, save: saveHvacPriceBook, defaults: HVAC_DEFAULTS, groups: GROUPS, standard: STANDARD,
+  });
+  const book = rates.book;
+  const items = useJobItems({ kit: KIT, project: currentProject, prefix: HVAC_PREFIX, load: loadJob, save: saveJob });
+  const { job: jobInfo, setJob } = items;
   const [estimateOpen, setEstimateOpen] = useState(false);
   /** This job's window, and the item whose name it opens on. */
   const [jobOpen, setJobOpen] = useState<{ focusId: string | null } | null>(null);
   const [ratesOpen, setRatesOpen] = useState(false);
-
-  useEffect(() => {
-    setJobState(currentProject ? loadJob(currentProject.id) : starterJob());
-  }, [currentProject]);
-
-  const setJob = useCallback(
-    (j: HvacJob) => {
-      setJobState(j);
-      if (currentProject) saveJob(currentProject.id, j);
-    },
-    [currentProject],
-  );
 
   const jobTakeoff = useMemo(() => takeoff(quotePages, jobInfo, book), [quotePages, jobInfo, book]);
   const job = useMemo(() => estimate(jobTakeoff, jobInfo, book), [jobTakeoff, jobInfo, book]);
@@ -78,9 +69,16 @@ export function useHvacTool(host: ToolHost): ToolSession {
     return [...out.values()].sort(bySize);
   }, [quotePages]);
 
+  const jobBar = barParts(job, units);
+  const prices = usePrices({
+    name: 'HVAC', mainLabel: 'Estimate', groups: GROUPS, standard: STANDARD, basics: ['labourRate', 'markup'], book: rates, items,
+    run: (b, swap) => estimate(swap(jobTakeoff), swap(jobInfo), b),
+    deps: [jobTakeoff, jobInfo], takeoff: jobTakeoff, measured: jobBar,
+  });
+  const ready = prices.needs.length === 0;
   const buildInvoiceLines = useCallback(
-    (): InvoiceLine[] => job.scopes.map((s) => ({ description: s.name, qty: s.qty, amount: s.price })),
-    [job],
+    (): InvoiceLine[] => (ready ? job.scopes.map((s) => ({ description: s.name, qty: s.qty, amount: s.price })) : []),
+    [job, ready],
   );
 
   const pickItem = useCallback(
@@ -127,9 +125,9 @@ export function useHvacTool(host: ToolHost): ToolSession {
   const openRates = useCallback(() => setRatesOpen(true), []);
   const keys = useMemo(() => ({ q: openEstimate }), [openEstimate]);
 
-  const windows: ReactNode = (
+  const windows: ReactNode = prices.provide(
     <>
-      {estimateOpen && (
+      {prices.gate(estimateOpen, closeEstimate, () => (
         <HvacEstimateView
           business={business}
           projectName={currentProject?.name ?? plan?.name ?? 'project'}
@@ -138,7 +136,6 @@ export function useHvacTool(host: ToolHost): ToolSession {
           takeoff={jobTakeoff}
           estimate={job}
           pageLabelOf={host.pageLabelOf}
-          starterRates={JSON.stringify(book) === JSON.stringify(HVAC_DEFAULTS)}
           onOpenJob={() => setJobOpen({ focusId: null })}
           onOpenRates={openRates}
           onSavePdf={() => void saveDocPdf('hvac-estimate', 'Estimate')}
@@ -148,21 +145,23 @@ export function useHvacTool(host: ToolHost): ToolSession {
           }}
           onClose={closeEstimate}
         />
-      )}
+      ), (
+        <button className="tool" onClick={() => setJobOpen({ focusId: null })}>
+          This job…
+        </button>
+      ))}
       {jobOpen && (
         <HvacJobModal job={jobInfo} usage={usage} focusId={jobOpen.focusId} onChange={setJob} onClose={() => setJobOpen(null)} />
       )}
       {ratesOpen && (
         <HvacRatesModal
           book={book}
-          onChange={(b) => {
-            setBook(b);
-            saveHvacPriceBook(b);
-          }}
+          onChange={rates.setBook}
+          onClear={rates.clear}
           onClose={() => setRatesOpen(false)}
         />
       )}
-    </>
+    </>,
   );
 
   return {
@@ -172,8 +171,9 @@ export function useHvacTool(host: ToolHost): ToolSession {
     keys,
     countsPriced: false,
     pageBar,
-    jobBar: barParts(job, units),
-    jobPrice: job.price,
+    jobBar,
+    jobPrice: prices.only(job.price),
+    prices,
     buildInvoiceLines,
     rowExtra: (m) => <HvacRow {...bits(m)} />,
     panelExtra: (

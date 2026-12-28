@@ -177,7 +177,7 @@ export const EXTERIOR_DEFAULTS: ExteriorPriceBook = {
   roofPartsPerHr: 2,
 };
 
-const KEY = 'pt:v1:exterior-pricebook';
+export const EXTERIOR_BOOK_KEY = 'pt:v1:exterior-pricebook';
 
-export const loadExteriorPriceBook = (): ExteriorPriceBook => loadBook(KEY, EXTERIOR_DEFAULTS);
-export const saveExteriorPriceBook = (book: ExteriorPriceBook): void => saveBook(KEY, book);
+export const loadExteriorPriceBook = (): ExteriorPriceBook => loadBook(EXTERIOR_BOOK_KEY, EXTERIOR_DEFAULTS);
+export const saveExteriorPriceBook = (book: ExteriorPriceBook): void => saveBook(EXTERIOR_BOOK_KEY, book);

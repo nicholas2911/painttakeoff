@@ -21,8 +21,6 @@ export default function FlooringEstimateView(props: {
   takeoff: Takeoff;
   estimate: Estimate;
   pageLabelOf(n: number): string;
-  /** The price book is untouched: its numbers are starting values. */
-  starterRates: boolean;
   onOpenCodes(): void;
   onOpenRates(): void;
   onSavePdf(): void;
@@ -74,12 +72,6 @@ export default function FlooringEstimateView(props: {
             </div>
           </div>
 
-          {props.starterRates && (
-            <p className="we-note we-warn">
-              These prices use the <strong>starting rates</strong>. Set your own costs and crew rates (Rates…) before
-              you send this.
-            </p>
-          )}
           {unpricedPrices.length > 0 && (
             <p className="we-note we-warn">
               {unpricedPrices.join(', ')} {unpricedPrices.length === 1 ? 'has' : 'have'} no product price yet: set it in

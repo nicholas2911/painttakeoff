@@ -4,7 +4,7 @@
  * back what the core shows (totals, prices, buttons) and its windows.
  * Everything here was in App.tsx before Tool Box phase 1.
  */
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { ToolHost, ToolSession } from '../types';
 import type { Measurement } from '../../measure/measureStore';
 import { newId } from '../../measure/measureStore';
@@ -17,7 +17,9 @@ import { PaintCodeMenu, PaintCodeRow, PaintCodesBar, takesPaintCode } from './vi
 import { paintOrder } from './materials';
 import { loadProposal, saveProposal, scopeLines, taxPhrase, unitPrices, type ProposalDraft } from './proposal';
 import { loadWorkOrderNotes, saveWorkOrderNotes, workOrder } from './workOrder';
-import { loadPriceBook, savePriceBook, type PriceBook } from './priceBook';
+import { loadPriceBook, ONTARIO_DEFAULTS, PAINT_BOOK_KEY, savePriceBook, type PriceBook } from './priceBook';
+import { useBook, usePrices } from '../shared/prices';
+import { GROUPS } from './asks';
 import { exportQuoteXlsx } from './excel';
 import { addExterior, exteriorParts, exteriorQtyOf, hasExterior, NO_EXTERIOR } from './exterior';
 import { loadQuoteExtras, priceOptions, saveQuoteExtras, type FinishOption, type QuoteExtras } from './options';
@@ -60,7 +62,10 @@ export function usePaintTool(host: ToolHost): ToolSession {
     saveDocPdf,
     editMeasurement,
   } = host;
-  const [priceBook, setPriceBook] = useState<PriceBook>(() => loadPriceBook());
+  const rates = useBook({
+    tool: 'paint', key: PAINT_BOOK_KEY, load: loadPriceBook, save: savePriceBook, defaults: ONTARIO_DEFAULTS, groups: GROUPS,
+  });
+  const priceBook = rates.book;
   const [priceBookOpen, setPriceBookOpen] = useState(false);
   const [paintCodes, setPaintCodesState] = useState<PaintCode[]>([]);
   const [paintCodesOpen, setPaintCodesOpen] = useState(false);
@@ -207,6 +212,47 @@ export function usePaintTool(host: ToolHost): ToolSession {
     windows: quote.items.windows,
     outside: exteriorParts(quote.exterior),
   };
+  const jobBar = totalsParts(jobBarTotals, units);
+
+  // ---------- the user's own prices ----------
+  const prices = usePrices({
+    name: 'Paint', mainLabel: 'Quote', groups: GROUPS, basics: ['labourRate', 'margin'], book: rates,
+    // A number typed for this quote only is theirs too.
+    settled: (path) => (quoteOverrides as Record<string, unknown>)[path] !== undefined,
+    run: (b) => {
+      const pb = { ...b, ...quoteOverrides };
+      return [
+        computeQuote(jobTotals, pb),
+        priceAddOns(addOns, pb),
+        quoteExtras.optionsOn ? priceOptions(jobTotals, pb, addOns, quoteExtras.options) : [],
+      ];
+    },
+    deps: [jobTotals, quoteOverrides, addOns, quoteExtras],
+    measured: jobBar,
+  });
+  const ready = prices.needs.length === 0;
+  // The quote's choices as they were when it last had a price: picking heavy
+  // prep, say, can ask for one more, and they may rather take it back.
+  const lastReady = useRef<{ project: string; overrides: Partial<PriceBook>; addOns: ManualAddOn[]; extras: QuoteExtras } | null>(null);
+  useEffect(() => {
+    if (ready && currentProject) lastReady.current = { project: currentProject.id, overrides: quoteOverrides, addOns, extras: quoteExtras };
+  }, [ready, currentProject, quoteOverrides, addOns, quoteExtras]);
+  const undoChoice = () => {
+    const was = lastReady.current;
+    if (!currentProject || !was) return;
+    setQuoteOverridesState(was.overrides);
+    saveQuoteOverrides(currentProject.id, was.overrides);
+    setAddOnsState(was.addOns);
+    saveAddOns(currentProject.id, was.addOns);
+    setQuoteExtras(was.extras);
+  };
+  const canUndo = () => {
+    const was = lastReady.current;
+    return (
+      !ready && !!was && was.project === currentProject?.id &&
+      (was.overrides !== quoteOverrides || was.addOns !== addOns || was.extras !== quoteExtras)
+    );
+  };
 
   // Quote breakdown grouping: whole project (default) / per room / per page.
   const [quoteGrouping, setQuoteGrouping] = useState<QuoteGrouping>('project');
@@ -246,6 +292,7 @@ export function usePaintTool(host: ToolHost): ToolSession {
   /** Invoice lines from the current quote — everything in QUOTE PRICE,
    *  manual add-ons included. */
   const buildInvoiceLines = useCallback((): InvoiceLine[] => {
+    if (!ready) return [];
     const round2 = (x: number) => Math.round(x * 100) / 100;
     const lines: InvoiceLine[] = [];
     if (quote.walls.qty > 0)
@@ -305,7 +352,7 @@ export function usePaintTool(host: ToolHost): ToolSession {
       });
     }
     return lines;
-  }, [quote, effectivePriceBook, addOnsPriced]);
+  }, [ready, quote, effectivePriceBook, addOnsPriced]);
 
   const handleExportQuote = useCallback(() => {
     if (!plan) return;
@@ -362,15 +409,18 @@ export function usePaintTool(host: ToolHost): ToolSession {
     [paintCodes, setCode],
   );
 
-  const windows: ReactNode = (
+  const windows: ReactNode = prices.provide(
     <>
-      {proposalOpen && proposal && currentProject && (
+      {ready && proposalOpen && proposal && currentProject && (
         <ProposalView
           business={business}
           client={currentProject.company ?? ''}
           projectName={currentProject.name}
           scope={scopeLines(quote, effectivePriceBook, codeGroups, addOnsPriced.items)}
-          unitPrices={unitPrices(effectivePriceBook, hasExterior(quote.exterior))}
+          // Only the ones made of the user's own prices.
+          unitPrices={unitPrices(effectivePriceBook, hasExterior(quote.exterior)).filter((_, i) =>
+            prices.known((b) => unitPrices({ ...(b as PriceBook), ...quoteOverrides }, hasExterior(quote.exterior))[i]),
+          )}
           totalPrice={quote.totalPrice + addOnsPriced.price}
           options={optionRows.map((r) => ({ name: r.option.name, note: r.option.note, price: r.price, current: r.current }))}
           taxPhrase={taxPhrase(taxRowsFor(host.jobProvince, 'paint'))}
@@ -382,7 +432,7 @@ export function usePaintTool(host: ToolHost): ToolSession {
           onClose={() => setProposalOpen(false)}
         />
       )}
-      {workOrderOpen && crewOrder && currentProject && (
+      {ready && workOrderOpen && crewOrder && currentProject && (
         <WorkOrderView
           business={business}
           client={currentProject.company ?? ''}
@@ -410,16 +460,14 @@ export function usePaintTool(host: ToolHost): ToolSession {
       {priceBookOpen && (
         <PriceBookModal
           book={priceBook}
-          onChange={(b) => {
-            setPriceBook(b);
-            savePriceBook(b);
-          }}
+          onChange={rates.setBook}
+          onClear={rates.clear}
           business={business}
           onBusinessChange={onBusinessChange}
           onClose={() => setPriceBookOpen(false)}
         />
       )}
-      {quoteOpen && (
+      {prices.gate(quoteOpen, closeQuote, () => (
         <QuoteView
           onCreateProposal={() => {
             setQuoteOpen(false);
@@ -456,8 +504,12 @@ export function usePaintTool(host: ToolHost): ToolSession {
           onExtrasChange={setQuoteExtras}
           onUseOption={(o: FinishOption) => setQuoteOverride({ paintGrade: o.paintGrade, coats: o.coats })}
         />
-      )}
-    </>
+      ), canUndo() && (
+        <button className="tool" title="Take back what you just changed on the quote" onClick={undoChoice}>
+          Undo that choice
+        </button>
+      ))}
+    </>,
   );
 
   const keys = useMemo(() => ({ q: openQuote }), [openQuote]);
@@ -470,9 +522,10 @@ export function usePaintTool(host: ToolHost): ToolSession {
     // Counted doors/windows are priced when the Price Book prices doors & frames.
     countsPriced: effectivePriceBook.doorsFrames,
     pageBar: totalsParts(pageBarTotals, units),
-    jobBar: totalsParts(jobBarTotals, units),
+    jobBar,
     /** The quote price, add-ons included. */
-    jobPrice: quote.totalPrice + addOnsPriced.price,
+    jobPrice: prices.only(quote.totalPrice + addOnsPriced.price),
+    prices,
     buildInvoiceLines,
     rowExtra,
     panelExtra,

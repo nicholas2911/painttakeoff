@@ -3,46 +3,37 @@
  * Same shape as the other tools' hooks. It also gives the core's Count
  * card its device picker and each count its system's colour.
  */
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useMemo, useState, type ReactNode } from 'react';
 import type { ToolHost, ToolSession } from '../types';
 import type { CountMeasurement, Measurement } from '../../measure/measureStore';
 import type { InvoiceLine } from '../../invoice/invoiceModel';
 import { formatLength } from '../../measure/units';
 import { estimate, takeoff } from './estimate';
-import { ELECTRICAL_DEFAULTS, loadElectricalPriceBook, saveElectricalPriceBook, type ElectricalPriceBook } from './priceBook';
-import {
-  asDevice, deviceOf, loadJob, newDevice, saveJob, starterJob, SYSTEM_COLORS, withElectrical, withoutTyped, wireOf, wireUseOf,
-  type ElectricalJob, type TagPatch,
-} from './job';
+import { ELECTRICAL_BOOK_KEY, ELECTRICAL_DEFAULTS, loadElectricalPriceBook, saveElectricalPriceBook } from './priceBook';
+import { ELECTRICAL_PREFIX, asDevice, deviceOf, loadJob, newDevice, saveJob, SYSTEM_COLORS, withElectrical, withoutTyped, wireOf, wireUseOf, type TagPatch } from './job';
 import { NEW_ITEM } from '../shared/CountPicker';
 import { countedElsewhere } from '../shared/counts';
 import { DevicePicker, ElectricalMenu, ElectricalRow, JobBar } from './views/ElectricalBits';
+import { useBook, useJobItems, usePrices } from '../shared/prices';
+import { KIT, STANDARD } from './asks';
 import ElectricalJobModal from './views/ElectricalJobModal';
-import ElectricalRatesModal from './views/ElectricalRatesModal';
+import ElectricalRatesModal, { GROUPS } from './views/ElectricalRatesModal';
 import ElectricalEstimateView from './views/ElectricalEstimateView';
 
 const FT_PER_M = 1 / 0.3048; // exact
 
 export function useElectricalTool(host: ToolHost): ToolSession {
   const { plan, currentProject, quotePages, pageMeasurements, defaultHeightM, deduct, units, business, saveDocPdf, editMeasurement } = host;
-  const [book, setBook] = useState<ElectricalPriceBook>(() => loadElectricalPriceBook());
-  const [jobInfo, setJobState] = useState<ElectricalJob>(() => starterJob());
+  const rates = useBook({
+    tool: 'electrical', key: ELECTRICAL_BOOK_KEY, load: loadElectricalPriceBook, save: saveElectricalPriceBook, defaults: ELECTRICAL_DEFAULTS, groups: GROUPS, standard: STANDARD,
+  });
+  const book = rates.book;
+  const items = useJobItems({ kit: KIT, project: currentProject, prefix: ELECTRICAL_PREFIX, load: loadJob, save: saveJob });
+  const { job: jobInfo, setJob } = items;
   const [estimateOpen, setEstimateOpen] = useState(false);
   /** This job's window, and the device whose name it opens on. */
   const [jobOpen, setJobOpen] = useState<{ focusId: string | null } | null>(null);
   const [ratesOpen, setRatesOpen] = useState(false);
-
-  useEffect(() => {
-    setJobState(currentProject ? loadJob(currentProject.id) : starterJob());
-  }, [currentProject]);
-
-  const setJob = useCallback(
-    (j: ElectricalJob) => {
-      setJobState(j);
-      if (currentProject) saveJob(currentProject.id, j);
-    },
-    [currentProject],
-  );
 
   const jobTakeoff = useMemo(() => takeoff(quotePages, jobInfo, book, defaultHeightM), [quotePages, jobInfo, book, defaultHeightM]);
   const job = useMemo(() => estimate(jobTakeoff, jobInfo, book), [jobTakeoff, jobInfo, book]);
@@ -69,9 +60,16 @@ export function useElectricalTool(host: ToolHost): ToolSession {
     return out;
   }, [quotePages, jobInfo]);
 
+  const jobBar = barParts(job, units);
+  const prices = usePrices({
+    name: 'Electrical', mainLabel: 'Estimate', groups: GROUPS, standard: STANDARD, basics: ['labourRate', 'markup'], book: rates, items,
+    run: (b, swap) => estimate(swap(jobTakeoff), swap(jobInfo), b),
+    deps: [jobTakeoff, jobInfo], takeoff: jobTakeoff, measured: jobBar,
+  });
+  const ready = prices.needs.length === 0;
   const buildInvoiceLines = useCallback(
-    (): InvoiceLine[] => job.scopes.map((s) => ({ description: s.name, qty: s.qty, amount: s.price })),
-    [job],
+    (): InvoiceLine[] => (ready ? job.scopes.map((s) => ({ description: s.name, qty: s.qty, amount: s.price })) : []),
+    [job, ready],
   );
 
   const pickDevice = useCallback(
@@ -115,9 +113,9 @@ export function useElectricalTool(host: ToolHost): ToolSession {
   const openRates = useCallback(() => setRatesOpen(true), []);
   const keys = useMemo(() => ({ q: openEstimate }), [openEstimate]);
 
-  const windows: ReactNode = (
+  const windows: ReactNode = prices.provide(
     <>
-      {estimateOpen && (
+      {prices.gate(estimateOpen, closeEstimate, () => (
         <ElectricalEstimateView
           business={business}
           projectName={currentProject?.name ?? plan?.name ?? 'project'}
@@ -126,7 +124,6 @@ export function useElectricalTool(host: ToolHost): ToolSession {
           takeoff={jobTakeoff}
           estimate={job}
           pageLabelOf={host.pageLabelOf}
-          starterRates={JSON.stringify(book) === JSON.stringify(ELECTRICAL_DEFAULTS)}
           onOpenJob={() => setJobOpen({ focusId: null })}
           onOpenRates={openRates}
           onSavePdf={() => void saveDocPdf('electrical-estimate', 'Estimate')}
@@ -136,21 +133,23 @@ export function useElectricalTool(host: ToolHost): ToolSession {
           }}
           onClose={closeEstimate}
         />
-      )}
+      ), (
+        <button className="tool" onClick={() => setJobOpen({ focusId: null })}>
+          This job…
+        </button>
+      ))}
       {jobOpen && (
         <ElectricalJobModal job={jobInfo} usage={usage} focusId={jobOpen.focusId} onChange={setJob} onClose={() => setJobOpen(null)} />
       )}
       {ratesOpen && (
         <ElectricalRatesModal
           book={book}
-          onChange={(b) => {
-            setBook(b);
-            saveElectricalPriceBook(b);
-          }}
+          onChange={rates.setBook}
+          onClear={rates.clear}
           onClose={() => setRatesOpen(false)}
         />
       )}
-    </>
+    </>,
   );
 
   return {
@@ -160,8 +159,9 @@ export function useElectricalTool(host: ToolHost): ToolSession {
     keys,
     countsPriced: false,
     pageBar,
-    jobBar: barParts(job, units),
-    jobPrice: job.price,
+    jobBar,
+    jobPrice: prices.only(job.price),
+    prices,
     buildInvoiceLines,
     rowExtra: (m) => <ElectricalRow {...bits(m)} />,
     panelExtra: <JobBar job={jobInfo} untagged={jobTakeoff.untagged.counts} onOpen={() => setJobOpen({ focusId: null })} />,

@@ -3,6 +3,8 @@ import NumberBox from '../../../components/NumberBox';
 import { fmtMoney } from '../../../money';
 import { useEscape } from '../../../useEscape';
 import type { TradePrice } from '../../types';
+import type { Ask } from '../../shared/mine';
+import { needWords } from '../../shared/prices';
 import {
   newAllowance,
   newOwnLine,
@@ -49,12 +51,28 @@ function Tick(props: { label: string; checked: boolean; onChange(v: boolean): vo
   );
 }
 
-function Dollars(props: { label: string; value: number; onChange(v: number): void }) {
+function Dollars(props: { label: string; value: number; example?: number; onChange(v: number): void }) {
   return (
     <div className="wt-inches">
       <span>$</span>
-      <NumberBox aria-label={props.label} value={props.value} format={twoPlaces} onChange={props.onChange} />
+      <Own label={props.label} value={props.value} example={props.example} onChange={props.onChange} />
     </div>
+  );
+}
+
+/** A number that can still be missing (NaN): empty, with ours as an example. */
+function Own(props: { label: string; value: number; example?: number; accept?(x: number): boolean; onChange(v: number): void }) {
+  const empty = Number.isNaN(props.value);
+  return (
+    <NumberBox
+      aria-label={props.label}
+      value={props.value}
+      format={twoPlaces}
+      accept={props.accept}
+      className={empty ? 'price-empty' : undefined}
+      placeholder={empty && props.example ? `e.g. ${twoPlaces(props.example)}` : undefined}
+      onChange={props.onChange}
+    />
   );
 }
 
@@ -76,15 +94,26 @@ export default function BidSheet(props: {
   quantities: Quantities;
   trades: readonly TradePrice[];
   priced: BidPrice;
-  /** The rates are untouched: starting values. */
-  starterRates: boolean;
+  /** What the bid still needs before it has a price; how many of those are
+   *  its own numbers (the rest are the trades'). */
+  needs: readonly Ask[];
+  asks: number;
+  /** The usual rates that are the user's own. */
+  mine: ReadonlySet<string>;
+  onAsk(): void;
+  onOpenTrade(t: TradePrice): void;
   onChange(b: Bid): void;
   onOpenRates(): void;
   onOpenClientBid(): void;
   onCreateInvoice(): void;
   onClose(): void;
 }) {
-  const { bid, book, priced: p } = props;
+  const { bid, book, priced: p, mine } = props;
+  const ready = props.needs.length === 0;
+  /** This bid's own markup, else the usual one, else nothing yet. */
+  const markup = (key: 'contingency' | 'overhead' | 'profit') => bid[key] ?? (mine.has(key) ? book[key] : NaN);
+  const rateOf = (l: OwnLine) => (l.rate === null && l.rateKey && !mine.has(`rates.${l.rateKey}`) ? NaN : ownRate(l, book));
+  const dash = (x: number) => (ready ? fmtMoney(x) : '—');
   useEscape(props.onClose);
   const [openSub, setOpenSub] = useState<string | null>(null);
 
@@ -224,17 +253,17 @@ export default function BidSheet(props: {
       </td>
       <td>
         <div className="wt-inches">
-          <NumberBox
-            aria-label={`${label} (%)`}
-            value={p.rates[key] * 100}
-            format={twoPlaces}
+          <Own
+            label={`${label} (%)`}
+            value={markup(key) * 100}
+            example={book[key] * 100}
             accept={(x) => x <= (key === 'profit' && p.rates.profitAs === 'margin' ? MAX_MARGIN * 100 : 300)}
-            onChange={(v) => set({ [key]: v / 100 })}
+            onChange={(v) => set({ [key]: Number.isNaN(v) ? null : v / 100 })}
           />
           <span>%</span>
         </div>
       </td>
-      <td className="inv-right">{fmtMoney(amount)}</td>
+      <td className="inv-right">{dash(amount)}</td>
     </tr>
   );
   const usualMarkup = bid.contingency === null && bid.overhead === null && bid.profit === null && bid.profitAs === null;
@@ -246,11 +275,17 @@ export default function BidSheet(props: {
           Bid <span className="pb-sub">your costs and markup — the client sees “Client bid…”</span>
         </div>
 
-        {props.starterRates && (
-          <p className="we-note we-warn">
-            Site costs, own work and markup use the <strong>starting rates</strong>. Set your own (Rates…) before you send
-            this.
-          </p>
+        {!ready && (
+          <div className="pb-starter gc-needs" data-testid="gc-needs">
+            <span>
+              <strong>No price yet.</strong> Still needed: {needWords(props.needs)}.
+            </span>
+            {props.asks > 0 && (
+              <button className="tool go-button" onClick={props.onAsk}>
+                Fill them in
+              </button>
+            )}
+          </div>
         )}
         {p.noPrice.length > 0 && (
           <p className="we-note we-warn" data-testid="gc-noprice">
@@ -287,7 +322,15 @@ export default function BidSheet(props: {
                       <td>{t.name}</td>
                       <td className="we-dim">{phaseName(tradePhase(t.id))}</td>
                       <td className="inv-right">
-                        {t.price > 0 ? fmtMoney(round2(t.price)) : <span className="we-dim">nothing measured yet</span>}
+                        {t.price === null ? (
+                          <button className="gc-usual" title={`Put in your ${t.name} prices, or untick it if someone else does the work`} onClick={() => props.onOpenTrade(t)}>
+                            needs your prices
+                          </button>
+                        ) : t.price > 0 ? (
+                          fmtMoney(round2(t.price))
+                        ) : (
+                          <span className="we-dim">nothing measured yet</span>
+                        )}
                       </td>
                       <Tick label={`Markup on ${t.name}`} checked={s.markup} onChange={(markup) => setTrade(t.id, { markup })} />
                     </tr>
@@ -368,7 +411,12 @@ export default function BidSheet(props: {
           Own work and site costs
           <label className="gc-weeks">
             Job length
-            <NumberBox aria-label="Job length (weeks)" value={bid.weeks} format={twoPlaces} onChange={(weeks) => set({ weeks })} />
+            <Own
+              label="Job length (weeks)"
+              value={bid.weeksSet ? bid.weeks : NaN}
+              example={bid.weeks}
+              onChange={(v) => set(Number.isNaN(v) ? { weeks: 4, weeksSet: false } : { weeks: v, weeksSet: true })}
+            />
             weeks
           </label>
         </div>
@@ -387,7 +435,9 @@ export default function BidSheet(props: {
               {own.map((l) => {
                 const name = l.name.trim() || 'own work';
                 const n = ownQty(l, props.quantities, bid.weeks);
-                const cost = round2(n * ownRate(l, book));
+                const rate = rateOf(l);
+                const noWeeks = l.source === 'weeks' && !bid.weeksSet;
+                const cost = noWeeks ? 0 : round2(n * (rate || 0));
                 return (
                   <tr key={l.id} className={cost > 0 ? '' : 'gc-zero'}>
                     <td>
@@ -432,12 +482,17 @@ export default function BidSheet(props: {
                           />
                         </div>
                       ) : (
-                        `${(Math.round(n * 10) / 10).toLocaleString('en-CA')} ${ownUnit(l)}`
+                        noWeeks ? '—' : `${(Math.round(n * 10) / 10).toLocaleString('en-CA')} ${ownUnit(l)}`
                       )}
                     </td>
                     <td>
-                      <Dollars label={`Rate for ${name}`} value={ownRate(l, book)} onChange={(rate) => setLine(l.id, { rate })} />
-                      {l.rateKey && l.rate !== null && (
+                      <Dollars
+                        label={`Rate for ${name}`}
+                        value={rate}
+                        example={l.rateKey && book.rates[l.rateKey]}
+                        onChange={(v) => setLine(l.id, { rate: Number.isNaN(v) ? null : v })}
+                      />
+                      {l.rateKey && l.rate !== null && mine.has(`rates.${l.rateKey}`) && (
                         <button className="gc-usual" title="Go back to the rate in Rates…" onClick={() => setLine(l.id, { rate: null })}>
                           use {fmtMoney(book.rates[l.rateKey] ?? 0)}
                         </button>
@@ -499,13 +554,13 @@ export default function BidSheet(props: {
           <tbody>
             <tr>
               <td colSpan={2}>Cost of everything in the bid</td>
-              <td className="inv-right">{fmtMoney(p.cost)}</td>
+              <td className="inv-right">{dash(p.cost)}</td>
             </tr>
             <tr>
               <td colSpan={2} className="we-dim">
                 …of which gets our markup
               </td>
-              <td className="inv-right we-dim">{fmtMoney(p.markedCost)}</td>
+              <td className="inv-right we-dim">{dash(p.markedCost)}</td>
             </tr>
             {markupRow('Contingency', 'contingency', p.contingency)}
             {markupRow('Overhead', 'overhead', p.overhead)}
@@ -531,10 +586,10 @@ export default function BidSheet(props: {
           <tfoot>
             <tr>
               <td colSpan={2}>
-                Bid, before tax <span className="we-dim">overhead and profit are {pct1(p.margin)} of it</span>
+                Bid, before tax {ready && <span className="we-dim">overhead and profit are {pct1(p.margin)} of it</span>}
               </td>
               <td className="inv-right" data-testid="gc-price">
-                {fmtMoney(p.price)}
+                {ready ? fmtMoney(p.price) : 'No price yet'}
               </td>
             </tr>
           </tfoot>
@@ -555,10 +610,10 @@ export default function BidSheet(props: {
           <button className="tool" onClick={props.onOpenRates}>
             Rates…
           </button>
-          <button className="tool" disabled={p.price <= 0} onClick={props.onCreateInvoice}>
+          <button className="tool" disabled={!ready || p.price <= 0} onClick={props.onCreateInvoice}>
             Create invoice
           </button>
-          <button className="tool go-button" disabled={p.price <= 0} onClick={props.onOpenClientBid}>
+          <button className="tool go-button" disabled={!ready || p.price <= 0} onClick={props.onOpenClientBid}>
             Client bid…
           </button>
         </div>

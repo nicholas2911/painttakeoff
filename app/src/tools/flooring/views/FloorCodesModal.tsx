@@ -1,4 +1,5 @@
 import NumberBox from '../../../components/NumberBox';
+import { PriceBox } from '../../shared/prices';
 import { useEscape } from '../../../useEscape';
 import {
   BASE_NAMES,
@@ -138,7 +139,8 @@ export default function FloorCodesModal(props: {
               <td>
                 <div className="wt-inches">
                 <span>$</span>
-                <NumberBox
+                <PriceBox
+                  path={`codes/${c.id}/price`}
                   value={c.price}
                   format={(v) => String(Math.round(v * 100) / 100)}
                   accept={(x) => x >= 0}

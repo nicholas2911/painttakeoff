@@ -9,7 +9,7 @@ import type { Measurement } from '../../measure/measureStore';
 import type { InvoiceLine } from '../../invoice/invoiceModel';
 import { formatArea } from '../../measure/units';
 import { estimate, takeoff } from './estimate';
-import { loadWallsPriceBook, saveWallsPriceBook, WALLS_DEFAULTS, type WallsPriceBook } from './priceBook';
+import { WALLS_BOOK_KEY, WALLS_DEFAULTS, loadWallsPriceBook, saveWallsPriceBook } from './priceBook';
 import {
   ceilingTypeIdOf,
   loadWallTypes,
@@ -24,6 +24,8 @@ import {
 } from './wallTypes';
 import { WallTypeMenu, WallTypeRow, WallTypesBar } from './views/WallTypeBits';
 import WallTypesModal from './views/WallTypesModal';
+import { useBook, usePrices } from '../shared/prices';
+import { GROUPS } from './asks';
 import WallsPriceBookModal from './views/WallsPriceBookModal';
 import WallsEstimateView from './views/WallsEstimateView';
 
@@ -33,7 +35,10 @@ const whole = (x: number) => Math.round(x).toLocaleString('en-CA');
 export function useWallsTool(host: ToolHost): ToolSession {
   const { plan, currentProject, quotePages, pageMeasurements, defaultHeightM, deduct, units, business, saveDocPdf, editMeasurement } =
     host;
-  const [book, setBook] = useState<WallsPriceBook>(() => loadWallsPriceBook());
+  const rates = useBook({
+    tool: 'walls', key: WALLS_BOOK_KEY, load: loadWallsPriceBook, save: saveWallsPriceBook, defaults: WALLS_DEFAULTS, groups: GROUPS,
+  });
+  const book = rates.book;
   const [types, setTypesState] = useState<WallTypes>(() => starterTypes());
   const [estimateOpen, setEstimateOpen] = useState(false);
   const [typesOpen, setTypesOpen] = useState(false);
@@ -84,9 +89,16 @@ export function useWallsTool(host: ToolHost): ToolSession {
     return out;
   }, [quotePages]);
 
+  const jobBar = barParts(jobTakeoff, job);
+  const prices = usePrices({
+    name: 'Walls & Ceilings', mainLabel: 'Estimate', groups: GROUPS, basics: ['labourRate', 'markup'], book: rates,
+    run: (b) => estimate(jobTakeoff, b),
+    deps: [jobTakeoff], measured: jobBar,
+  });
+  const ready = prices.needs.length === 0;
   const buildInvoiceLines = useCallback(
-    (): InvoiceLine[] => job.scopes.map((s) => ({ description: s.name, qty: s.qty, amount: s.price })),
-    [job],
+    (): InvoiceLine[] => (ready ? job.scopes.map((s) => ({ description: s.name, qty: s.qty, amount: s.price })) : []),
+    [job, ready],
   );
 
   const setWall = useCallback(
@@ -126,16 +138,15 @@ export function useWallsTool(host: ToolHost): ToolSession {
   const openRates = useCallback(() => setRatesOpen(true), []);
   const keys = useMemo(() => ({ q: openEstimate }), [openEstimate]);
 
-  const windows: ReactNode = (
+  const windows: ReactNode = prices.provide(
     <>
-      {estimateOpen && (
+      {prices.gate(estimateOpen, closeEstimate, () => (
         <WallsEstimateView
           business={business}
           projectName={currentProject?.name ?? plan?.name ?? 'project'}
           client={currentProject?.company ?? ''}
           takeoff={jobTakeoff}
           estimate={job}
-          starterRates={JSON.stringify(book) === JSON.stringify(WALLS_DEFAULTS)}
           onOpenTypes={() => setTypesOpen(true)}
           onOpenRates={openRates}
           onSavePdf={() => void saveDocPdf('walls-estimate', 'Estimate')}
@@ -145,21 +156,23 @@ export function useWallsTool(host: ToolHost): ToolSession {
           }}
           onClose={closeEstimate}
         />
-      )}
+      ), (
+        <button className="tool" onClick={() => setTypesOpen(true)}>
+          Wall types…
+        </button>
+      ))}
       {typesOpen && (
         <WallTypesModal types={types} usage={usage} onChange={setTypes} onClose={() => setTypesOpen(false)} />
       )}
       {ratesOpen && (
         <WallsPriceBookModal
           book={book}
-          onChange={(b) => {
-            setBook(b);
-            saveWallsPriceBook(b);
-          }}
+          onChange={rates.setBook}
+          onClear={rates.clear}
           onClose={() => setRatesOpen(false)}
         />
       )}
-    </>
+    </>,
   );
 
   return {
@@ -169,8 +182,9 @@ export function useWallsTool(host: ToolHost): ToolSession {
     keys,
     countsPriced: false,
     pageBar: barParts(pageTakeoff, page),
-    jobBar: barParts(jobTakeoff, job),
-    jobPrice: job.price,
+    jobBar,
+    jobPrice: prices.only(job.price),
+    prices,
     buildInvoiceLines,
     rowExtra,
     panelExtra,

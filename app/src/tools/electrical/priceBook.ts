@@ -59,6 +59,6 @@ export const ELECTRICAL_DEFAULTS: ElectricalPriceBook = {
   breakersHr: 4,
 };
 
-const KEY = 'pt:v1:electrical-pricebook';
-export const loadElectricalPriceBook = (): ElectricalPriceBook => loadBook(KEY, ELECTRICAL_DEFAULTS);
-export const saveElectricalPriceBook = (book: ElectricalPriceBook): void => saveBook(KEY, book);
+export const ELECTRICAL_BOOK_KEY = 'pt:v1:electrical-pricebook';
+export const loadElectricalPriceBook = (): ElectricalPriceBook => loadBook(ELECTRICAL_BOOK_KEY, ELECTRICAL_DEFAULTS);
+export const saveElectricalPriceBook = (book: ElectricalPriceBook): void => saveBook(ELECTRICAL_BOOK_KEY, book);

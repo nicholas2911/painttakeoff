@@ -1,8 +1,8 @@
 import RatesModal from '../../shared/RatesModal';
 import type { RateGroup } from '../../shared/rates';
-import { HVAC_DEFAULTS, type HvacPriceBook } from '../priceBook';
+import type { HvacPriceBook } from '../priceBook';
 
-const GROUPS: readonly RateGroup[] = [
+export const GROUPS: readonly RateGroup[] = [
   ['Labour and markup', [
     ['labourRate', 'Labour rate ($/hr)'],
     ['markup', 'Markup on cost (%)', 'pct'],
@@ -60,20 +60,14 @@ const GROUPS: readonly RateGroup[] = [
 export const RATE_PATHS: readonly string[] = GROUPS.flatMap(([, rows]) => rows.map(([path]) => path));
 
 /** The HVAC rates. */
-export default function HvacRatesModal(props: { book: HvacPriceBook; onChange(b: HvacPriceBook): void; onClose(): void }) {
+export default function HvacRatesModal(props: { book: HvacPriceBook; onChange(b: HvacPriceBook): void; onClear(): void; onClose(): void }) {
   return (
     <RatesModal
       {...props}
       title="HVAC rates"
       className="hv-rates"
       groups={GROUPS}
-      defaults={HVAC_DEFAULTS}
-      starterNote={
-        <>
-          These are <strong>starting values</strong>, not facts. Change them to your own costs, crew times and duct
-          gauges before you send an estimate. Equipment, diffusers and pipe are priced in This job.
-        </>
-      }
+      note="Equipment, diffusers and pipe are priced in This job."
     />
   );
 }

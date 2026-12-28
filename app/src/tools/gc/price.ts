@@ -137,6 +137,10 @@ export interface BidPrice {
 
 const whole = (x: number) => (Math.round(x * 10) / 10).toLocaleString('en-CA');
 
+/** Trades in the bid with work measured but prices still missing. */
+export const waitingTrades = (bid: Bid, trades: readonly TradePrice[]): TradePrice[] =>
+  trades.filter((t) => t.price === null && tradeSetting(bid, t.id).on);
+
 export function priceBid(bid: Bid, q: Quantities, trades: readonly TradePrice[], book: GcPriceBook): BidPrice {
   const rates = {
     contingency: bid.contingency ?? book.contingency,
@@ -151,7 +155,7 @@ export function priceBid(bid: Bid, q: Quantities, trades: readonly TradePrice[],
   const tradeCost = new Map<string, number>();
   for (const t of trades) {
     const s = tradeSetting(bid, t.id);
-    const cost = s.on ? round2(t.price) : 0;
+    const cost = s.on ? round2(t.price ?? 0) : 0;
     tradeCost.set(t.id, cost);
     if (cost > 0)
       all.push({ id: `trade:${t.id}`, kind: 'trade', name: t.name, phase: tradePhase(t.id), qty: '', cost, markup: s.markup, option: false, price: 0 });

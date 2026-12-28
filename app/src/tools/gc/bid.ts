@@ -118,6 +118,8 @@ export interface TradeSetting {
 
 export interface Bid {
   weeks: number;
+  /** The user has typed the length: until then it is only our example. */
+  weeksSet?: boolean;
   lines: BidLine[];
   /** By tool id; missing = in the bid, carried at its own price. */
   trades: Record<string, TradeSetting>;
@@ -280,6 +282,8 @@ export function parseBid(raw: string): Bid | null {
     for (const [k, v] of Object.entries(p.trades ?? {})) trades[k] = { on: v?.on !== false, markup: v?.markup === true };
     return {
       weeks: num(p.weeks, 4),
+      // A bid from before we asked: any length but ours is theirs.
+      weeksSet: typeof p.weeksSet === 'boolean' ? p.weeksSet : num(p.weeks, 4) !== 4,
       lines: p.lines.map(tidyLine).filter((l): l is BidLine => !!l),
       trades,
       contingency: orNull(p.contingency),

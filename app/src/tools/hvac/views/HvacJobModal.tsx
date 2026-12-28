@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import NumberBox from '../../../components/NumberBox';
+import { PriceBox } from '../../shared/prices';
 import { useEscape } from '../../../useEscape';
 import { Heading, Select, two, Unit } from '../../shared/JobFields';
 import { choiceName, DUCT_CHOICES, isDuct, METAL_CHOICES, PIPE_CHOICES, type HvacChoice, type PipeChoice } from '../choices';
@@ -59,6 +60,10 @@ export default function HvacJobModal(props: {
   const num = (label: string, value: number, onChange: (v: number) => void, accept: (x: number) => boolean = () => true) => (
     <NumberBox aria-label={label} value={value} format={two} accept={accept} onChange={onChange} />
   );
+  /** One of the user's own prices: empty until they've typed it. */
+  const own = (path: string, label: string, value: number, onChange: (v: number) => void, accept: (x: number) => boolean = () => true) => (
+    <PriceBox path={path} aria-label={label} value={value} format={two} accept={accept} onChange={onChange} />
+  );
   /** Pipes for a kind of run, the job's usual one first. */
   const pipesFor = (kind: PipeChoice) => {
     const usual = pipeFor(kind, '', job);
@@ -108,12 +113,12 @@ export default function HvacJobModal(props: {
                     />
                   </td>
                   <td><Select label="Kind" value={x.group} options={GROUPS} onChange={(group) => setItem(x.id, { group })} /></td>
-                  <td><Unit before="$">{num('Price', x.price, (price) => setItem(x.id, { price }))}</Unit></td>
+                  <td><Unit before="$">{own(`items/${x.id}/price`, 'Price', x.price, (price) => setItem(x.id, { price }))}</Unit></td>
                   <td className="fc-check">
                     <input type="checkbox" aria-label="Others buy it" checked={x.supplied} onChange={(e) => setItem(x.id, { supplied: e.target.checked })} />
                   </td>
-                  <td><Unit before="$">{num('Small parts', x.parts, (parts) => setItem(x.id, { parts }))}</Unit></td>
-                  <td>{num('Hours', x.hours, (hours) => setItem(x.id, { hours }))}</td>
+                  <td><Unit before="$">{own(`items/${x.id}/parts`, 'Small parts', x.parts, (parts) => setItem(x.id, { parts }))}</Unit></td>
+                  <td>{own(`items/${x.id}/hours`, 'Hours', x.hours, (hours) => setItem(x.id, { hours }))}</td>
                   <td>{num('Add', x.extra, (v) => setItem(x.id, { extra: Math.round(v) }))}</td>
                   <td className="pc-usage">{usage[x.id] ?? ''}</td>
                   {del(`Delete item ${x.code}`, usage[x.id] ? 'Counts linked to it stop being priced' : 'Delete', () => set({ items: job.items.filter((y) => y.id !== x.id) }))}
@@ -188,10 +193,10 @@ export default function HvacJobModal(props: {
                   </td>
                   <td><input aria-label="Name" value={p.name} placeholder="1 in. copper" onChange={(e) => setPipe(p.id, { name: e.target.value })} /></td>
                   <td><Select label="For" value={p.use} options={USES} onChange={(use) => setPipe(p.id, { use })} /></td>
-                  <td><Unit before="$" after="/ft">{num('Price', p.price, (price) => setPipe(p.id, { price }))}</Unit></td>
+                  <td><Unit before="$" after="/ft">{own(`pipes/${p.id}/price`, 'Price', p.price, (price) => setPipe(p.id, { price }))}</Unit></td>
                   <td><Unit after="ft">{num('Sold in', p.stockFt, (stockFt) => setPipe(p.id, { stockFt }))}</Unit></td>
-                  <td><Unit after="%">{num('Fittings', p.fittings * 100, (v) => setPipe(p.id, { fittings: v / 100 }))}</Unit></td>
-                  <td><Unit after="ft">{num('Per hour', p.ftHr, (ftHr) => setPipe(p.id, { ftHr }), (x) => x > 0)}</Unit></td>
+                  <td><Unit after="%">{own(`pipes/${p.id}/fittings`, 'Fittings', p.fittings * 100, (v) => setPipe(p.id, { fittings: v / 100 }))}</Unit></td>
+                  <td><Unit after="ft">{own(`pipes/${p.id}/ftHr`, 'Per hour', p.ftHr, (ftHr) => setPipe(p.id, { ftHr }), (x) => x > 0)}</Unit></td>
                   <td className="pc-usage">{usage[p.id] ?? ''}</td>
                   {del(`Delete pipe ${p.code}`, usage[p.id] ? 'Runs using it go back to the usual pipe' : 'Delete', () => set({ pipes: job.pipes.filter((x) => x.id !== p.id) }))}
                 </tr>

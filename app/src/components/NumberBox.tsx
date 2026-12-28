@@ -47,6 +47,8 @@ export default function NumberBox(props: {
   // The last number typed out (or there to begin with), not one passed
   // through while deleting.
   const before = useRef(props.value);
+  // A box with no number yet (NaN) can be emptied again; any other keeps its.
+  const blank = useRef(false);
   useEffect(() => {
     if (editing && Math.abs(props.value - last.current) > 1e-9) {
       setText(show(props.value));
@@ -70,6 +72,7 @@ export default function NumberBox(props: {
       onFocus={(e) => {
         setText(show(props.value));
         before.current = props.value;
+        blank.current = Number.isNaN(props.value);
         // Select the number so typing replaces it.
         select.soon(e.currentTarget);
       }}
@@ -80,8 +83,8 @@ export default function NumberBox(props: {
         // digits on the way there (248 → 24 → 2 → empty is not 2).
         const typed = parseNumber(e.target.value);
         if (ok(typed) && e.target.value.length >= (text ?? '').length) before.current = typed;
-        const x = ok(typed) ? typed : before.current;
-        if (Math.abs(x - props.value) > 1e-9) {
+        const x = ok(typed) ? typed : blank.current && e.target.value.trim() === '' ? NaN : before.current;
+        if (Number.isNaN(x) ? !Number.isNaN(props.value) : !(Math.abs(x - props.value) <= 1e-9)) {
           last.current = x;
           props.onChange(x);
         }

@@ -2479,6 +2479,7 @@ export default function App() {
                   name: t.name,
                   price: sessions[j].jobPrice,
                   parts: () => sessions[j].buildInvoiceLines().map((l) => l.description),
+                  open: () => sessions[j].openMain(),
                 },
               ],
         )
@@ -3029,6 +3030,8 @@ export default function App() {
   /** Does a saved invoice still match the quote it was made from? */
   const invoiceIsStale = useCallback(
     (d: InvoiceDraft) => {
+      // No price to compare with until the user's own prices are all in.
+      if (trade.jobPrice === null) return false;
       const now = linesCents(trade.buildInvoiceLines());
       return (
         now !== (d.quoteCents ?? linesCents(d.lines)) ||
@@ -3050,7 +3053,7 @@ export default function App() {
 
   /** Build an invoice draft from the current quote + project. */
   const startInvoice = useCallback(() => {
-    if (!currentProject) return;
+    if (!currentProject || trade.jobPrice === null) return;
     // The tab's tool's invoice (a window stays open over the tabs, so the
     // tab can't change while the invoice is up).
     const existing = loadInvoiceDraft(currentProject.id, tradeTool.id);
@@ -3930,6 +3933,7 @@ export default function App() {
             page={trade.pageBar}
             job={trade.jobBar}
             price={trade.jobPrice}
+            needs={trade.prices.needs.length}
             pageLabel={pageLabelOf(pageNum)}
             onOpenQuote={trade.openMain}
             priceTitle={tradeTool.mainTitle}

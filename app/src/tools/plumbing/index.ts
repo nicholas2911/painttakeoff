@@ -2,6 +2,7 @@
  *  hookups and labour; traced runs become pipe, with the ups and downs the
  *  plan doesn't show. */
 import type { TradeTool } from '../types';
+import { mineItemsPrefix } from '../shared/mine';
 import { PLUMBING_CHOICES, PLUMBING_GROUPS } from './choices';
 import { describeJob, jobForTemplate, PLUMBING_PREFIX, tagsOf } from './job';
 
@@ -17,7 +18,7 @@ export const plumbingTool: TradeTool = {
   ownCounts: true,
   measureChoices: PLUMBING_CHOICES,
   choiceGroups: PLUMBING_GROUPS,
-  projectKeyPrefixes: [PLUMBING_PREFIX],
+  projectKeyPrefixes: [PLUMBING_PREFIX, mineItemsPrefix('plumbing')],
   shortcuts: [{ keys: 'Q', what: 'Open the estimate' }],
   forTemplate: (prefix, value) => (prefix === PLUMBING_PREFIX ? jobForTemplate(value) : value),
   describeTemplate(data) {

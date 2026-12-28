@@ -1,8 +1,8 @@
 import RatesModal from '../../shared/RatesModal';
 import type { RateGroup } from '../../shared/rates';
-import { PLUMBING_DEFAULTS, type PlumbingPriceBook } from '../priceBook';
+import type { PlumbingPriceBook } from '../priceBook';
 
-const GROUPS: readonly RateGroup[] = [
+export const GROUPS: readonly RateGroup[] = [
   ['Labour and markup', [
     ['labourRate', 'Labour rate ($/hr)'],
     ['markup', 'Markup on cost (%)', 'pct'],
@@ -30,20 +30,14 @@ const GROUPS: readonly RateGroup[] = [
 export const RATE_PATHS: readonly string[] = GROUPS.flatMap(([, rows]) => rows.map(([path]) => path));
 
 /** The Plumbing rates. */
-export default function PlumbingRatesModal(props: { book: PlumbingPriceBook; onChange(b: PlumbingPriceBook): void; onClose(): void }) {
+export default function PlumbingRatesModal(props: { book: PlumbingPriceBook; onChange(b: PlumbingPriceBook): void; onClear(): void; onClose(): void }) {
   return (
     <RatesModal
       {...props}
       title="Plumbing rates"
       className="pl-rates"
       groups={GROUPS}
-      defaults={PLUMBING_DEFAULTS}
-      starterNote={
-        <>
-          These are <strong>starting values</strong>, not facts: rough Ontario prices and plain rules of thumb. Change
-          them to your own costs and crew times before you send an estimate. Fixtures and pipe are priced in This job.
-        </>
-      }
+      note="Fixtures and pipe are priced in This job."
     />
   );
 }

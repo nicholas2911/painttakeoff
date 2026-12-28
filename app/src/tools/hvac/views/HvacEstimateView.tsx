@@ -18,7 +18,6 @@ export default function HvacEstimateView(props: {
   takeoff: Takeoff;
   estimate: Estimate;
   pageLabelOf(n: number): string;
-  starterRates: boolean;
   onOpenJob(): void;
   onOpenRates(): void;
   onSavePdf(): void;

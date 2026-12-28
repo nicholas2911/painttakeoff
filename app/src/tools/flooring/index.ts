@@ -4,6 +4,7 @@
  *  the estimate turns them into cartons, rolls, setting materials, base
  *  and labour. */
 import type { TradeTool } from '../types';
+import { mineItemsPrefix } from '../shared/mine';
 import { formatArea } from '../../measure/units';
 import { FLOORING_CHOICES, FLOORING_GROUPS } from './choices';
 import { describeFloorCodes, FLOOR_CODES_PREFIX } from './floorCodes';
@@ -20,7 +21,7 @@ export const flooringTool: TradeTool = {
   pricesCounts: false,
   measureChoices: FLOORING_CHOICES,
   choiceGroups: FLOORING_GROUPS,
-  projectKeyPrefixes: [FLOOR_CODES_PREFIX],
+  projectKeyPrefixes: [FLOOR_CODES_PREFIX, mineItemsPrefix('flooring')],
   shortcuts: [{ keys: 'Q', what: 'Open the estimate' }],
   describeTemplate(data) {
     const d = data[FLOOR_CODES_PREFIX];

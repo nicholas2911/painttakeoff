@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import NumberBox from '../../../components/NumberBox';
+import { PriceBox } from '../../shared/prices';
 import { useEscape } from '../../../useEscape';
 import { Heading, MaybeNumber, Select, two, Unit } from '../../shared/JobFields';
 import { PLUMBING_CHOICES, type PlumbingChoice } from '../choices';
@@ -45,6 +46,10 @@ export default function PlumbingJobModal(props: {
   );
   const num = (label: string, value: number, onChange: (v: number) => void, accept: (x: number) => boolean = () => true) => (
     <NumberBox aria-label={label} value={value} format={two} accept={accept} onChange={onChange} />
+  );
+  /** One of the user's own prices: empty until they've typed it. */
+  const own = (path: string, label: string, value: number, onChange: (v: number) => void, accept: (x: number) => boolean = () => true) => (
+    <PriceBox path={path} aria-label={label} value={value} format={two} accept={accept} onChange={onChange} />
   );
   /** Pipes for a kind of run, the job's usual one first. */
   const pipesFor = (kind: PlumbingChoice, also?: PipeType['use']) => {
@@ -100,13 +105,13 @@ export default function PlumbingJobModal(props: {
                     />
                   </td>
                   <td><Select label="Kind" value={f.group} options={GROUPS} onChange={(group) => setFixture(f.id, { group })} /></td>
-                  <td><Unit before="$">{num('Price', f.price, (price) => setFixture(f.id, { price }))}</Unit></td>
+                  <td><Unit before="$">{own(`fixtures/${f.id}/price`, 'Price', f.price, (price) => setFixture(f.id, { price }))}</Unit></td>
                   <td className="fc-check">
                     <input type="checkbox" aria-label="Others buy it" checked={f.supplied} onChange={(e) => setFixture(f.id, { supplied: e.target.checked })} />
                   </td>
-                  <td><Unit before="$">{num('Small parts', f.parts, (parts) => setFixture(f.id, { parts }))}</Unit></td>
-                  <td>{num('Hours', f.roughHours, (roughHours) => setFixture(f.id, { roughHours }))}</td>
-                  <td>{num('Finish hours', f.finishHours, (finishHours) => setFixture(f.id, { finishHours }))}</td>
+                  <td><Unit before="$">{own(`fixtures/${f.id}/parts`, 'Small parts', f.parts, (parts) => setFixture(f.id, { parts }))}</Unit></td>
+                  <td>{own(`fixtures/${f.id}/roughHours`, 'Hours', f.roughHours, (roughHours) => setFixture(f.id, { roughHours }))}</td>
+                  <td>{own(`fixtures/${f.id}/finishHours`, 'Finish hours', f.finishHours, (finishHours) => setFixture(f.id, { finishHours }))}</td>
                   <td>{num('Add', f.extra, (v) => setFixture(f.id, { extra: Math.round(v) }))}</td>
                   <td className="pc-usage">{usage[f.id] ?? ''}</td>
                   {del(`Delete fixture ${f.code}`, usage[f.id] ? 'Counts linked to it stop being priced' : 'Delete', () => set({ fixtures: job.fixtures.filter((x) => x.id !== f.id) }))}
@@ -185,12 +190,12 @@ export default function PlumbingJobModal(props: {
                   </td>
                   <td><input aria-label="Name" value={p.name} placeholder="½ in. PEX" onChange={(e) => setPipe(p.id, { name: e.target.value })} /></td>
                   <td><Select label="For" value={p.use} options={PIPE_USES} onChange={(use) => setPipe(p.id, { use })} /></td>
-                  <td><Unit before="$" after="/ft">{num('Price', p.price, (price) => setPipe(p.id, { price }))}</Unit></td>
+                  <td><Unit before="$" after="/ft">{own(`pipes/${p.id}/price`, 'Price', p.price, (price) => setPipe(p.id, { price }))}</Unit></td>
                   <td><Unit after="ft">{num('Sold in', p.stockFt, (stockFt) => setPipe(p.id, { stockFt }))}</Unit></td>
                   <td>
-                    <Unit after="%">{num('Fittings', p.fittings * 100, (v) => setPipe(p.id, { fittings: v / 100 }))}</Unit>
+                    <Unit after="%">{own(`pipes/${p.id}/fittings`, 'Fittings', p.fittings * 100, (v) => setPipe(p.id, { fittings: v / 100 }))}</Unit>
                   </td>
-                  <td><Unit after="ft">{num('Per hour', p.ftHr, (ftHr) => setPipe(p.id, { ftHr }), (x) => x > 0)}</Unit></td>
+                  <td><Unit after="ft">{own(`pipes/${p.id}/ftHr`, 'Per hour', p.ftHr, (ftHr) => setPipe(p.id, { ftHr }), (x) => x > 0)}</Unit></td>
                   <td>
                     <Unit after="ft">
                       <MaybeNumber label="Average per hookup" value={p.avgFt} empty="traced" onChange={(avgFt) => setPipe(p.id, { avgFt })} />

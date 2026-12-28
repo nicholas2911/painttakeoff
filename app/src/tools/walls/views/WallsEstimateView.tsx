@@ -18,8 +18,6 @@ export default function WallsEstimateView(props: {
   client: string;
   takeoff: Takeoff;
   estimate: Estimate;
-  /** The price book is untouched: its numbers are starting values. */
-  starterRates: boolean;
   onOpenTypes(): void;
   onOpenRates(): void;
   onSavePdf(): void;
@@ -70,12 +68,6 @@ export default function WallsEstimateView(props: {
             </div>
           </div>
 
-          {props.starterRates && (
-            <p className="we-note we-warn">
-              These prices use the <strong>starting rates</strong>. Set your own costs and crew rates (Rates…) before
-              you send this.
-            </p>
-          )}
           {(t.unpricedWalls > 0 || t.unpricedCeilings > 0) && (
             <p className="we-note we-warn">
               {t.unpricedWalls > 0 && `${t.unpricedWalls} wall${t.unpricedWalls === 1 ? '' : 's'} left out: the project has no wall types. `}

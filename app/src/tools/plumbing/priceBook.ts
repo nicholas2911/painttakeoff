@@ -49,6 +49,6 @@ export const PLUMBING_DEFAULTS: PlumbingPriceBook = {
   testHours: 3,
 };
 
-const KEY = 'pt:v1:plumbing-pricebook';
-export const loadPlumbingPriceBook = (): PlumbingPriceBook => loadBook(KEY, PLUMBING_DEFAULTS);
-export const savePlumbingPriceBook = (book: PlumbingPriceBook): void => saveBook(KEY, book);
+export const PLUMBING_BOOK_KEY = 'pt:v1:plumbing-pricebook';
+export const loadPlumbingPriceBook = (): PlumbingPriceBook => loadBook(PLUMBING_BOOK_KEY, PLUMBING_DEFAULTS);
+export const savePlumbingPriceBook = (book: PlumbingPriceBook): void => saveBook(PLUMBING_BOOK_KEY, book);

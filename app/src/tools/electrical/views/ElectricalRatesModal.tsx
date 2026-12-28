@@ -1,8 +1,8 @@
 import RatesModal from '../../shared/RatesModal';
 import type { RateGroup } from '../../shared/rates';
-import { ELECTRICAL_DEFAULTS, type ElectricalPriceBook } from '../priceBook';
+import type { ElectricalPriceBook } from '../priceBook';
 
-const GROUPS: readonly RateGroup[] = [
+export const GROUPS: readonly RateGroup[] = [
   ['Labour and markup', [
     ['labourRate', 'Labour rate ($/hr)'],
     ['markup', 'Markup on cost (%)', 'pct'],
@@ -32,21 +32,14 @@ const GROUPS: readonly RateGroup[] = [
 export const RATE_PATHS: readonly string[] = GROUPS.flatMap(([, rows]) => rows.map(([path]) => path));
 
 /** The Electrical rates. */
-export default function ElectricalRatesModal(props: { book: ElectricalPriceBook; onChange(b: ElectricalPriceBook): void; onClose(): void }) {
+export default function ElectricalRatesModal(props: { book: ElectricalPriceBook; onChange(b: ElectricalPriceBook): void; onClear(): void; onClose(): void }) {
   return (
     <RatesModal
       {...props}
       title="Electrical rates"
       className="el-rates"
       groups={GROUPS}
-      defaults={ELECTRICAL_DEFAULTS}
-      starterNote={
-        <>
-          These are <strong>starting values</strong>, not facts: rough Ontario prices and plain rules of thumb. Change
-          them to your own costs and crew times before you send an estimate. Devices, wire and breakers are priced in
-          This job.
-        </>
-      }
+      note="Devices, wire and breakers are priced in This job."
     />
   );
 }

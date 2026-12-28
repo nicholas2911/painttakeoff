@@ -2,6 +2,7 @@
  *  drawings' own schedules, turned into concrete, forms and rebar; block and
  *  brick into units, mortar and core fill. */
 import type { TradeTool } from '../types';
+import { mineItemsPrefix } from '../shared/mine';
 import { formatArea } from '../../measure/units';
 import { CONCRETE_CHOICES, CONCRETE_GROUPS } from './choices';
 import { choiceIn, CONCRETE_PREFIX, describeJob, jobForTemplate, typeIdOf } from './job';
@@ -19,7 +20,7 @@ export const concreteTool: TradeTool = {
   ownCounts: true,
   measureChoices: CONCRETE_CHOICES,
   choiceGroups: CONCRETE_GROUPS,
-  projectKeyPrefixes: [CONCRETE_PREFIX],
+  projectKeyPrefixes: [CONCRETE_PREFIX, mineItemsPrefix('concrete')],
   shortcuts: [{ keys: 'Q', what: 'Open the estimate' }],
   forTemplate: (prefix, value) => (prefix === CONCRETE_PREFIX ? jobForTemplate(value) : value),
   describeTemplate(data) {

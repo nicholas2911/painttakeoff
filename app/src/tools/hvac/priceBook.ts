@@ -78,6 +78,6 @@ export const HVAC_DEFAULTS: HvacPriceBook = {
   balance: 75,
 };
 
-const KEY = 'pt:v1:hvac-pricebook';
-export const loadHvacPriceBook = (): HvacPriceBook => loadBook(KEY, HVAC_DEFAULTS);
-export const saveHvacPriceBook = (book: HvacPriceBook): void => saveBook(KEY, book);
+export const HVAC_BOOK_KEY = 'pt:v1:hvac-pricebook';
+export const loadHvacPriceBook = (): HvacPriceBook => loadBook(HVAC_BOOK_KEY, HVAC_DEFAULTS);
+export const saveHvacPriceBook = (book: HvacPriceBook): void => saveBook(HVAC_BOOK_KEY, book);

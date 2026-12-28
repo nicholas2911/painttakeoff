@@ -102,11 +102,11 @@ export const ONTARIO_DEFAULTS: PriceBook = {
   deckRate: 1.5,
 };
 
-const KEY = 'pt:v1:pricebook';
+export const PAINT_BOOK_KEY = 'pt:v1:pricebook';
 
 export function loadPriceBook(): PriceBook {
   try {
-    const raw = localStorage.getItem(KEY);
+    const raw = localStorage.getItem(PAINT_BOOK_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<PriceBook>;
       return {
@@ -125,7 +125,7 @@ export function loadPriceBook(): PriceBook {
 
 export function savePriceBook(book: PriceBook): void {
   try {
-    localStorage.setItem(KEY, JSON.stringify(book));
+    localStorage.setItem(PAINT_BOOK_KEY, JSON.stringify(book));
   } catch {
     /* non-fatal */
   }

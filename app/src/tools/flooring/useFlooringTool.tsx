@@ -4,50 +4,48 @@
  * measured pages (only what it prices); it gives back totals, its price,
  * its list bits and its windows.
  */
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useMemo, useState, type ReactNode } from 'react';
 import type { ToolHost, ToolSession } from '../types';
 import type { Measurement } from '../../measure/measureStore';
 import type { InvoiceLine } from '../../invoice/invoiceModel';
 import { formatArea, formatLength } from '../../measure/units';
 import { estimate, takeoff } from './estimate';
-import { FLOORING_DEFAULTS, loadFlooringPriceBook, saveFlooringPriceBook, type FlooringPriceBook } from './priceBook';
+import { FLOORING_BOOK_KEY, FLOORING_DEFAULTS, loadFlooringPriceBook, saveFlooringPriceBook } from './priceBook';
 import {
+  FLOOR_CODES_PREFIX,
   floorCodeIdOf,
   loadFloorCodes,
   saveFloorCodes,
-  starterCodes,
   takesFloorCode,
   withFloorCode,
   type FloorCode,
 } from './floorCodes';
 import { FloorCodeMenu, FloorCodeRow, FloorCodesBar } from './views/FloorCodeBits';
 import FloorCodesModal from './views/FloorCodesModal';
+import { useBook, useJobItems, usePrices } from '../shared/prices';
+import { GROUPS, KIT, type FloorJob } from './asks';
 import FlooringPriceBookModal from './views/FlooringPriceBookModal';
 import FlooringEstimateView from './views/FlooringEstimateView';
 
 const SF_PER_M2 = 1 / 0.09290304; // exact
 const FT_PER_M = 1 / 0.3048; // exact
 
+const loadJob = (id: string): FloorJob => ({ codes: loadFloorCodes(id) });
+const saveJob = (id: string, j: FloorJob) => saveFloorCodes(id, j.codes);
+
 export function useFlooringTool(host: ToolHost): ToolSession {
   const { plan, currentProject, quotePages, pageMeasurements, defaultHeightM, deduct, units, business, saveDocPdf, editMeasurement } =
     host;
-  const [book, setBook] = useState<FlooringPriceBook>(() => loadFlooringPriceBook());
-  const [codes, setCodesState] = useState<FloorCode[]>(() => starterCodes());
+  const rates = useBook({
+    tool: 'flooring', key: FLOORING_BOOK_KEY, load: loadFlooringPriceBook, save: saveFlooringPriceBook, defaults: FLOORING_DEFAULTS, groups: GROUPS,
+  });
+  const book = rates.book;
+  const items = useJobItems({ kit: KIT, project: currentProject, prefix: FLOOR_CODES_PREFIX, load: loadJob, save: saveJob });
+  const codes = items.job.codes;
+  const setCodes = (c: FloorCode[]) => items.setJob({ codes: c });
   const [estimateOpen, setEstimateOpen] = useState(false);
   const [codesOpen, setCodesOpen] = useState(false);
   const [ratesOpen, setRatesOpen] = useState(false);
-
-  useEffect(() => {
-    setCodesState(currentProject ? loadFloorCodes(currentProject.id) : starterCodes());
-  }, [currentProject]);
-
-  const setCodes = useCallback(
-    (c: FloorCode[]) => {
-      setCodesState(c);
-      if (currentProject) saveFloorCodes(currentProject.id, c);
-    },
-    [currentProject],
-  );
 
   const jobTakeoff = useMemo(() => takeoff(quotePages, codes, book), [quotePages, codes, book]);
   const job = useMemo(() => estimate(jobTakeoff, book), [jobTakeoff, book]);
@@ -80,9 +78,16 @@ export function useFlooringTool(host: ToolHost): ToolSession {
     return out;
   }, [quotePages]);
 
+  const jobBar = barParts(job);
+  const prices = usePrices({
+    name: 'Flooring & Tile', mainLabel: 'Estimate', groups: GROUPS, basics: ['labourRate', 'markup'], book: rates, items,
+    run: (b, swap) => estimate(swap(jobTakeoff), b),
+    deps: [jobTakeoff], takeoff: jobTakeoff, measured: jobBar,
+  });
+  const ready = prices.needs.length === 0;
   const buildInvoiceLines = useCallback(
-    (): InvoiceLine[] => job.scopes.map((s) => ({ description: s.name, qty: s.qty, amount: s.price })),
-    [job],
+    (): InvoiceLine[] => (ready ? job.scopes.map((s) => ({ description: s.name, qty: s.qty, amount: s.price })) : []),
+    [job, ready],
   );
 
   const setCode = useCallback(
@@ -109,9 +114,9 @@ export function useFlooringTool(host: ToolHost): ToolSession {
   const openRates = useCallback(() => setRatesOpen(true), []);
   const keys = useMemo(() => ({ q: openEstimate }), [openEstimate]);
 
-  const windows: ReactNode = (
+  const windows: ReactNode = prices.provide(
     <>
-      {estimateOpen && (
+      {prices.gate(estimateOpen, closeEstimate, () => (
         <FlooringEstimateView
           business={business}
           projectName={currentProject?.name ?? plan?.name ?? 'project'}
@@ -119,7 +124,6 @@ export function useFlooringTool(host: ToolHost): ToolSession {
           takeoff={jobTakeoff}
           estimate={job}
           pageLabelOf={host.pageLabelOf}
-          starterRates={JSON.stringify(book) === JSON.stringify(FLOORING_DEFAULTS)}
           onOpenCodes={() => setCodesOpen(true)}
           onOpenRates={openRates}
           onSavePdf={() => void saveDocPdf('flooring-estimate', 'Estimate')}
@@ -129,19 +133,21 @@ export function useFlooringTool(host: ToolHost): ToolSession {
           }}
           onClose={closeEstimate}
         />
-      )}
+      ), (
+        <button className="tool" onClick={() => setCodesOpen(true)}>
+          Floor finishes…
+        </button>
+      ))}
       {codesOpen && <FloorCodesModal codes={codes} usage={usage} onChange={setCodes} onClose={() => setCodesOpen(false)} />}
       {ratesOpen && (
         <FlooringPriceBookModal
           book={book}
-          onChange={(b) => {
-            setBook(b);
-            saveFlooringPriceBook(b);
-          }}
+          onChange={rates.setBook}
+          onClear={rates.clear}
           onClose={() => setRatesOpen(false)}
         />
       )}
-    </>
+    </>,
   );
 
   return {
@@ -151,8 +157,9 @@ export function useFlooringTool(host: ToolHost): ToolSession {
     keys,
     countsPriced: false,
     pageBar: barParts(page),
-    jobBar: barParts(job),
-    jobPrice: job.price,
+    jobBar,
+    jobPrice: prices.only(job.price),
+    prices,
     buildInvoiceLines,
     rowExtra,
     panelExtra,
