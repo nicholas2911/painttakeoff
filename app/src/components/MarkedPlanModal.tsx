@@ -3,17 +3,22 @@ import { useEscape } from '../useEscape';
 
 /** Which sheets go in the marked-up PDF, and what shows on them. */
 export default function MarkedPlanModal(props: {
-  sheets: readonly { pageNum: number; label: string; count: number }[];
+  sheets: readonly { pageNum: number; label: string; count: number; notes: number }[];
   current: number;
   /** The trades in use; one or none = nothing to choose. */
   trades: readonly { id: string; name: string }[];
   /** Save it. `onSheet` is told each sheet as it starts; false stops. */
-  onSave(pick: { pages: number[]; trade: string; names: boolean }, onSheet: (n: number) => boolean): Promise<boolean>;
+  onSave(pick: { pages: number[]; trade: string; names: boolean; notes: boolean }, onSheet: (n: number) => boolean): Promise<boolean>;
   onClose(): void;
 }) {
   const [pages, setPages] = useState(() => new Set(props.sheets.map((s) => s.pageNum)));
   const [trade, setTrade] = useState('');
   const [names, setNames] = useState(true);
+  // Off to begin with: a note may be for your eyes only.
+  const [notes, setNotes] = useState(false);
+  const anyNotes = props.sheets.some((s) => s.notes > 0);
+  const sheets = props.sheets.filter((s) => s.count > 0 || (notes && s.notes > 0));
+  const picked = sheets.filter((s) => pages.has(s.pageNum)).map((s) => s.pageNum);
   const [busy, setBusy] = useState(0);
   const stop = useRef(false);
   const close = () => {
@@ -24,8 +29,7 @@ export default function MarkedPlanModal(props: {
   const save = async () => {
     stop.current = false;
     setBusy(1);
-    const list = props.sheets.filter((s) => pages.has(s.pageNum)).map((s) => s.pageNum);
-    const done = await props.onSave({ pages: list, trade, names }, (n) => {
+    const done = await props.onSave({ pages: picked, trade, names, notes }, (n) => {
       setBusy(n);
       return !stop.current;
     });
@@ -40,7 +44,7 @@ export default function MarkedPlanModal(props: {
           A PDF of the drawing with what you measured coloured in, and a key underneath. No prices are on it, so it’s safe to
           send to a client or a crew.
         </p>
-        {props.sheets.length === 0 ? (
+        {props.sheets.length === 0 || (sheets.length === 0 && !anyNotes) ? (
           <p className="prop-empty">Nothing is measured yet. Measure something first, then come back here.</p>
         ) : (
           <>
@@ -60,8 +64,13 @@ export default function MarkedPlanModal(props: {
             <label className="marked-row">
               <input type="checkbox" checked={names} onChange={(e) => setNames(e.target.checked)} /> Show names beside the sizes
             </label>
+            {anyNotes && (
+              <label className="marked-row">
+                <input type="checkbox" checked={notes} onChange={(e) => setNotes(e.target.checked)} /> Show your notes and highlights (read them over first)
+              </label>
+            )}
             <div className="marked-pages" role="group" aria-label="Sheets">
-              {props.sheets.map((s) => (
+              {sheets.map((s) => (
                 <label key={s.pageNum}>
                   <input
                     type="checkbox"
@@ -74,11 +83,13 @@ export default function MarkedPlanModal(props: {
                     }}
                   />{' '}
                   {s.label}
-                  {s.pageNum === props.current && ' (this page)'} <span className="we-dim">{s.count} marked</span>
+                  {s.pageNum === props.current && ' (this page)'} <span className="we-dim">{s.count > 0 && `${s.count} marked`}
+                    {notes && s.notes > 0 && `${s.count > 0 ? ', ' : ''}${s.notes} ${s.notes === 1 ? 'note' : 'notes'}`}
+                  </span>
                 </label>
               ))}
             </div>
-            {props.sheets.length > 2 && (
+            {sheets.length > 2 && (
               <p>
                 <button className="unit-switch" onClick={() => setPages(new Set(props.sheets.map((s) => s.pageNum)))}>
                   Tick all
@@ -94,8 +105,8 @@ export default function MarkedPlanModal(props: {
           <button className="tool" onClick={close}>
             {busy ? 'Stop' : 'Close'}
           </button>
-          <button className="tool go-button" disabled={!pages.size || busy > 0} onClick={() => void save()}>
-            {busy ? `Drawing sheet ${busy} of ${pages.size}…` : 'Save as PDF'}
+          <button className="tool go-button" disabled={!picked.length || busy > 0} onClick={() => void save()}>
+            {busy ? `Drawing sheet ${busy} of ${picked.length}…` : 'Save as PDF'}
           </button>
         </div>
       </div>

@@ -115,6 +115,9 @@ import { areaPrices, loadAreas, NO_AREAS, partsOf, repeated, saveAreas, timesOf,
 import ChangesCard from './components/ChangesCard';
 import { movedBy, touches } from './pdf/planChanges';
 import { useDrawingChanges } from './pdf/useDrawingChanges';
+import NotesCard, { NoteEditor } from './components/NotesCard';
+import { loadNotes, saveNotes, type NoteColor, type PlanNote, type PlanNotes } from './measure/notes';
+import { turnPoint } from './measure/drawMarks';
 import FindCard from './components/FindCard';
 import type { Hit } from './pdf/findWords';
 import AreasModal from './components/AreasModal';
@@ -2517,9 +2520,73 @@ export default function App() {
     if (scale?.areas?.length) setPageScale({ ...scale, areas: scale.areas.map(shift) });
     if (areas.units.some((u) => u.boxes.some((b) => b.page === pageNum)))
       setAreas((a) => ({ ...a, spots: {}, units: a.units.map((u) => ({ ...u, boxes: u.boxes.map((b) => (b.page === pageNum ? shift(b) : b)) })) }));
+    if (notesRef.current[pageNum]?.length) writeNotes(pageNum, notesRef.current[pageNum].map(shift));
     changes.put(pageNum, { ...c, moved: !back });
   };
   const spotsHere = changes.was ? changes.sheets[pageNum] : undefined;
+  // ---------- notes and highlights ----------
+  const [notes, setNotes] = useState<PlanNotes>({});
+  const notesRef = useRef(notes);
+  const [noteColor, setNoteColor] = useState<NoteColor>('yellow');
+  const [notesShown, setNotesShown] = useState(true);
+  const [noteOpen, setNoteOpen] = useState<string | null>(null);
+  /** Ctrl+Z and Ctrl+Y while writing on the plan: sheets as they were. */
+  const noteSteps = useRef<{ undo: { page: number; list: PlanNote[] }[]; redo: { page: number; list: PlanNote[] }[] }>({ undo: [], redo: [] });
+  const notesOf = plan?.fingerprint;
+  useEffect(() => {
+    notesRef.current = notesOf ? loadNotes(notesOf) : {};
+    noteSteps.current = { undo: [], redo: [] };
+    setNotes(notesRef.current);
+    setNoteOpen(null);
+  }, [notesOf]);
+  useEffect(() => setNoteOpen(null), [pageNum]);
+  const writeNotes = useCallback(
+    (page: number, list: PlanNote[], step: 'new' | 'undo' | 'redo' = 'new') => {
+      if (!notesOf) return;
+      const steps = noteSteps.current;
+      const before = { page, list: notesRef.current[page] ?? [] };
+      if (step === 'undo') steps.redo.push(before);
+      else steps.undo = [...steps.undo, before].slice(-50);
+      if (step === 'new') steps.redo = [];
+      if (!saveNotes(notesOf, page, list)) showToast('Couldn’t save that: this computer’s storage for the app is full.');
+      notesRef.current = { ...notesRef.current, [page]: list };
+      setNotes(notesRef.current);
+    },
+    [notesOf, showToast],
+  );
+  const stepNotes = (way: 'undo' | 'redo') => {
+    const last = noteSteps.current[way].pop();
+    if (!last) return showToast(way === 'undo' ? 'No note to undo.' : 'No note to redo.');
+    setNoteOpen(null);
+    writeNotes(last.page, last.list, way);
+    if (last.page !== pageNum) setPageNum(last.page);
+  };
+  const pageNotes = notes[pageNum] ?? [];
+  const openNote = pageNotes.find((n) => n.id === noteOpen);
+  const addNote = (n: Pick<PlanNote, 'x' | 'y' | 'w' | 'h'>) => {
+    setNotesShown(true);
+    const note: PlanNote = { id: newId(), text: '', color: noteColor, createdAt: Date.now(), ...n };
+    writeNotes(pageNum, [...(notesRef.current[pageNum] ?? []), note]);
+    return note.id;
+  };
+  /** What was written, when its box closes. An empty note goes again. */
+  const saveNote = (page: number, id: string, change: { text: string; color: NoteColor }) => {
+    const list = notesRef.current[page] ?? [];
+    const was = list.find((n) => n.id === id);
+    if (!was) return;
+    // Starting it and writing it are one step to undo; starting it and
+    // leaving it empty is none.
+    const started = !was.text && !was.w;
+    if (!change.text.trim() && !was.w) {
+      writeNotes(page, list.filter((n) => n !== was));
+      noteSteps.current.undo.splice(started ? -2 : noteSteps.current.undo.length);
+      return;
+    }
+    if (was.text === change.text && was.color === change.color) return;
+    setNoteColor(change.color);
+    writeNotes(page, list.map((n) => (n === was ? { ...n, ...change } : n)));
+    if (started) noteSteps.current.undo.pop();
+  };
   /** Unit boxes on this sheet, drawn like the scale ones, and what changed. */
   const planBoxes = useMemo(
     () => [
@@ -2556,7 +2623,7 @@ export default function App() {
   const countColorRef = useRef<(m: Measurement, tool: string) => string | undefined>(() => undefined);
   /** The marked-up plan, saved to Downloads. False = stopped or failed. */
   const saveMarkedPlan = useCallback(
-    async (pick: { pages: number[]; trade: string; names: boolean }, onSheet: (n: number) => boolean): Promise<boolean> => {
+    async (pick: { pages: number[]; trade: string; names: boolean; notes: boolean }, onSheet: (n: number) => boolean): Promise<boolean> => {
       if (!plan) return false;
       const only = ON_TOOLS.find((t) => t.id === pick.trade);
       try {
@@ -2570,6 +2637,7 @@ export default function App() {
               rotation: pageRotation(pagePropsMap, n),
               scale: scales[n] ? formatRatio(scales[n].pointsPerMeter) : '',
               items: only ? itemsFor(only, items) : items,
+              notes: pick.notes ? notesRef.current[n] : undefined,
             };
           }),
           { title: currentProject?.name ?? plan.name, only: only?.name ?? '', showNames: pick.names, units, countColor: (m) => countColorRef.current(m, pick.trade) },
@@ -2796,12 +2864,14 @@ export default function App() {
         e.preventDefault();
         if (!plan) return;
         if (liveMeasure && liveMeasure.points > 0) setChainUndoSignal((n) => n + 1);
+        else if (mode === 'note') stepNotes('undo');
         else undoStep();
         return;
       }
       if (isRedoKey(e)) {
         e.preventDefault();
-        if (plan) redoStep();
+        if (plan && mode === 'note') stepNotes('redo');
+        else if (plan) redoStep();
         return;
       }
       if (e.ctrlKey || e.metaKey) {
@@ -2882,7 +2952,8 @@ export default function App() {
             });
           break;
         case 'n':
-          if (plan) setShowNamesOnPlan((v) => !v);
+          if (plan && e.shiftKey) changeMode(mode === 'note' ? 'pan' : 'note');
+          else if (plan) setShowNamesOnPlan((v) => !v);
           break;
         case 'h':
           if (plan) {
@@ -2962,6 +3033,7 @@ export default function App() {
             } else cancelQa();
             break;
           }
+          if (mode === 'note') changeMode('pan');
           if (flow.step === 'idle') {
             setSelectedId(null);
             resetInteraction();
@@ -3243,6 +3315,11 @@ export default function App() {
   );
 
   /** Jump straight to an original 1-based page number (panel cross-page rows). */
+  /** A place on the sheet as it's turned on screen. */
+  const rotatePoint = (p: PagePoint): PagePoint => {
+    const ps = viewerRef.current?.pageSize();
+    return ps ? turnPoint(p, pageRotation(pagePropsMap, pageNum), ps.w, ps.h) : p;
+  };
   // ---------- find words ----------
   /** Null = closed; goes up with each Ctrl+F. */
   const [findAsked, setFindAsked] = useState<number | null>(null);
@@ -3614,6 +3691,12 @@ export default function App() {
           moves the plan. Done when finished.
         </StepBar>
       );
+    } else if (mode === 'note') {
+      stepBar = (
+        <StepBar kind="info" title="Notes and highlights">
+          Click the plan to write a note, or drag to highlight. Space-drag moves the plan. Esc when finished.
+        </StepBar>
+      );
     } else if (mode === 'scaleArea' && boxing) {
       stepBar = (
         <StepBar kind="info" title={`Where ${boxing.name} is`}>
@@ -3889,6 +3972,7 @@ export default function App() {
         onMarkedPlan={() => setMarkedOpen(true)}
         onAreas={() => setAreasOpen(true)}
         onFind={() => setFindAsked((n) => (n ?? 0) + 1)}
+        onNotes={() => changeMode('note')}
         onChanges={(() => {
           const f = plan?.files.find((x) => x.was);
           return f ? () => setChangesOf(f.key) : null;
@@ -3993,6 +4077,12 @@ export default function App() {
           countColor={countColor}
           onCountBox={handleCountBox}
           onCountClick={handleCountClick}
+          notes={notesShown ? pageNotes : undefined}
+          noteOpen={noteOpen}
+          onNoteClick={(p) => setNoteOpen(addNote({ x: p.x, y: p.y }))}
+          onNoteBox={(a, b) => void addNote({ x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.abs(b.x - a.x), h: Math.abs(b.y - a.y) })}
+          onNoteMove={(id, dx, dy) => writeNotes(pageNum, pageNotes.map((n) => (n.id === id ? { ...n, x: n.x + dx, y: n.y + dy } : n)))}
+          onNoteOpen={setNoteOpen}
           finds={finds}
           scaleAreas={planBoxes}
           pointsPerMeterAt={(p) => (scale ? pointsPerMeterAt(scale, p) : null)}
@@ -4001,6 +4091,37 @@ export default function App() {
           finishSignal={finishSignal}
           chainUndoSignal={chainUndoSignal}
         />
+        {plan && mode === 'note' && (
+          <NotesCard
+            notes={notes}
+            pages={findPages}
+            page={pageNum}
+            color={noteColor}
+            shown={notesShown}
+            labelOf={pageLabelOf}
+            onColor={setNoteColor}
+            onShown={setNotesShown}
+            onGo={(p, n) => goToPlace(p, { x: n.x, y: n.y, w: n.w ?? 0, h: n.h ?? 0 })}
+            onDone={() => changeMode('pan')}
+          />
+        )}
+        {plan && openNote && (() => {
+          const at = rotatePoint(openNote);
+          return (
+            <NoteEditor
+              key={openNote.id}
+              note={openNote}
+              x={at.x * view.zoom + view.panX + 14}
+              y={at.y * view.zoom + view.panY + 18}
+              onSave={(change) => saveNote(pageNum, openNote.id, change)}
+              onDelete={() => {
+                writeNotes(pageNum, pageNotes.filter((n) => n !== openNote));
+                setNoteOpen(null);
+              }}
+              onClose={() => setNoteOpen(null)}
+            />
+          );
+        })()}
         {plan && findAsked !== null && (
           <FindCard
             doc={plan.doc}
@@ -4240,7 +4361,9 @@ export default function App() {
       )}
       {plan && markedOpen && (
         <MarkedPlanModal
-          sheets={measuredPages.map((p) => ({ pageNum: p.pageNum, label: pageLabelOf(p.pageNum), count: p.items.length }))}
+          sheets={findPages
+            .map((n) => ({ pageNum: n, label: pageLabelOf(n), count: measuredPages.find((p) => p.pageNum === n)?.items.length ?? 0, notes: notes[n]?.length ?? 0 }))
+            .filter((s) => s.count + s.notes > 0)}
           current={pageNum}
           trades={ON_TOOLS}
           onSave={saveMarkedPlan}

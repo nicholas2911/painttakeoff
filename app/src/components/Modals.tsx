@@ -416,6 +416,7 @@ export function ShortcutsModal(props: { onClose(): void }) {
         ['V · C · M · A', 'Move Around · Set Scale · Measure · Quick Area'],
         ['W · T · Shift + C', 'Measure walls · trim · ceilings'],
         ['O · K', 'Openings (doors and windows) · Count symbols'],
+        ['Shift + N', 'Notes and highlights: click to write, drag to highlight'],
         ['Click, click…', 'Add points when measuring'],
         ['Double-click or Enter', 'Finish a measurement'],
         ['Enter (Quick Area)', 'Keep the room you just filled · Esc throws it away'],

@@ -3,6 +3,7 @@ import type { PagePoint, ToolMode, ViewTransform } from '../types';
 import { formatLength, pointDistance, type UnitSystem } from '../measure/units';
 import type { Measurement } from '../measure/measureStore';
 import { chainColor, KIND_COLORS } from '../measure/kindColors';
+import { drawHighlights, drawNotes, type NoteBox, type PlanNote } from '../measure/notes';
 import { drawLabel, drawMarks, drawTint, turnPoint } from '../measure/drawMarks';
 import type { PageRotation } from '../measure/pageProps';
 
@@ -88,6 +89,15 @@ interface OverlayProps {
   /** Count mode: a plain click (add / remove a symbol on the active count). */
   onCountClick?(p: PagePoint, tolPage: number): void;
   /** Drawings on this sheet at their own scale (stored page space). */
+  /** Notes and highlights on this sheet. */
+  notes?: PlanNote[];
+  noteOpen?: string | null;
+  /** note mode: a click, a box dragged, a note dragged somewhere else. */
+  onNoteClick?(p: PagePoint): void;
+  onNoteBox?(a: PagePoint, b: PagePoint): void;
+  onNoteMove?(id: string, dx: number, dy: number): void;
+  /** A note was clicked, in any mode that picks things. */
+  onNoteOpen?(id: string): void;
   /** Words that were searched for. */
   finds?: { x: number; y: number; w: number; h: number; on: boolean }[];
   scaleAreas?: { id: string; x: number; y: number; w: number; h: number; label: string; color?: string }[];
@@ -118,6 +128,9 @@ export default function Overlay(props: OverlayProps) {
   /** Alt+drag box in Ceiling mode: quick rectangular area (page space). */
   const boxRef = useRef<PagePoint | null>(null);
   const [boxLive, setBoxLive] = useState<PagePoint | null>(null);
+  /** Where the notes are drawn, and the one being dragged. */
+  const noteBoxes = useRef<NoteBox[]>([]);
+  const noteDrag = useRef<{ id: string; from: PagePoint } | null>(null);
   const deleteBoxRef = useRef<{ x: number; y: number; w: number; h: number; id: string } | null>(null);
   /** Mirror of `pending` for the serialized calibrate-click chain. */
   const pendingRef = useRef<PagePoint | null>(null);
@@ -302,6 +315,12 @@ export default function Overlay(props: OverlayProps) {
       ctx.stroke();
     };
 
+    // Notes: the coloured-in boxes under everything, the words on top (below).
+    const dragged = noteDrag.current && boxLive ? { id: noteDrag.current.id, dx: boxLive.x - noteDrag.current.from.x, dy: boxLive.y - noteDrag.current.from.y } : null;
+    const notes = (props.notes ?? []).map((n) => (n.id === dragged?.id ? { ...n, x: n.x + dragged.dx, y: n.y + dragged.dy } : n));
+    const noteStyle = { sx, sy, k: 1, selectedId: props.noteOpen, most: 4 };
+    drawHighlights(ctx, notes, noteStyle);
+
     // Words that were searched for, marked like with a highlighter.
     for (const f of props.finds ?? []) {
       const a = { x: f.x - 1, y: f.y - 1 };
@@ -383,6 +402,7 @@ export default function Overlay(props: OverlayProps) {
     const style = { sx, sy, dark: props.dark, units, showNames: props.showNamesOnPlan, k: 1, countColor: props.countColor };
     if (props.backgroundMeasurements?.length) drawMarks(ctx, props.backgroundMeasurements, { ...style, opacity: props.backgroundOpacity ?? 1 });
     deleteBoxRef.current = drawMarks(ctx, props.measurements, { ...style, selectedId: props.selectedId, countDelete: mode !== 'count' });
+    noteBoxes.current = drawNotes(ctx, notes, noteStyle);
 
     // Set-scale picking marker + rubber band
     if (pending && (mode === 'calibrate' || mode === 'axisCheck')) {
@@ -429,7 +449,7 @@ export default function Overlay(props: OverlayProps) {
     }
 
     // Alt+drag ceiling box preview
-    if (boxRef.current && boxLive) {
+    if (boxRef.current && boxLive && !noteDrag.current) {
       const x1 = sx(boxRef.current);
       const y1 = sy(boxRef.current);
       const x2 = sx(boxLive);
@@ -443,7 +463,9 @@ export default function Overlay(props: OverlayProps) {
             ? props.dark
               ? '#c9a2ff'
               : '#7a3fc4'
-            : chainColor('ceiling', props.dark);
+            : mode === 'note'
+              ? '#b98900'
+              : chainColor('ceiling', props.dark);
       ctx.setLineDash([6, 4]);
       ctx.lineWidth = 2;
       ctx.strokeRect(Math.min(x1, x2), Math.min(y1, y2), Math.abs(x2 - x1), Math.abs(y2 - y1));
@@ -473,6 +495,10 @@ export default function Overlay(props: OverlayProps) {
     }
     return inside;
   };
+
+  /** The note drawn here, else the highlight around it. */
+  const noteAt = (pos: { x: number; y: number }): string | null => noteBoxes.current.filter((b) => pos.x >= b.x && pos.x <= b.x + b.w && pos.y >= b.y && pos.y <= b.y + b.h).pop()?.id ?? null;
+  const highlightAt = (p: PagePoint): string | null => props.notes?.filter((n) => n.w && n.h && p.x >= n.x && p.x <= n.x + n.w && p.y >= n.y && p.y <= n.y + n.h).pop()?.id ?? null;
 
   const hitTest = (p: PagePoint): string | null => {
     const tol = 7 / view.zoom;
@@ -562,8 +588,10 @@ export default function Overlay(props: OverlayProps) {
     }
     // Count mode: left-drag boxes the example symbol (pan with Space or
     // the middle button); a press without a drag is a click.
-    if (e.button === 0 && !spaceDown && (mode === 'count' || mode === 'scaleArea')) {
+    if (e.button === 0 && !spaceDown && (mode === 'count' || mode === 'scaleArea' || mode === 'note')) {
       boxRef.current = toPage(pos.x, pos.y);
+      const id = mode === 'note' ? noteAt(pos) : null;
+      noteDrag.current = id ? { id, from: boxRef.current } : null;
       setBoxLive(boxRef.current);
       return;
     }
@@ -614,6 +642,20 @@ export default function Overlay(props: OverlayProps) {
       const p2 = toPage(pos.x, pos.y);
       const wPx = Math.abs(p2.x - start.x) * view.zoom;
       const hPx = Math.abs(p2.y - start.y) * view.zoom;
+      if (mode === 'note') {
+        const drag = noteDrag.current;
+        noteDrag.current = null;
+        const still = !down || Math.hypot(pos.x - down.x, pos.y - down.y) <= CLICK_SLOP;
+        if (drag) {
+          if (still) props.onNoteOpen?.(drag.id);
+          else props.onNoteMove?.(drag.id, p2.x - drag.from.x, p2.y - drag.from.y);
+        } else if (still) {
+          const on = highlightAt(p2);
+          if (on) props.onNoteOpen?.(on);
+          else props.onNoteClick?.(p2);
+        } else if (wPx > 6 && hPx > 6) props.onNoteBox?.(start, p2);
+        return;
+      }
       if (mode === 'scaleArea') {
         if (wPx > 12 && hPx > 12) props.onScaleAreaBox?.(start, p2);
         return;
@@ -697,7 +739,11 @@ export default function Overlay(props: OverlayProps) {
         props.onDeleteMeasurement(del.id);
         return;
       }
-      props.onSelect(hitTest(p));
+      const note = noteAt(pos);
+      const id = note ? null : hitTest(p);
+      props.onSelect(id);
+      const open = note ?? (id || areaHit(p) ? null : highlightAt(p));
+      if (open) props.onNoteOpen?.(open);
     }
   };
 
@@ -736,7 +782,8 @@ export default function Overlay(props: OverlayProps) {
           mode === 'quickArea' ||
           mode === 'openings' ||
           mode === 'count' ||
-          mode === 'scaleArea'
+          mode === 'scaleArea' ||
+          mode === 'note'
         ? 'crosshair'
         : 'default';
 

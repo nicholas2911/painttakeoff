@@ -4,6 +4,7 @@
  * there is. Never any prices.
  */
 import { areaLabel, drawLabel, drawMarks, drawTint, turnPoint } from '../measure/drawMarks';
+import { drawHighlights, drawNotes, type PlanNote } from '../measure/notes';
 import { choiceName, choiceOf } from '../measure/choices';
 import { colorFor, KIND_COLORS } from '../measure/kindColors';
 import type { AreaMeasurement, Measurement } from '../measure/measureStore';
@@ -19,6 +20,7 @@ export interface MarkedSheet {
   rotation: PageRotation;
   scale: string;
   items: readonly Measurement[];
+  notes?: readonly PlanNote[];
 }
 
 export interface MarkedOptions {
@@ -156,6 +158,7 @@ async function drawSheet(doc: PlanDoc, s: MarkedSheet, o: MarkedOptions): Promis
 
   const sx = (p: PagePoint) => turnPoint(p, s.rotation, base.width, base.height).x * scale;
   const sy = (p: PagePoint) => turnPoint(p, s.rotation, base.width, base.height).y * scale;
+  drawHighlights(ctx, s.notes ?? [], { sx, sy, k });
   const names: [PagePoint, AreaMeasurement][] = [];
   for (const m of s.items) {
     if (m.kind !== 'area' || !m.maskDataUrl || !m.maskRect) continue;
@@ -170,6 +173,7 @@ async function drawSheet(doc: PlanDoc, s: MarkedSheet, o: MarkedOptions): Promis
     drawLabel(ctx, sx(p), sy(p) + 20 * k, o.showNames ? `${m.label} · ${size}` : size, KIND_COLORS.light.room, { dark: false, k });
   }
   drawMarks(ctx, s.items, { sx, sy, dark: false, units: o.units, showNames: o.showNames, k, countColor: o.countColor });
+  drawNotes(ctx, s.notes ?? [], { sx, sy, k, within: { w, h: drawingH } });
 
   // ---- the key ----
   ctx.fillStyle = '#ffffff';

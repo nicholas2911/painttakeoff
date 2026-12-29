@@ -76,6 +76,7 @@ interface ToolbarProps {
   onMarkedPlan(): void;
   onAreas(): void;
   onFind(): void;
+  onNotes(): void;
   /** Null when no PDF here took over from an older one. */
   onChanges: (() => void) | null;
   /** Custom label for the current page ("" = default "Page N"). */
@@ -285,6 +286,15 @@ export default function Toolbar(props: ToolbarProps) {
                 title="A PDF of the drawing with what you measured coloured in. No prices."
               >
                 Save marked-up plan…
+              </button>
+              <button
+                onClick={() => {
+                  setMoreOpen(false);
+                  props.onNotes();
+                }}
+                title="Write on the plan and highlight parts of it (Shift+N)"
+              >
+                Notes and highlights…
               </button>
               <button
                 onClick={() => {

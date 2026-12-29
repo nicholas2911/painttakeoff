@@ -1,3 +1,4 @@
+import type { PlanNote } from '../measure/notes';
 import {
   forwardRef,
   useCallback,
@@ -98,6 +99,15 @@ interface ViewerProps {
   countColor?(m: Measurement): string | undefined;
   onCountBox?(a: PagePoint, b: PagePoint): void;
   onCountClick?(p: PagePoint, tolPage: number): void;
+  /** Notes and highlights on this sheet. */
+  notes?: PlanNote[];
+  noteOpen?: string | null;
+  /** note mode: a click, a box dragged, a note dragged somewhere else. */
+  onNoteClick?(p: PagePoint): void;
+  onNoteBox?(a: PagePoint, b: PagePoint): void;
+  onNoteMove?(id: string, dx: number, dy: number): void;
+  /** A note was clicked, in any mode that picks things. */
+  onNoteOpen?(id: string): void;
   /** Words that were searched for. */
   finds?: { x: number; y: number; w: number; h: number; on: boolean }[];
   scaleAreas?: { id: string; x: number; y: number; w: number; h: number; label: string; color?: string }[];
@@ -686,6 +696,12 @@ const Viewer = forwardRef<ViewerHandle, ViewerProps>(function Viewer(props, ref)
           countColor={props.countColor}
           onCountBox={props.onCountBox}
           onCountClick={props.onCountClick}
+          notes={props.notes}
+          noteOpen={props.noteOpen}
+          onNoteClick={props.onNoteClick}
+          onNoteBox={props.onNoteBox}
+          onNoteMove={props.onNoteMove}
+          onNoteOpen={props.onNoteOpen}
           finds={props.finds}
           scaleAreas={props.scaleAreas}
           pointsPerMeterAt={props.pointsPerMeterAt}

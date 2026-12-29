@@ -1,0 +1,24 @@
+/* Notes on a sheet: wrapping, reading back what was saved, staying on the paper. */
+import { drawNotes, loadNotes, saveNotes, wrapped, type PlanNote } from '../app/src/measure/notes';
+let fails = 0;
+const check = (n: string, ok: boolean, d = '') => { if (!ok) fails++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${n}${d ? `  (${d})` : ''}`); };
+const rows = new Map<string, string>();
+(globalThis as unknown as { localStorage: unknown }).localStorage = { get length() { return rows.size; }, key: (i: number) => [...rows.keys()][i] ?? null, getItem: (k: string) => rows.get(k) ?? null, setItem: (k: string, v: string) => void rows.set(k, v), removeItem: (k: string) => void rows.delete(k) };
+const width = (s: string) => s.length;
+check('wraps between words', JSON.stringify(wrapped('check this wall with the owner', 12, width)) === JSON.stringify(['check this', 'wall with', 'the owner']));
+check('keeps the lines typed', JSON.stringify(wrapped('one\n\ntwo', 12, width)) === JSON.stringify(['one', '', 'two']));
+check('cuts a word that’s too long, losing nothing', wrapped('a supercalifragilistic word', 8, width).join('').replace(/ /g, '') === 'asupercalifragilisticword' && wrapped('a supercalifragilistic word', 8, width).every((s) => s.length <= 8), wrapped('a supercalifragilistic word', 8, width).join('|'));
+const n: PlanNote = { id: 'a', x: 10, y: 20, text: 'hello', color: 'red', createdAt: 1 };
+saveNotes('p-1', 3, [n, { ...n, id: 'b', text: '', w: 5, h: 5 }, { ...n, id: 'c', text: ' ' }]);
+saveNotes('p-10', 3, [n]);
+check('back as saved, by sheet; an empty one goes', loadNotes('p-1')[3].map((x) => x.id).join() === 'a,b' && Object.keys(loadNotes('p-1')).join() === '3');
+rows.set('pt:v1:notes:p-1:4', '{broken'); rows.set('pt:v1:notes:p-1:5', '[null,{"id":"x","x":"1","y":2},{"id":"y","x":1,"y":2,"color":"pink","text":"k"}]');
+check('damaged rows don’t break the rest', loadNotes('p-1')[4] === undefined && loadNotes('p-1')[5].length === 1 && loadNotes('p-1')[5][0].color === 'yellow');
+saveNotes('p-1', 3, []);
+check('none left: no row', !rows.has('pt:v1:notes:p-1:3'));
+const ctx = new Proxy({ measureText: (s: string) => ({ width: s.length * 7 }) } as Record<string, unknown>, { get: (t, k) => t[k as string] ?? (() => {}), set: () => true }) as unknown as CanvasRenderingContext2D;
+const spots = [[0, 0], [500, 0], [500, 400], [0, 400], [250, 200]].flatMap(([x, y]) => [{ ...n, x, y, text: 'word '.repeat(60) }, { ...n, x: Math.min(x, 460), y: Math.min(y, 360), w: 40, h: 40, text: 'word '.repeat(20) }]);
+const boxes = drawNotes(ctx, spots, { sx: (p) => p.x, sy: (p) => p.y, k: 1, within: { w: 500, h: 400 } });
+check('on paper no note runs off the sheet', boxes.length === 10 && boxes.every((b) => b.x >= 0 && b.y >= 0 && b.x + b.w <= 500 && b.y + b.h <= 400));
+console.log(fails ? `\n${fails} FAILED` : '\nALL PASS');
+if (fails) process.exitCode = 1;
