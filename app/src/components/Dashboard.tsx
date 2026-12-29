@@ -359,7 +359,7 @@ export default function Dashboard(props: {
           <span><strong className="dash-tip-label">Tip</strong> {tip}</span>
         </div>
 
-        <p className="dash-footer-hint">…or drag plan PDFs or photos anywhere onto this window.</p>
+        <p className="dash-footer-hint">…or drag plan PDFs anywhere onto this window.</p>
       </div>
     </div>
   );

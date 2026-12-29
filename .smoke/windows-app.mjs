@@ -32,7 +32,7 @@ await page.goto(process.env.PT_URL ?? 'http://localhost:5199/', { waitUntil: 'ne
 await page.evaluate(() => { localStorage.clear(); localStorage.setItem('pt:v1:tools-on', JSON.stringify(['walls', 'hvac'])); });
 await page.reload({ waitUntil: 'networkidle' });
 await page.locator('.big-open-button').click();
-const [fc] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('button', { name: 'Pick the plan (PDF or photo)' }).click()]);
+const [fc] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('button', { name: 'Pick the plan PDF' }).click()]);
 await fc.setFiles([pdf('Rooms.pdf', plan(6, false, 'aa'))]);
 await page.getByRole('button', { name: 'Create project' }).click();
 await page.locator('.picker-footer .go-button').click();

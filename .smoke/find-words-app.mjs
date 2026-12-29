@@ -11,7 +11,7 @@ page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
 page.setDefaultTimeout(8000);
 await page.goto(process.env.PT_URL ?? 'http://localhost:5199/', { waitUntil: 'networkidle' });
 await page.locator('.big-open-button').click();
-const [fc] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('button', { name: 'Pick the plan (PDF or photo)' }).click()]);
+const [fc] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('button', { name: 'Pick the plan PDF' }).click()]);
 await fc.setFiles('../friend-examples/2 Drawings - Architectural.pdf');
 await page.getByRole('button', { name: 'Create project' }).click();
 await page.locator('.picker-footer .go-button').click();

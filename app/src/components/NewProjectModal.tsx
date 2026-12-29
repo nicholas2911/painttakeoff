@@ -104,12 +104,12 @@ export default function NewProjectModal(props: {
               </span>
             ))}
             <button type="button" className="tool" onClick={props.onPickFile}>
-              <FolderIcon /> {props.files.length ? 'Add another file' : 'Pick the plan (PDF or photo)'}
+              <FolderIcon /> {props.files.length ? 'Add another PDF' : 'Pick the plan PDF'}
             </button>
           </div>
           )}
           {!editing && !(name.trim() && props.files.length) && (
-            <p className="np-hint np-needs">{props.files.length ? 'Give the project a name to go on.' : 'Pick the plan to go on: a PDF, or a photo of the drawing. You can pick several at once.'}</p>
+            <p className="np-hint np-needs">{props.files.length ? 'Give the project a name to go on.' : 'Pick the plan PDF to go on. You can pick several at once.'}</p>
           )}
           <div className="modal-actions">
             <button type="button" className="tool" onClick={props.onCancel}>

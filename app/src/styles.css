@@ -3455,6 +3455,12 @@ body {
   padding: 2px 4px;
   color: #26302b;
 }
+.inv-date:focus,
+.inv-date:focus-within {
+  outline: none;
+  border-color: #1f5c45;
+  background: #e7efe9;
+}
 
 .inv-notes {
   margin-top: 26px;

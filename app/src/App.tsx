@@ -1,6 +1,5 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { changedPlan, destroyPlan, drawSmall, loadProjectPlan, openPdfFile, planFrom, whyNotOpened, type LoadedPlan } from './pdf/pdfDocument';
-import { asPdfs, isPdf, isPicture, PictureError, PLAN_FILES } from './pdf/pictures';
 import { addPdfs, createProject, markFor, numberFiles, removePdf, swapPdf, type Picked } from './pdf/projectChanges';
 import { filesOf, nextFreePage, pagesOf, planSwap, type SwapPlan } from './pdf/planFiles';
 import { sheetOf } from './pdf/sheetNumbers';
@@ -866,23 +865,7 @@ export default function App() {
     [currentProject, applyChanged, showToast],
   );
 
-  /** Photos and scans among them made into PDFs; null, and a word why, when
-   *  one won't open. */
-  const plansFrom = useCallback(
-    async (files: File[]): Promise<File[] | null> => {
-      if (!files.some((f) => isPicture(f) && !isPdf(f))) return files;
-      try {
-        const pdfs = await asPdfs(files);
-        showToast('A photo has no scale. Set it from a length written on the drawing. A photo taken straight above the sheet measures best.');
-        return pdfs;
-      } catch (err) {
-        showToast(err instanceof PictureError ? err.message : 'That photo wouldn’t open. Try another one, or a PDF.');
-        return null;
-      }
-    },
-    [showToast],
-  );
-  /** Plans from outside (dropped, or opened with the app). */
+  /** PDFs from outside (dropped, or opened with the app). */
   const takePdfs = useCallback(
     (files: File[]) => {
       if (pending || pagesOpen || swap || loading) showToast('Finish this first, then add the PDF.');
@@ -894,11 +877,9 @@ export default function App() {
     [pending, pagesOpen, swap, loading, plan, currentProject, showNewProject, startProjectFlow, showToast],
   );
   /** PDFs from the file window, for whatever it was opened for. */
-  const pickedPdfs = async (picked: File[]) => {
+  const pickedPdfs = (files: File[]) => {
     const what = pickingFor.current;
     pickingFor.current = 'new';
-    const files = await plansFrom(picked);
-    if (!files) return;
     if (what === 'new') startProjectFlow(files);
     else if (what === 'add') void addToProject(files);
     else void startSwap(what.swap, files[0]);
@@ -1030,10 +1011,10 @@ export default function App() {
       setDragging(false);
       const files = Array.from(e.dataTransfer?.files ?? []);
       const backup = files.find((f) => f.name.toLowerCase().endsWith(PROJECT_EXT));
-      const plans = files.filter((f) => isPdf(f) || isPicture(f));
+      const pdfs = files.filter((f) => f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf'));
       if (backup) void importProjectFile(backup);
-      else if (plans.length) void plansFrom(plans).then((pdfs) => pdfs && takePdfs(pdfs));
-      else if (files.length > 0) showToast('That’s not a plan. Drop a PDF, or a photo of the drawing.');
+      else if (pdfs.length) takePdfs(pdfs);
+      else if (files.length > 0) showToast('That’s not a PDF. Drop the plan file itself.');
     };
     window.addEventListener('dragover', onDragOver);
     window.addEventListener('dragleave', onDragLeave);
@@ -1043,7 +1024,7 @@ export default function App() {
       window.removeEventListener('dragleave', onDragLeave);
       window.removeEventListener('drop', onDrop);
     };
-  }, [takePdfs, plansFrom, showToast, importProjectFile]);
+  }, [takePdfs, showToast, importProjectFile]);
 
   // ---------- scale management ----------
   const [scaleOfferReq, setScaleOfferReq] = useState<{ page: number; ppm: number; at: number } | null>(null);
@@ -3964,12 +3945,12 @@ export default function App() {
       <input
         ref={fileInputRef}
         type="file"
-        accept={PLAN_FILES}
+        accept="application/pdf,.pdf"
         multiple
         style={{ display: 'none' }}
         onChange={(e) => {
           const files = Array.from(e.target.files ?? []);
-          if (files.length) void pickedPdfs(files);
+          if (files.length) pickedPdfs(files);
           e.target.value = '';
         }}
       />

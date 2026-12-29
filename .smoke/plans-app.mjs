@@ -31,14 +31,14 @@ const keysInDb = (p) => p.evaluate(() => new Promise((r) => { const q = indexedD
 /** The colour the sheet is showing (a corner with nothing drawn on it). */
 const colour = (p) => p.evaluate(() => { const c = document.querySelector('.pdf-canvas'); if (!c?.width) return ''; const d = c.getContext('2d').getImageData(Math.round(c.width * 0.05), Math.round(c.height * 0.4), 1, 1).data; return [d[0], d[1], d[2]].map((v) => Math.round(v / 255)).join(); });
 const shows = async (p, want, name) => { const ok = await p.waitForFunction((w) => { const c = document.querySelector('.pdf-canvas'); if (!c?.width) return false; const d = c.getContext('2d').getImageData(Math.round(c.width * 0.05), Math.round(c.height * 0.4), 1, 1).data; return [d[0], d[1], d[2]].map((v) => Math.round(v / 255)).join() === w; }, want.join(), { timeout: 6000 }).then(() => true, () => false); check(name, ok, ok ? '' : `shows ${await colour(p)}, want ${want}`); };
-const pick = async (p, button, files) => { const [fc] = await Promise.all([p.waitForEvent('filechooser'), p.getByRole('button', { name: button }).first().click()]); await fc.setFiles(files); await p.waitForTimeout(150); };
+const pick = async (p, button, files) => { const [fc] = await Promise.all([p.waitForEvent('filechooser'), p.getByRole('button', { name: button }).first().click()]); await fc.setFiles(files); };
 const go = (p) => p.locator('.picker-footer .go-button').click();
 const drop = async (p, files) => { const dt = await p.evaluateHandle((fs_) => { const d = new DataTransfer(); for (const f of fs_) d.items.add(new File([Uint8Array.from(atob(f.b64), (c) => c.charCodeAt(0))], f.name, { type: 'application/pdf' })); return d; }, files.map((f) => ({ name: f.name, b64: f.buffer.toString('base64') }))); await p.dispatchEvent('body', 'drop', { dataTransfer: dt }); };
 const page_ = (p) => p.locator('.page-label').textContent();
 const goTo = async (p, n) => { await p.fill('.page-input', String(n)); await p.keyboard.press('Enter'); };
 async function make(p, files, name) {
   await p.locator('.big-open-button').click();
-  await pick(p, 'Pick the plan (PDF or photo)', files);
+  await pick(p, 'Pick the plan PDF', files);
   if (name) await p.fill('.np-input.big', name);
   await p.getByRole('button', { name: 'Create project' }).click();
   await go(p);
@@ -58,15 +58,15 @@ const setScale = async (p) => { await p.selectOption('.preset-select', '1:100');
 async function starting() {
   const p = await fresh();
   await p.locator('.big-open-button').click();
-  check('an empty New project says what is missing', (await p.locator('.np-needs').textContent()).includes('Pick the plan to go on'));
-  await pick(p, 'Pick the plan (PDF or photo)', [ARCH]);
+  check('an empty New project says what is missing', (await p.locator('.np-needs').textContent()).includes('Pick the plan PDF'));
+  await pick(p, 'Pick the plan PDF', [ARCH]);
   check('picking the PDF names the project', (await p.inputValue('.np-input.big')) === 'Arch');
-  await pick(p, 'Add another file', [ELEC]);
+  await pick(p, 'Add another PDF', [ELEC]);
   check('a second PDF joins the first', (await p.locator('.np-file-row').count()) === 2 && (await p.inputValue('.np-input.big')) === 'Arch');
   await p.getByRole('button', { name: 'Take out Arch.pdf' }).click();
   check('taking the first out renames it', (await p.inputValue('.np-input.big')) === 'Elec');
   await p.fill('.np-input.big', 'Smith House');
-  await pick(p, 'Add another file', [ARCH]);
+  await pick(p, 'Add another PDF', [ARCH]);
   check('a typed name is left alone', (await p.inputValue('.np-input.big')) === 'Smith House');
   await p.getByRole('button', { name: 'Create project' }).click();
   await p.locator('.picker-group').nth(1).waitFor();
@@ -88,7 +88,7 @@ async function starting() {
   // cancel lets go of it all
   await p.getByRole('button', { name: 'Home', exact: true }).click();
   await p.locator('.big-open-button').click();
-  await pick(p, 'Pick the plan (PDF or photo)', [ARCH]);
+  await pick(p, 'Pick the plan PDF', [ARCH]);
   await p.getByRole('button', { name: 'Create project' }).click();
   await p.locator('.picker-modal').getByRole('button', { name: 'Cancel' }).click();
   await p.locator('.big-open-button').click();
@@ -205,7 +205,7 @@ async function several() {
   await p.waitForTimeout(150);
   await p.getByRole('button', { name: 'Home', exact: true }).click();
   await p.locator('.big-open-button').click();
-  await pick(p, 'Pick the plan (PDF or photo)', [ARCH]);
+  await pick(p, 'Pick the plan PDF', [ARCH]);
   await p.fill('.np-input.big', 'Second');
   await p.getByRole('button', { name: 'Create project' }).click();
   check('the same PDF again: it says so', (await p.locator('.picker-notice').textContent()).includes('First'));

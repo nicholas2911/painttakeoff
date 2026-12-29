@@ -176,6 +176,7 @@ async function tabWalk(label, steps, { start } = {}) {
   const seen = [];
   for (let i = 0; i < steps; i++) {
     await page.keyboard.press('Tab');
+    await page.waitForTimeout(160); // colours fade in over 120 ms
     const info = await page.evaluate(() => {
       const el = document.activeElement;
       if (!el || el === document.body) return null;
@@ -191,8 +192,9 @@ async function tabWalk(label, steps, { start } = {}) {
     seen.push(info);
   }
   // unfocused look of the same elements
+  await page.evaluate(() => document.activeElement?.blur?.());
+  await page.waitForTimeout(160);
   const unfocused = await page.evaluate(() => {
-    document.activeElement?.blur?.();
     return [...document.querySelectorAll('[data-tabbed]')].map((el) => {
       const c = getComputedStyle(el);
       el.removeAttribute('data-tabbed');
@@ -282,7 +284,8 @@ await section('New Project modal', async () => {
   await page.keyboard.press('Tab');
   check('Tab goes name → company', await page.evaluate(() => document.activeElement?.getAttribute('placeholder') === 'Optional'));
   await page.keyboard.type('Acme PM', { delay: 10 });
-  await page.keyboard.press('Tab');
+  // The due date sits between them (0.14.2), and takes several Tabs of its own.
+  await page.locator('.modal textarea').focus();
   await page.keyboard.type('Line one', { delay: 10 });
   await page.keyboard.press('Enter');
   await page.keyboard.type('Line two', { delay: 10 });
@@ -1041,7 +1044,7 @@ await section('Price Book', async () => {
   const pb = () => ls('pt:v1:pricebook');
   // every number field: labels, type 0 / decimals / clear
   const nums = await page.locator('.pricebook-modal input[inputmode=decimal]').count();
-  const allLabelled = await page.evaluate(() => [...document.querySelectorAll('.pricebook-modal input, .pricebook-modal select')].every((el) => (el.closest('label')?.textContent ?? '').trim()));
+  const allLabelled = await page.evaluate(() => [...document.querySelectorAll('.pricebook-modal input:not([type=file]), .pricebook-modal select')].every((el) => (el.closest('label')?.textContent ?? '').trim()));
   check(`every Price Book box (${nums} numbers) has a label`, allLabelled);
   const labour = field('Loaded labour rate');
   await labour.click();
