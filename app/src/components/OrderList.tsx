@@ -44,7 +44,7 @@ export default function OrderList(props: { trade: string; toolId: string; projec
         ],
       },
     ]);
-    showToast('Excel file saved to your Downloads.');
+    showToast('Excel file ready. Choose where to save it.');
   };
   const copy = () => {
     const lines = [

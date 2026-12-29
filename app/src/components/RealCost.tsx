@@ -295,7 +295,7 @@ export default function RealCost(props: {
             title="The comparison, the hours and every bill, for your bookkeeping"
             onClick={() => {
               saveWorkbook(fileName(`${props.toolId}-real-cost`, 'xlsx'), realCostSheets({ trade: props.trade, projectName: props.projectName, client: props.client, r, c }));
-              showToast('Excel file saved to your Downloads.');
+              showToast('Excel file ready. Choose where to save it.');
             }}
           >
             Excel

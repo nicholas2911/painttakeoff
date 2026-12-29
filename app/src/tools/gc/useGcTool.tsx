@@ -153,7 +153,7 @@ export function useGcTool(host: ToolHost): ToolSession {
   const asked = bid.lines.find((l): l is SubLine => l.kind === 'sub' && l.id === askSub);
   const excel = () => {
     saveWorkbook(fileName('gc-bid', 'xlsx'), [...bidSheets(projectName, bid, priced), measurementsSheet(quotePages, host.pageLabelOf)]);
-    host.showToast('Excel file saved to your Downloads.');
+    host.showToast('Excel file ready. Choose where to save it.');
   };
 
   const windows: ReactNode = prices.provide(

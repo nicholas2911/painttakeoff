@@ -2699,7 +2699,7 @@ export default function App() {
         if (!pdf) return false;
         const name = `${fileBase(currentProject?.name)}-marked-up-plan.pdf`;
         downloadBlob(pdf, name);
-        showToast(`${name} saved to your Downloads.`);
+        showToast(`${name} is ready. Choose where to save it.`);
         return true;
       } catch (err) {
         console.error(err);

@@ -89,7 +89,7 @@ export default function FinishedJobs(props: { projects: readonly ProjectMeta[]; 
         className="tool"
         onClick={() => {
           saveWorkbook(`Finished jobs-${localDay(new Date())}.xlsx`, finishedSheets(jobs));
-          props.showToast('Excel file saved to your Downloads.');
+          props.showToast('Excel file ready. Choose where to save it.');
         }}
       >
         All of them in Excel

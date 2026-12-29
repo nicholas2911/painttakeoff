@@ -76,7 +76,7 @@ export default function EstimateDoc(props: {
         labelOf: paper.pageLabelOf,
       }),
     );
-    paper.showToast('Excel file saved to your Downloads.');
+    paper.showToast('Excel file ready. Choose where to save it.');
   };
 
   if (sheet === 'crew' && !empty) {

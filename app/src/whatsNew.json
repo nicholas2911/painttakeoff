@@ -168,5 +168,15 @@
     "Fixed: Esc now leaves the scale tool before the first click, as its message says.",
     "Fixed: the paint price warning no longer flags normal prices for new houses.",
     "Fixed: long example prices were cut off in small boxes, and scroll bars were white in dark mode."
+  ],
+  "0.14.5": [
+    "Real cost: when a job is done, type what you paid and the hours it took, and see it next to your price. It shows what went over, what was left for you, and what to watch next time. Saves to Excel or PDF for your books. On an estimate, open More ▾.",
+    "Your bids now lists your finished jobs and how each came out against its price.",
+    "Change orders: write up extra work, send it to be signed, and mark it approved. Approved ones go on the invoice.",
+    "Order list: what the job needs, ready for your supplier, with no prices on it. Not in the General Contractor tool.",
+    "Copy a job: right-click it on Home. Your measurements come along; the bid, invoices, change orders and real costs don’t.",
+    "Two sheets side by side: press B to see the same sheet with nothing drawn on it and spot what you missed, or pick another sheet, like a detail.",
+    "Sheet numbers on the plan are now links. In Move Around, click one that’s underlined in blue to go to that sheet, then Back to return. If a number can’t be read, the app counts from the sheets around it and tells you so.",
+    "The tutorial has two new parts: “Two sheets at once” and “After you win the job”."
   ]
 }
