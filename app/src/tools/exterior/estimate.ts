@@ -18,6 +18,8 @@
  *    steeper one where two meet; the job's pitch when none is near.
  *  - Ice-and-water: whole 3 ft courses up from the eave until they pass the
  *    wall by the job's rule, plus one course along each valley.
+ *  - A roof typed off a report is taken as it is: its areas and lengths are
+ *    already the true ones.
  *  - Corner pieces are counted per corner: a 12 ft wall takes two 10 ft
  *    posts. Everything else sold by length is ordered on the total.
  */
@@ -63,8 +65,10 @@ export interface RoofRow {
   part?: string;
   product: ExteriorProduct;
   pitch: number;
+  /** 0 when it was typed off a report. */
   planSF: number;
   roofSF: number;
+  typed?: boolean;
 }
 
 export const EDGE_KINDS = ['eave', 'rake', 'ridge', 'hip', 'valley'] as const;
@@ -162,11 +166,14 @@ export function takeoff(pages: readonly ToolPage[], job: ExteriorJob, book: Exte
     const ft = m.totalMeters * FT_PER_M;
     if (ft <= 0) return;
     const c = cornersOf(m.points, ft);
+    hang(ft, c.outside + c.inside, c.closed ? 0 : 2, onEave);
+  };
+  const hang = (ft: number, corners: number, ends: number, onEave: boolean) => {
     t.gutters.runs++;
     t.gutters.ft += ft;
     if (onEave) t.gutters.eaveFt += ft;
-    t.gutters.corners += c.outside + c.inside;
-    t.gutters.ends += c.closed ? 0 : 2;
+    t.gutters.corners += corners;
+    t.gutters.ends += ends;
     t.gutters.spouts += Math.max(1, up(ft / per(book.gutterFtPerSpout)));
   };
 
@@ -248,6 +255,30 @@ export function takeoff(pages: readonly ToolPage[], job: ExteriorJob, book: Exte
       }
     }
     if (hasSiding) t.loose += openings.filter((o) => !o.assignedTo).length;
+  }
+
+  // A roof typed off a report.
+  const typed = job.report.roofs.flatMap((r) => {
+    const fits = job.products.filter((p) => p.use === 'roof');
+    const product = fits.find((p) => p.id === r.product) ?? fits[0];
+    if (r.sf <= 0 || !job.parts.roof) return [];
+    if (!product) {
+      t.unpriced++;
+      return [];
+    }
+    return [{ id: r.id, label: r.name || 'Roof', pageNum: 0, product, pitch: r.pitch, planSF: 0, roofSF: r.sf, typed: true }];
+  });
+  t.roofs.push(...typed);
+  if (typed.length) {
+    // The report gives edges for the whole roof: they go with its biggest part.
+    const main = typed.reduce((a, b) => (b.roofSF > a.roofSF ? b : a));
+    const e = (t.edges[main.product.kind as RoofKind] ??= { eave: 0, rake: 0, ridge: 0, hip: 0, valley: 0 });
+    for (const k of EDGE_KINDS) {
+      e[k] += job.report[k];
+      t.edgeFt[k].real += job.report[k];
+    }
+    t.iceSF += job.report.eave * 3 * iceCourses(job, main.pitch) + job.report.valley * 3;
+    if (job.eaveGutters && job.parts.gutters && job.report.eave > 0) hang(job.report.eave, 0, 2, true);
   }
 
   // Never more membrane than roof.
@@ -461,6 +492,7 @@ export function estimate(t: Takeoff, job: ExteriorJob, book: ExteriorPriceBook):
  *  too flat for shingles. */
 export function roofWarnings(t: Takeoff): string[] {
   const out: string[] = [];
+  if (t.gutters.eaveFt > 0 && t.roofs.some((r) => r.typed)) out.push('Gutters on the eaves typed from the report are priced as one straight run: their corners and extra end caps aren’t in it.');
   if (t.gutters.eaveFt > 0 && t.gutters.ft - t.gutters.eaveFt > 0.5)
     out.push('Gutters may be counted twice: some are traced with Gutter, and “Hang a gutter on every eave traced” is ticked too. Keep one of them.');
   const walls = t.siding.filter((r) => r.place === 'wall').length;
@@ -474,9 +506,11 @@ export function roofWarnings(t: Takeoff): string[] {
   if (tooFlat.length) out.push(`${names(tooFlat)}: under 2/12 is too flat for shingles. Price a flat-roof system instead.`);
   if (low.length) out.push(`${names(low)}: under 4/12, shingles need the low-slope method (extra underlayment), which isn’t in this price.`);
   if (t.roofs.length) {
-    if (t.edgeFt.eave.plan <= 0) out.push('No eaves traced: starter, drip edge and ice-and-water are missing from the roofing.');
-    if (t.edgeFt.rake.plan + t.edgeFt.hip.plan <= 0) out.push('No rakes traced (the sloped edges at a gable end): their starter and drip edge are missing from the roofing.');
-    if (t.roofs.length > 1 && t.edgeFt.ridge.plan + t.edgeFt.hip.plan <= 0) out.push('No ridges or hips traced: cap shingles are missing from the roofing.');
+    if (t.edgeFt.eave.real <= 0) out.push('No eaves traced: starter, drip edge and ice-and-water are missing from the roofing.');
+    if (t.edgeFt.rake.real + t.edgeFt.hip.real <= 0) out.push('No rakes traced (the sloped edges at a gable end): their starter and drip edge are missing from the roofing.');
+    const typed = t.roofs.filter((r) => r.typed).length;
+    if (typed && typed < t.roofs.length) out.push('This price has a roof typed from a report and roof slopes traced on the plan. Make sure they aren’t the same roof.');
+    if (t.roofs.length > 1 && t.edgeFt.ridge.real + t.edgeFt.hip.real <= 0) out.push('No ridges or hips traced: cap shingles are missing from the roofing.');
   }
   return out;
 }

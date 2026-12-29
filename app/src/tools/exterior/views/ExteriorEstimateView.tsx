@@ -28,10 +28,10 @@ export default function ExteriorEstimateView(props: {
   const off = partsOff(job, JOB_PARTS);
   const used = [...t.siding, ...t.roofs].map((r) => r.product);
   const noPrice = [...new Set(used.filter((p) => p.price <= 0).map((p) => p.code))];
-  const edges = EDGE_KINDS.filter((k) => t.edgeFt[k].plan > 0);
+  const edges = EDGE_KINDS.filter((k) => t.edgeFt[k].real > 0);
   const iceFt = t.roofs.map((r) => iceCourses(job, r.pitch) * 3);
   const iceUp = [...new Set([Math.min(...iceFt), Math.max(...iceFt)])].join(' to ');
-  const eavesNoGutters = t.edgeFt.eave.plan > 0 && t.gutters.ft <= 0 && job.parts.gutters;
+  const eavesNoGutters = t.edgeFt.eave.real > 0 && t.gutters.ft <= 0 && job.parts.gutters;
 
   return (
     <EstimateDoc
@@ -77,7 +77,7 @@ export default function ExteriorEstimateView(props: {
       emptyText={
         off.length === JOB_PARTS.length
           ? 'Every part of this job is switched off. Turn on what it includes in This job….'
-          : 'Nothing to price yet. Trace walls with Siding, gables with Siding area, and roof slopes with Roof on the roof plan.'
+          : 'Nothing to price yet. Trace walls with Siding, gables with Siding area, and roof slopes with Roof on the roof plan. No roof plan? Type the sizes from a roof report in This job….'
       }
       labourNote={
         job.storeys > 1 || t.roofs.some((r) => r.pitch > 6)
@@ -141,12 +141,12 @@ export default function ExteriorEstimateView(props: {
                       {r.label}
                       {timesText(n)}
                     </td>
-                    <td>{props.pageLabelOf(r.pageNum)}</td>
+                    <td>{r.typed ? 'From a report' : props.pageLabelOf(r.pageNum)}</td>
                     <td>
                       <strong>{r.product.code}</strong>
                     </td>
                     <td className="inv-right">{pitchText(r.pitch)}</td>
-                    <td className="inv-right">{whole(r.planSF)} sq ft</td>
+                    <td className="inv-right">{r.typed ? '—' : `${whole(r.planSF)} sq ft`}</td>
                     <td className="inv-right">{whole(r.roofSF)} sq ft</td>
                   </tr>
                 ))}
@@ -178,7 +178,7 @@ export default function ExteriorEstimateView(props: {
                 {edges.map((k) => (
                   <tr key={k}>
                     <td>{EDGE_NAMES[k]}</td>
-                    <td className="inv-right">{whole(t.edgeFt[k].plan)} ft</td>
+                    <td className="inv-right">{t.edgeFt[k].plan > 0 ? `${whole(t.edgeFt[k].plan)} ft` : '—'}</td>
                     <td className="inv-right">{whole(t.edgeFt[k].real)} ft</td>
                   </tr>
                 ))}
@@ -186,7 +186,7 @@ export default function ExteriorEstimateView(props: {
             </table>
             {t.iceSF > 0 && (
               <p className="we-note">
-                Ice-and-water: {iceUp} ft up from the eaves{t.edgeFt.valley.plan > 0 ? ' and along the valleys' : ''}. Check your local code: some roofs and climates need more.
+                Ice-and-water: {iceUp} ft up from the eaves{t.edgeFt.valley.real > 0 ? ' and along the valleys' : ''}. Check your local code: some roofs and climates need more.
               </p>
             )}
           </>

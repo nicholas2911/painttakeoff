@@ -107,6 +107,8 @@ export default function BidSheet(props: {
   onOpenRates(): void;
   onOpenClientBid(): void;
   onExcel(): void;
+  /** Opens the sheet that asks this sub for a quote. */
+  onAskSub(id: string): void;
   /** Opens the crew's sheet; undefined when none of the work is our own. */
   onOpenCrew?(): void;
   onCreateInvoice(): void;
@@ -236,6 +238,9 @@ export default function BidSheet(props: {
           <div className="gc-quotes-foot">
             <button className="tool" onClick={() => setLine(l.id, { quotes: [...l.quotes, newQuote()] })}>
               + Add quote
+            </button>
+            <button className="tool" title="A page to send subs: the work, your quantities, and lines to answer on. It never shows your budget or other quotes" onClick={() => props.onAskSub(l.id)}>
+              Ask for a quote…
             </button>
             {l.chosen ? (
               <button className="tool" onClick={() => setLine(l.id, { chosen: null })}>

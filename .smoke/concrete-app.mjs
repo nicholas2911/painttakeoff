@@ -187,7 +187,7 @@ await est.waitFor({ timeout: 3000 }).catch(() => {});
 const e1 = await estText();
 check('placed: it comes off the block and gets a lintel', !/isn’t placed on a wall/.test(e1) && /−21 sq ft/.test(e1) && /Steel lintels/.test(e1) && block.id === (await saved()).find((m) => m.id === 'door-1').assignedTo);
 check('every scope', ['Footings', 'Pads, piers and columns', 'Concrete walls', 'Slabs', 'Block walls', 'Brick and stone', 'Delivery, pump and other costs'].every((x) => e1.includes(x)));
-check('concrete, orders, rebar and masonry tables', (await est.locator('table').evaluateAll((ts) => ts.map((t) => t.getAttribute('aria-label')))).join() === 'Price by scope,Concrete,Concrete to order,Rebar,Masonry,Material list,Labour');
+check('concrete, orders, rebar and masonry tables', (await est.locator('table').evaluateAll((ts) => ts.map((t) => t.getAttribute('aria-label')))).join() === 'Price by scope,Concrete,Concrete to order,Rebar,Rebar cut list,Masonry,Material list,Labour');
 check('it says what isn’t in it, and to check the drawings', /Digging, backfill and hauling aren’t in this price\./.test(e1) && /Check them against the structural drawings/.test(e1));
 check('pads by sheet', /P-1 Pad footing.*?: 6\)/.test(e1), e1.match(/P-1 Pad.{0,60}/)?.[0]);
 const p1 = await price();

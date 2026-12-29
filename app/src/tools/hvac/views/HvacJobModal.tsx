@@ -1,11 +1,13 @@
-import { useEffect, useRef } from 'react';
+import { Fragment, useEffect, useRef } from 'react';
 import NumberBox from '../../../components/NumberBox';
 import { PriceBox } from '../../shared/prices';
 import { useEscape } from '../../../useEscape';
 import { Heading, Select, two, Unit } from '../../shared/JobFields';
+import FittingsTable from '../../shared/FittingsTable';
+import { ductKey, ductName, type Takeoff } from '../estimate';
 import { choiceName, DUCT_CHOICES, isDuct, METAL_CHOICES, PIPE_CHOICES, type HvacChoice, type PipeChoice } from '../choices';
 import {
-  CONDITIONS, CONNECTS, GROUPS, INSULS, newItem, newPipe, newRiser, pipeFor,
+  CONDITIONS, CONNECTS, countable, DUCT_FITS, GROUPS, insulName, INSULS, newItem, newPipe, newRiser, noDuctFits, pipeFor,
   type Condition, type HvacJob, type Item, type PipeType, type Riser,
 } from '../job';
 import type { SizeUnit } from '../size';
@@ -30,6 +32,7 @@ const USES = PIPE_CHOICES.map((c) => [c, choiceName(c)] as const);
  */
 export default function HvacJobModal(props: {
   job: HvacJob;
+  takeoff: Takeoff;
   /** How many of each item id the plan has, and runs of each pipe id. */
   usage: Record<string, number>;
   /** An item just made from the plan: its name is ready to type. */
@@ -72,6 +75,9 @@ export default function HvacJobModal(props: {
       ...job.pipes.filter((p) => p.use === kind).map((p) => [p.id, `${p.code} ${p.name}`] as const),
     ];
   };
+  const byCount = job.fittingsBy === 'count';
+  const setMore = (key: string, patch: Partial<ReturnType<typeof noDuctFits>>) =>
+    set({ ductMore: { ...job.ductMore, [key]: { ...(job.ductMore[key] ?? noDuctFits()), ...patch } } });
   const dash = <span className="we-dim">—</span>;
 
   return (
@@ -195,7 +201,11 @@ export default function HvacJobModal(props: {
                   <td><Select label="For" value={p.use} options={USES} onChange={(use) => setPipe(p.id, { use })} /></td>
                   <td><Unit before="$" after="/ft">{own(`pipes/${p.id}/price`, 'Price', p.price, (price) => setPipe(p.id, { price }))}</Unit></td>
                   <td><Unit after="ft">{num('Sold in', p.stockFt, (stockFt) => setPipe(p.id, { stockFt }))}</Unit></td>
-                  <td><Unit after="%">{own(`pipes/${p.id}/fittings`, 'Fittings', p.fittings * 100, (v) => setPipe(p.id, { fittings: v / 100 }))}</Unit></td>
+                  <td>
+                    {byCount && countable(p) ? <span className="we-dim">counted</span> : (
+                      <Unit after="%">{own(`pipes/${p.id}/fittings`, 'Fittings', p.fittings * 100, (v) => setPipe(p.id, { fittings: v / 100 }))}</Unit>
+                    )}
+                  </td>
                   <td><Unit after="ft">{own(`pipes/${p.id}/ftHr`, 'Per hour', p.ftHr, (ftHr) => setPipe(p.id, { ftHr }), (x) => x > 0)}</Unit></td>
                   <td className="pc-usage">{usage[p.id] ?? ''}</td>
                   {del(`Delete pipe ${p.code}`, usage[p.id] ? 'Runs using it go back to the usual pipe' : 'Delete', () => set({ pipes: job.pipes.filter((x) => x.id !== p.id) }))}
@@ -207,6 +217,76 @@ export default function HvacJobModal(props: {
         <button className="tool" onClick={() => set({ pipes: [...job.pipes, newPipe(job.pipes)] })}>
           + Add pipe
         </button>
+        <div className="fc-sub fit-by">
+            <label className="pb-field ex-pick" title="As a share of the pipe’s cost, or each elbow, tee and coupling on the plan">
+              <span>Fittings</span>
+              <Select
+                label="Fittings"
+                value={job.fittingsBy}
+                options={[['share', 'As % of the duct and pipe'], ['count', 'Count each one']] as const}
+                onChange={(fittingsBy) => set({ fittingsBy })}
+              />
+            </label>
+        </div>
+        {byCount && (
+          <>
+            <p className="pl-help">
+              Counted from what’s traced: an elbow at every bend, two on a riser, and a branch for each item on metal duct. Type more, or fewer (−2), and the
+              size changes the drawings show. How much duct each one is worth is in Rates.
+            </p>
+            {props.takeoff.ducts.length > 0 && (
+              <div className="job-scroll">
+                <table className="pc-table wt-table fc-table job-table fit-table" aria-label="Duct fittings">
+                  <thead>
+                    <tr>
+                      <th>Duct</th>
+                      {DUCT_FITS.map(([k, name]) => (
+                        <Fragment key={k}>
+                          {k !== 'change' && <th title="Counted from the plan">{name}</th>}
+                          <th title={k === 'change' ? 'Where the duct gets smaller, or steps aside' : 'More than the plan shows, or fewer (−2)'}>{k === 'change' ? name : '+ or −'}</th>
+                        </Fragment>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {props.takeoff.ducts.map((r) => {
+                      const key = ductKey(r);
+                      const more = job.ductMore[key] ?? noDuctFits();
+                      return (
+                        <tr key={key}>
+                          <td className="pl-hook-name">
+                            {ductName(r, job)}
+                            {r.insul !== 'none' && <span className="we-dim"> {insulName(r.insul).toLowerCase()}</span>}
+                          </td>
+                          {DUCT_FITS.map(([k, name]) => (
+                            <Fragment key={k}>
+                              {k !== 'change' && <td className="fit-n">{r.fits[k]}</td>}
+                              <td>
+                                <NumberBox
+                                  aria-label={`More ${name.toLowerCase()}, ${ductName(r, job)}`}
+                                  value={more[k]}
+                                  format={(v) => (v > 0 && k !== 'change' ? `+${v}` : String(v))}
+                                  accept={(x) => Number.isInteger(x) && Math.abs(x) <= 10000 && (k !== 'change' || x >= 0)}
+                                  onChange={(v) => setMore(key, { [k]: v })}
+                                />
+                              </td>
+                            </Fragment>
+                          ))}
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+            {props.takeoff.pipes.some((r) => countable(r.pipe)) && (
+              <>
+                <p className="pl-help">Pipe: an elbow and a tee where each item joins, and a coupling where full lengths meet. Line sets are bent, so they keep their share.</p>
+                <FittingsTable rows={props.takeoff.pipes.filter((r) => countable(r.pipe))} onChange={setPipe} />
+              </>
+            )}
+          </>
+        )}
 
         <div className="pb-grid ex-grid pl-grid">
           <div className="pb-group">
@@ -238,10 +318,10 @@ export default function HvacJobModal(props: {
                 <Select label={`Insulation: ${choiceName(c)}`} value={job.insul[c]} options={INSULS} onChange={(v) => set({ insul: { ...job.insul, [c]: v } })} />
               </label>
             ))}
-            <label className="pb-field" title="Elbows, tees and transitions. A plain warehouse needs less, a tight building with many turns more">
+            {!byCount && <label className="pb-field" title="Elbows, tees and transitions. A plain warehouse needs less, a tight building with many turns more">
               <span>Fittings, on top of the straight duct (%)</span>
               {num('Duct fittings', job.fittings * 100, (v) => set({ fittings: v / 100 }), (x) => x <= 500)}
-            </label>
+            </label>}
             <label className="pb-field ex-pick" title="For higher pressure, or when the specification asks for it">
               <span>Metal thickness</span>
               <Select

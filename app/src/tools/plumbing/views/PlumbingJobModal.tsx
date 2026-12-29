@@ -3,6 +3,8 @@ import NumberBox from '../../../components/NumberBox';
 import { PriceBox } from '../../shared/prices';
 import { useEscape } from '../../../useEscape';
 import { Heading, MaybeNumber, Select, two, Unit } from '../../shared/JobFields';
+import FittingsTable from '../../shared/FittingsTable';
+import type { Takeoff } from '../estimate';
 import { PLUMBING_CHOICES, type PlumbingChoice } from '../choices';
 import {
   CONDITIONS, GROUPS, newFixture, newPipe, newRiser, PIPE_USES, pipeFor, RUN_USE, WATER_LINES,
@@ -17,6 +19,7 @@ const KINDS = PLUMBING_CHOICES.map((c) => [c.id, c.label] as const);
  */
 export default function PlumbingJobModal(props: {
   job: PlumbingJob;
+  takeoff: Takeoff;
   /** How many of each fixture id the plan has, and runs of each pipe id. */
   usage: Record<string, number>;
   /** A fixture just made from the plan: its name is ready to type. */
@@ -64,6 +67,7 @@ export default function PlumbingJobModal(props: {
     const options = [...pipesFor(kind, also), ['none', 'None'] as const];
     return <Select label={label} value={options.some(([v]) => v === value) ? value : ''} options={options} onChange={onChange} />;
   };
+  const byCount = job.fittingsBy === 'count';
   const dash = <span className="we-dim">—</span>;
 
   return (
@@ -171,7 +175,7 @@ export default function PlumbingJobModal(props: {
           <table className="pc-table wt-table fc-table job-table" aria-label="Pipe">
             <Heading
               cols={[
-                ['Code'], ['Name'], ['For'], ['Price', 'Per ft'], ['Sold in', 'Length of one piece. 0 = by the foot, like a coil'], ['Fittings', 'Fittings, glue and joints, as a share of the pipe’s cost'],
+                ['Code'], ['Name'], ['For'], ['Price', 'Per ft'], ['Sold in', 'Length of one piece. 0 = by the foot, like a coil'], ...(byCount ? [] : [['Fittings', 'Fittings, glue and joints, as a share of the pipe’s cost'] as const]),
                 ['Per hour', 'Feet installed by one worker, fittings and hangers included'],
                 ['Average per hookup', 'Ft of this pipe for each fixture connection, instead of tracing it. Hot and cold are one each. Empty = as traced'], ['Runs'], [''],
               ]}
@@ -192,9 +196,11 @@ export default function PlumbingJobModal(props: {
                   <td><Select label="For" value={p.use} options={PIPE_USES} onChange={(use) => setPipe(p.id, { use })} /></td>
                   <td><Unit before="$" after="/ft">{own(`pipes/${p.id}/price`, 'Price', p.price, (price) => setPipe(p.id, { price }))}</Unit></td>
                   <td><Unit after="ft">{num('Sold in', p.stockFt, (stockFt) => setPipe(p.id, { stockFt }))}</Unit></td>
-                  <td>
-                    <Unit after="%">{own(`pipes/${p.id}/fittings`, 'Fittings', p.fittings * 100, (v) => setPipe(p.id, { fittings: v / 100 }))}</Unit>
-                  </td>
+                  {!byCount && (
+                    <td>
+                      <Unit after="%">{own(`pipes/${p.id}/fittings`, 'Fittings', p.fittings * 100, (v) => setPipe(p.id, { fittings: v / 100 }))}</Unit>
+                    </td>
+                  )}
                   <td><Unit after="ft">{own(`pipes/${p.id}/ftHr`, 'Per hour', p.ftHr, (ftHr) => setPipe(p.id, { ftHr }), (x) => x > 0)}</Unit></td>
                   <td>
                     <Unit after="ft">
@@ -211,6 +217,25 @@ export default function PlumbingJobModal(props: {
         <button className="tool" onClick={() => set({ pipes: [...job.pipes, newPipe(job.pipes)] })}>
           + Add pipe
         </button>
+        <div className="fc-sub fit-by">
+            <label className="pb-field ex-pick" title="As a share of the pipe’s cost, or each elbow, tee and coupling on the plan">
+              <span>Fittings</span>
+              <Select
+                label="Fittings"
+                value={job.fittingsBy}
+                options={[['share', 'As % of the pipe'], ['count', 'Count each one']] as const}
+                onChange={(fittingsBy) => set({ fittingsBy })}
+              />
+            </label>
+        </div>
+        {byCount && (
+          <>
+            <p className="pl-help">
+              Counted from what’s traced: an elbow at every bend, an elbow and a tee where each fixture joins, two elbows on a riser, and a coupling where full lengths meet. Type more, or fewer (−2), for what the plan doesn’t show.
+            </p>
+            <FittingsTable rows={props.takeoff.pipes.filter((r) => r.ft > 0)} onChange={setPipe} />
+          </>
+        )}
 
         <div className="pb-grid ex-grid pl-grid">
           <div className="pb-group">

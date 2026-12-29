@@ -12,7 +12,7 @@ import { countedElsewhere } from '../shared/counts';
 import { isDuct } from './choices';
 import { estimate, takeoff } from './estimate';
 import { HVAC_BOOK_KEY, loadHvacPriceBook, HVAC_DEFAULTS, saveHvacPriceBook } from './priceBook';
-import { HVAC_PREFIX, asItem, GROUP_COLORS, itemOf, loadJob, newItem, ownSize, pipeFor, runKindOf, saveJob, tagsOf, withHvac, withoutTyped, type TagPatch } from './job';
+import { HVAC_PREFIX, asItem, GROUP_COLORS, itemOf, loadJob, newItem, ownSize, pipeFor, runKindOf, saveJob, tagsOf, withHvac, countedOnly, withoutTyped, type TagPatch } from './job';
 import { bySize, sizeKey, type Size } from './size';
 import { HvacMenu, HvacRow, ItemPicker, JobBar } from './views/HvacBits';
 import { useBook, useJobItems, usePrices } from '../shared/prices';
@@ -40,6 +40,7 @@ export function useHvacTool(host: ToolHost): ToolSession {
   const job = useMemo(() => estimate(jobTakeoff, jobInfo, book), [jobTakeoff, jobInfo, book]);
   /** What's typed belongs to the job, not to the page on screen. */
   const pageJob = useMemo(() => withoutTyped(jobInfo), [jobInfo]);
+  const countedJob = useMemo(() => countedOnly(jobInfo), [jobInfo]);
   const barOf = useCallback(
     (items: Measurement[]): string[] => barParts(estimate(takeoff([{ pageNum: 0, items, defaultHeightM, deduct }], pageJob, book), pageJob, book), units),
     [defaultHeightM, deduct, pageJob, book, units],
@@ -149,7 +150,7 @@ export function useHvacTool(host: ToolHost): ToolSession {
         </button>
       ))}
       {jobOpen && (
-        <HvacJobModal job={jobInfo} usage={usage} focusId={jobOpen.focusId} onChange={setJob} onClose={() => setJobOpen(null)} />
+        <HvacJobModal job={jobInfo} takeoff={jobTakeoff} usage={usage} focusId={jobOpen.focusId} onChange={setJob} onClose={() => setJobOpen(null)} />
       )}
       {ratesOpen && (
         <HvacRatesModal
@@ -171,7 +172,7 @@ export function useHvacTool(host: ToolHost): ToolSession {
     pageBar,
     jobBar,
     jobPrice: prices.only(job.price),
-    priceFor: (p) => prices.only(estimate(takeoff(p, jobInfo, book), jobInfo, book).price),
+    priceFor: (p) => prices.only(estimate(takeoff(p, countedJob, book), countedJob, book).price),
     prices,
     buildInvoiceLines,
     rowExtra: (m) => <HvacRow {...bits(m)} />,

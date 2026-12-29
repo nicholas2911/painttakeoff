@@ -1,6 +1,7 @@
 /** What Plumbing asks the user for: the rest of its rates are plain facts
  *  (lengths, waste) that come filled in. */
 import type { ItemKit } from '../shared/mine';
+import { FIT_ASKS } from '../shared/fittings';
 import { newFixture, newPipe, starterJob, type PlumbingJob } from './job';
 
 export const STANDARD = ['waste', 'hangers.waterFt', 'hangers.dwvFt', 'hangers.gasFt'];
@@ -15,7 +16,7 @@ export const KIT: ItemKit<PlumbingJob> = {
     },
     {
       list: 'pipes', title: 'Pipe', blank: () => newPipe([]),
-      fields: [['price', 'Price per ft ($)'], ['fittings', 'Fittings and glue (% of pipe)', 'pct'], ['ftHr', 'Feet installed in an hour', 'by']],
+      fields: [['price', 'Price per ft ($)'], ['fittings', 'Fittings and glue (% of pipe)', 'pct'], ['ftHr', 'Feet installed in an hour', 'by'], ...FIT_ASKS],
     },
   ],
 };

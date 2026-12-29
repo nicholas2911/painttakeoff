@@ -11,7 +11,7 @@ import { NEW_ITEM } from '../shared/CountPicker';
 import { countedElsewhere } from '../shared/counts';
 import { estimate, takeoff } from './estimate';
 import { PLUMBING_BOOK_KEY, loadPlumbingPriceBook, PLUMBING_DEFAULTS, savePlumbingPriceBook } from './priceBook';
-import { PLUMBING_PREFIX, asFixture, fixtureOf, GROUP_COLORS, loadJob, newFixture, pipeFor, runKindOf, saveJob, tagsOf, withoutTyped, withPlumbing, type TagPatch } from './job';
+import { PLUMBING_PREFIX, asFixture, fixtureOf, GROUP_COLORS, loadJob, newFixture, pipeFor, runKindOf, saveJob, tagsOf, countedOnly, withoutTyped, withPlumbing, type TagPatch } from './job';
 import { FixturePicker, JobBar, PlumbingMenu, PlumbingRow } from './views/PlumbingBits';
 import { useBook, useJobItems, usePrices } from '../shared/prices';
 import { KIT, STANDARD } from './asks';
@@ -38,6 +38,7 @@ export function usePlumbingTool(host: ToolHost): ToolSession {
   const job = useMemo(() => estimate(jobTakeoff, jobInfo, book), [jobTakeoff, jobInfo, book]);
   /** What's typed belongs to the job, not to the page on screen. */
   const pageJob = useMemo(() => withoutTyped(jobInfo), [jobInfo]);
+  const countedJob = useMemo(() => countedOnly(jobInfo), [jobInfo]);
   const barOf = useCallback(
     (items: Measurement[]): string[] => barParts(estimate(takeoff([{ pageNum: 0, items, defaultHeightM, deduct }], pageJob), pageJob, book), units),
     [defaultHeightM, deduct, pageJob, book, units],
@@ -136,7 +137,7 @@ export function usePlumbingTool(host: ToolHost): ToolSession {
         </button>
       ))}
       {jobOpen && (
-        <PlumbingJobModal job={jobInfo} usage={usage} focusId={jobOpen.focusId} onChange={setJob} onClose={() => setJobOpen(null)} />
+        <PlumbingJobModal job={jobInfo} takeoff={jobTakeoff} usage={usage} focusId={jobOpen.focusId} onChange={setJob} onClose={() => setJobOpen(null)} />
       )}
       {ratesOpen && (
         <PlumbingRatesModal
@@ -158,7 +159,7 @@ export function usePlumbingTool(host: ToolHost): ToolSession {
     pageBar,
     jobBar,
     jobPrice: prices.only(job.price),
-    priceFor: (p) => prices.only(estimate(takeoff(p, jobInfo, defaultHeightM), jobInfo, book).price),
+    priceFor: (p) => prices.only(estimate(takeoff(p, countedJob, defaultHeightM), countedJob, book).price),
     prices,
     buildInvoiceLines,
     rowExtra: (m) => <PlumbingRow {...bits(m)} />,

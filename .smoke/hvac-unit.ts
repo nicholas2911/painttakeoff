@@ -261,5 +261,36 @@ for (let i = 0; i < 500 && !bad; i++) {
 }
 check('500 random jobs match a one-duct-at-a-time count', !bad, bad);
 
+// ---------- fittings counted one by one ----------
+{
+  const at = (...c: [number, number][]) => c.map(([x, y]) => ({ x, y }));
+  const cj = job({ fittingsBy: 'count' });
+  const bent = { ...run('supplyduct', 50, s24), points: at([0, 0], [25, 0], [25, 25]) };
+  // 300 sq ft on 50 ft; one elbow is 5 ft of it: 330 sq ft, 381.48 lb.
+  const e = price([bent], cj);
+  check('duct: one bend is 5 more ft of duct', near(e.metal[0].sf, 330, 1e-6) && near(e.metal[0].lb, 381.48, 1e-6), `${e.metal[0].sf} ${e.metal[0].lb}`);
+  const key = 'supplyduct|none|' + sizeKey([24, 12]);
+  const more = { ...cj, ductMore: { [key]: { elbow: 1, branch: 2, change: 1 } } };
+  // 2 elbows, 2 branches, 1 change: 10 + 6 + 3 = 19 ft.
+  check('…with typed ones: 19 ft', near(price([bent], more).metal[0].sf, 300 * (69 / 50), 1e-6));
+  check('…fewer than none is none', near(price([bent], { ...cj, ductMore: { [key]: { elbow: -9, branch: 0, change: 0 } } }).metal[0].sf, 300, 1e-6));
+  check('a riser has two elbows', near(price([], { ...cj, risers: [{ id: 'r', kind: 'supplyduct', size: [24, 12], pipe: '', ft: 20, qty: 2 }] }).metal[0].sf, (40 + 20) * 6, 1e-6));
+  // A register brings 4 ft of 6 in. round, and is a 3 ft branch.
+  const sr = price([count('SR', 2)], cj);
+  check('an item on metal duct is a branch', near(sr.metal[0].sf, (8 + 6) * (Math.PI * 6 / 12), 1e-6), sr.metal[0].sf);
+  const wrapped = price([bent], { ...cj, insul: { ...cj.insul, supplyduct: 'wrap' } });
+  check('insulation covers the fittings too', near(work(wrapped, /Wrap duct/)!.qty, 330, 1e-6));
+  const hp = { ...run('heatpipe', 30, { pipe: 'hv-h2', pair: true }), points: at([0, 0], [15, 0], [15, 15]) };
+  const pj = editPipe(cj, 'H-2', { elbow: 2, tee: 3, coupling: 1 });
+  // There and back: 2 elbows and 2 × 2 couplings.
+  const pe = price([hp], pj);
+  check('heating pipe there and back: 2 elbows, 4 couplings', line(pe, /H-2.*elbows/)!.cost === 4 && line(pe, /H-2.*couplings/)!.cost === 4 && !line(pe, /H-2.*tees/) && !line(pe, /fittings and joints/));
+  check('line sets keep their share', !!line(price([run('lineset', 30)], cj), /fittings and joints/));
+  const { fittingsBy: _b, ductMore: _d, ...before } = job();
+  const old = parseJob(JSON.stringify({ ...before, pipes: before.pipes.map(({ elbow: _e, tee: _t, coupling: _c, more: _m, ...p }) => p) }));
+  check('a job saved before this: by share, same price', old.fittingsBy === 'share' && price([run('supplyduct', 50, s24), hp], old).price === price([run('supplyduct', 50, s24), hp]).price);
+  check('a template drops what was typed', Object.keys(parseJob(jobForTemplate(JSON.stringify(more))).ductMore).length === 0);
+}
+
 console.log(fails ? `\n${fails} FAILED` : '\nALL PASS');
 if (fails) process.exitCode = 1;

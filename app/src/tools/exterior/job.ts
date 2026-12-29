@@ -58,6 +58,22 @@ export const JOB_PARTS: readonly (readonly [JobPart, string])[] = [
   ['roof', 'Roofing'],
 ];
 
+/** Roof sizes typed off a measuring service's report, for a job with no roof
+ *  plan. Areas and lengths there are already the true ones, on the slope. */
+export interface RoofReport {
+  roofs: { id: string; name: string; product: string; pitch: number; sf: number }[];
+  /** Ft of each kind of edge, for the whole roof. */
+  eave: number;
+  rake: number;
+  ridge: number;
+  hip: number;
+  valley: number;
+}
+export const noReport = (): RoofReport => ({ roofs: [], eave: 0, rake: 0, ridge: 0, hip: 0, valley: 0 });
+export const newReportRoof = (job: Pick<ExteriorJob, 'pitch' | 'report'>): RoofReport['roofs'][number] => ({
+  id: newId(), name: job.report.roofs.length ? `Roof part ${job.report.roofs.length + 1}` : 'Roof', product: '', pitch: job.pitch, sf: 0,
+});
+
 export interface ExteriorJob {
   products: ExteriorProduct[];
   /** What this job includes. Paint uses the same siding, soffit and fascia,
@@ -85,6 +101,7 @@ export interface ExteriorJob {
   vents: number;
   boots: number;
   stepFlashFt: number;
+  report: RoofReport;
 }
 
 export function starterProducts(): ExteriorProduct[] {
@@ -108,6 +125,9 @@ const HOUSE_ONLY = {
   stepFlashFt: 0,
 } as const satisfies Partial<ExteriorJob>;
 
+/** The job without the roof typed off a report: what's traced only. */
+export const withoutReport = (job: ExteriorJob): ExteriorJob => (job.report.roofs.length ? { ...job, report: noReport() } : job);
+
 export function starterJob(): ExteriorJob {
   return {
     products: starterProducts(),
@@ -122,6 +142,7 @@ export function starterJob(): ExteriorJob {
     eaveGutters: false,
     ridgeVent: false,
     ...HOUSE_ONLY,
+    report: noReport(),
   };
 }
 
@@ -148,6 +169,7 @@ export function parseJob(raw: string | null): ExteriorJob {
       ...v,
       products: Array.isArray(v.products) ? v.products : d.products,
       parts: { ...d.parts, ...v.parts },
+      report: { ...d.report, ...v.report, roofs: Array.isArray(v.report?.roofs) ? v.report.roofs : [] },
     };
   } catch {
     return d;
@@ -170,7 +192,7 @@ export function saveJob(projectId: string, job: ExteriorJob): void {
   }
 }
 
-export const jobForTemplate = (raw: string): string => JSON.stringify({ ...parseJob(raw), ...HOUSE_ONLY });
+export const jobForTemplate = (raw: string): string => JSON.stringify({ ...parseJob(raw), ...HOUSE_ONLY, report: noReport() });
 
 /** Its part of a job template, in words. */
 export function describeJob(raw: string): string | null {

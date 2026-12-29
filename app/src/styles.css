@@ -5664,6 +5664,51 @@ input[type='range'] {
 .fc-stairs input[aria-label='Stairs name'] {
   width: 150px;
 }
+.ex-report input[aria-label='Part'] {
+  width: 170px;
+}
+.proposal-doc .prop-block.ask-field {
+  min-width: 130px;
+  margin: 0 0 0 -7px;
+  padding: 0 6px;
+  font-weight: 700;
+}
+.ex-report ~ .tool,
+.ex-report-edges ~ .tool {
+  margin-bottom: 14px;
+}
+.ask-show {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+}
+.ask-reply td:first-child {
+  width: 34%;
+}
+.ask-reply td {
+  height: 34px;
+  border-bottom: 1px solid #cfc8b8;
+}
+.fit-by .pb-field {
+  display: inline-flex;
+  gap: 10px;
+}
+.fit-table td input {
+  width: 62px;
+}
+.fit-table .fit-n {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.ex-report-edges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 22px;
+  margin: 8px 0;
+}
+.ex-report-edges .pb-field {
+  gap: 8px;
+}
 .roll-pictures {
   display: flex;
   flex-wrap: wrap;

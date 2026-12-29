@@ -6,6 +6,7 @@ import {
   ICE_RULES,
   JOB_PARTS,
   newProduct,
+  newReportRoof,
   ROOF_KINDS,
   SIDING_KINDS,
   type ExteriorJob,
@@ -13,6 +14,7 @@ import {
   type IceRule,
   type ProductKind,
   type ProductUse,
+  type RoofReport,
 } from '../job';
 import type { ExteriorPriceBook } from '../priceBook';
 
@@ -194,6 +196,11 @@ export default function ExteriorJobModal(props: {
     );
   };
 
+  const { report } = job;
+  const setReport = (patch: Partial<RoofReport>) => set({ report: { ...report, ...patch } });
+  const setRoof = (id: string, patch: Partial<RoofReport['roofs'][number]>) => setReport({ roofs: report.roofs.map((r) => (r.id === id ? { ...r, ...patch } : r)) });
+  const roofing = job.products.filter((p) => p.use === 'roof');
+
   const corners = (n: number) => `${n} on the plan`;
 
   return (
@@ -220,6 +227,66 @@ export default function ExteriorJobModal(props: {
         {table('roof')}
         <button className="tool" onClick={() => set({ products: [...job.products, newProduct(job.products, 'roof')] })}>
           + Add roofing
+        </button>
+
+        <div className="fc-sub">Roof from a report — no roof plan? Type the sizes off a roof measuring report. Don’t trace the same roof too</div>
+        {report.roofs.length > 0 && (
+          <>
+            <table className="pc-table wt-table fc-table ex-report" aria-label="Roof from a report">
+              <thead>
+                <tr>
+                  <th>Part</th>
+                  <th>Roofing</th>
+                  <th title="Inches of rise per 12. One line for each pitch in the report">Pitch</th>
+                  <th title="The area in the report, on the slope. One square is 100 sq ft">Area</th>
+                  <th aria-label="Delete" />
+                </tr>
+              </thead>
+              <tbody>
+                {report.roofs.map((r) => (
+                  <tr key={r.id}>
+                    <td>
+                      <input aria-label="Part" value={r.name} onChange={(e) => setRoof(r.id, { name: e.target.value })} />
+                    </td>
+                    <td>
+                      <select aria-label="Roofing" value={roofing.some((p) => p.id === r.product) ? r.product : (roofing[0]?.id ?? '')} onChange={(e) => setRoof(r.id, { product: e.target.value })}>
+                        {roofing.map((p) => (
+                          <option key={p.id} value={p.id}>
+                            {p.code} {p.name}
+                          </option>
+                        ))}
+                      </select>
+                    </td>
+                    <td>
+                      <div className="wt-inches">
+                        <NumberBox aria-label="Report pitch" value={r.pitch} format={two} accept={(x) => x >= 0 && x <= 24} onChange={(pitch) => setRoof(r.id, { pitch })} />
+                        <span>/12</span>
+                      </div>
+                    </td>
+                    <td>
+                      <div className="wt-inches">
+                        <NumberBox aria-label="Report area" value={r.sf} format={two} accept={(x) => x >= 0} onChange={(sf) => setRoof(r.id, { sf })} />
+                        <span>sq ft</span>
+                      </div>
+                    </td>
+                    <td>
+                      <button className="pc-delete" aria-label={`Delete ${r.name || 'roof part'}`} title="Delete" onClick={() => setReport({ roofs: report.roofs.filter((x) => x.id !== r.id) })}>
+                        ×
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <div className="ex-report-edges" role="group" aria-label="Edges in the report">
+              {([['eave', 'Eaves (ft)'], ['rake', 'Rakes (ft)'], ['ridge', 'Ridges (ft)'], ['hip', 'Hips (ft)'], ['valley', 'Valleys (ft)']] as const).map(([k, label]) => (
+                <Num key={k} label={label} value={report[k]} onChange={(v) => setReport({ [k]: v })} />
+              ))}
+            </div>
+          </>
+        )}
+        <button className="tool" disabled={!roofing.length} onClick={() => setReport({ roofs: [...report.roofs, newReportRoof(job)] })}>
+          {report.roofs.length ? '+ Add another pitch' : '+ Type sizes from a report'}
         </button>
 
         <div className="pb-grid ex-grid">

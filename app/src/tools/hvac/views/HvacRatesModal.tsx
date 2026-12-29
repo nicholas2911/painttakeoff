@@ -20,6 +20,11 @@ export const GROUPS: readonly RateGroup[] = [
     ['duct.roundLbHr', 'Hang round (lb per hour)', 'by'],
     ['duct.sealer', 'Sealer, screws, tape ($/sq ft)'],
   ]],
+  ['Duct fittings, when you count each one', [
+    ['duct.elbowFt', 'An elbow is as much work as (ft of its duct)', 'by'],
+    ['duct.branchFt', 'A branch (ft of its duct)', 'by'],
+    ['duct.changeFt', 'A size change (ft of its duct)', 'by'],
+  ]],
   ['Rectangular duct: widest side for each gauge (in.)', [
     ['gauge.rect.g26', '26 ga, up to'],
     ['gauge.rect.g24', '24 ga, up to'],

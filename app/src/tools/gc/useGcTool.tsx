@@ -7,7 +7,7 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react
 import type { ToolHost, ToolSession } from '../types';
 import type { InvoiceLine } from '../../invoice/invoiceModel';
 import { formatArea, formatLength } from '../../measure/units';
-import { loadBid, saveBid, starterBid, type Bid } from './bid';
+import { loadBid, saveBid, starterBid, type Bid, type SubLine } from './bid';
 import { priceBid, quantities, waitingTrades, type Quantities } from './price';
 import { GC_BOOK_KEY, GC_DEFAULTS, loadGcPriceBook, saveGcPriceBook } from './priceBook';
 import type { Ask } from '../shared/mine';
@@ -18,6 +18,7 @@ import CrewSheet from '../shared/CrewSheet';
 import { measurementsSheet, saveWorkbook } from '../shared/excel';
 import { bidSheets } from './excel';
 import { ownQty, ownUnit } from './price';
+import AskSheet from './views/AskSheet';
 import BidSheet from './views/BidSheet';
 import ClientBid from './views/ClientBid';
 import GcRatesModal from './views/GcRatesModal';
@@ -46,6 +47,7 @@ export function useGcTool(host: ToolHost): ToolSession {
   const [sheetOpen, setSheetOpen] = useState(false);
   const [clientOpen, setClientOpen] = useState(false);
   const [crewOpen, setCrewOpen] = useState(false);
+  const [askSub, setAskSub] = useState<string | null>(null);
   const [ratesOpen, setRatesOpen] = useState(false);
   const [asking, setAsking] = useState(false);
 
@@ -136,6 +138,7 @@ export function useGcTool(host: ToolHost): ToolSession {
     setSheetOpen(false);
     setClientOpen(false);
     setCrewOpen(false);
+    setAskSub(null);
   }, []);
   const openRates = useCallback(() => setRatesOpen(true), []);
   const keys = useMemo(() => ({ q: openBid }), [openBid]);
@@ -147,6 +150,7 @@ export function useGcTool(host: ToolHost): ToolSession {
     const qty = ownQty(l, jobQty, bid.weeks);
     return qty > 0 ? [{ task: l.name.trim() || 'Own work', qty, unit: ownUnit(l), hours: 0 }] : [];
   });
+  const asked = bid.lines.find((l): l is SubLine => l.kind === 'sub' && l.id === askSub);
   const excel = () => {
     saveWorkbook(fileName('gc-bid', 'xlsx'), [...bidSheets(projectName, bid, priced), measurementsSheet(quotePages, host.pageLabelOf)]);
     host.showToast('Excel file saved to your Downloads.');
@@ -173,6 +177,7 @@ export function useGcTool(host: ToolHost): ToolSession {
           onOpenRates={openRates}
           onOpenClientBid={() => setClientOpen(true)}
           onExcel={excel}
+          onAskSub={setAskSub}
           onOpenCrew={crewTasks.length ? () => setCrewOpen(true) : undefined}
           onCreateInvoice={host.onCreateInvoice}
           onClose={closeBid}
@@ -189,6 +194,15 @@ export function useGcTool(host: ToolHost): ToolSession {
           items={[]}
           backLabel="Back to the bid"
           onBack={() => setCrewOpen(false)}
+        />
+      )}
+      {asked && (
+        <AskSheet
+          line={asked}
+          projectName={projectName}
+          quantities={jobQty}
+          onChange={(ask) => setBid({ ...bid, lines: bid.lines.map((l) => (l.id === asked.id ? { ...asked, ask } : l)) })}
+          onBack={() => setAskSub(null)}
         />
       )}
       {ready && clientOpen && (

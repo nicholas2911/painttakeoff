@@ -4,6 +4,7 @@
  * options, plus this job's markup and wording. Saved per project.
  */
 import { newId } from '../../measure/measureStore';
+import { tidyAsk, type SubAsk } from './ask';
 import { GC_DEFAULTS, type ProfitAs, type RateKey } from './priceBook';
 
 /** Where a line sits in the bid, in building order. */
@@ -106,6 +107,8 @@ export interface SubLine extends LineBase {
   quotes: SubQuote[];
   /** The quote carried; null = the lowest. */
   chosen: string | null;
+  /** The sheet that asks for quotes, once it's been changed. */
+  ask?: SubAsk;
 }
 
 export type BidLine = OwnLine | AllowanceLine | SubLine;
@@ -261,9 +264,11 @@ function tidyLine(raw: unknown): BidLine | null {
         plug: num(q?.plug, 0),
       }),
     );
+    const ask = tidyAsk(r.ask);
     return {
       ...base,
       kind: 'sub',
+      ...(ask ? { ask } : {}),
       ...(r.tradeOf ? { tradeOf: r.tradeOf } : {}),
       budget: num(r.budget, 0),
       quotes,
@@ -327,7 +332,7 @@ export function bidForTemplate(raw: string): string {
   if (!b) return raw;
   return JSON.stringify({
     ...b,
-    lines: b.lines.map((l) => (l.kind === 'sub' ? { ...l, budget: 0, quotes: [], chosen: null } : l)),
+    lines: b.lines.map((l) => (l.kind === 'sub' ? { ...l, budget: 0, quotes: [], chosen: null, ...(l.ask ? { ask: { ...l.ask, to: '', due: '' } } : {}) } : l)),
   });
 }
 

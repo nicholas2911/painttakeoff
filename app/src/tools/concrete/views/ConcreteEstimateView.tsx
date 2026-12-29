@@ -1,6 +1,7 @@
 import EstimateDoc, { Warn } from '../../shared/EstimateDoc';
 import { whole } from '../../shared/lines';
-import { concreteWarnings, mixOf, volume, type Estimate, type Takeoff } from '../estimate';
+import { BAR_FT, concreteWarnings, mixOf, volume, type Estimate, type Takeoff } from '../estimate';
+import { cutLength } from '../cuts';
 import type { ConcreteJob } from '../job';
 
 const inch = (x: number) => String(Math.round(x * 100) / 100);
@@ -52,6 +53,11 @@ export default function ConcreteEstimateView(props: {
         <>
           {concreteWarnings(t, job).map((w) => (
             <Warn key={w}>{w}</Warn>
+          ))}
+          {e.steel.filter((s) => s.cut > s.order).map((s) => (
+            <Warn key={s.size}>
+              Rebar {s.size}: cutting the list takes about {whole(s.cut)} bars, and this price orders {whole(s.order)}. Raise the rebar waste in Rates if you need more.
+            </Warn>
           ))}
           {hasWork && job.other > 0 && (
             <Warn>Digging, backfill and hauling aren’t in this price unless they’re in Other costs. Tell the client which.</Warn>
@@ -141,6 +147,8 @@ export default function ConcreteEstimateView(props: {
                 <th>Size</th>
                 <th className="inv-right">Length, overlaps included</th>
                 <th className="inv-right">Weight</th>
+                <th className="inv-right">{BAR_FT} ft bars ordered</th>
+                <th className="inv-right">Bars to cut the list</th>
               </tr>
             </thead>
             <tbody>
@@ -149,10 +157,35 @@ export default function ConcreteEstimateView(props: {
                   <td>{s.size}</td>
                   <td className="inv-right">{ft(s.ft)}</td>
                   <td className="inv-right">{whole(s.kg)} kg</td>
+                  <td className="inv-right">{whole(s.order)}</td>
+                  <td className="inv-right">{whole(s.cut)}</td>
                 </tr>
               ))}
             </tbody>
           </table>
+
+          <h3 className="prop-h">Rebar cut list</h3>
+          <table className="inv-table we-table" aria-label="Rebar cut list">
+            <thead>
+              <tr>
+                <th>Size</th>
+                <th>Where</th>
+                <th className="inv-right">Length</th>
+                <th className="inv-right">Pieces</th>
+              </tr>
+            </thead>
+            <tbody>
+              {e.cuts.map((c) => (
+                <tr key={`${c.size}|${c.where}|${c.inches}`}>
+                  <td>{c.size}</td>
+                  <td>{c.where}</td>
+                  <td className="inv-right">{c.inches ? cutLength(c.inches) : `${BAR_FT}′, cut to fit`}</td>
+                  <td className="inv-right">{whole(c.n)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p className="we-note">Straight pieces, before bending, with overlaps where a run is longer than one bar. Check spacing, hooks and bends against the structural drawings.</p>
         </>
       )}
 

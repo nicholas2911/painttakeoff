@@ -1,6 +1,7 @@
 /* General Contractor bid maths (tools/gc).
  *   node gc-unit.mjs
  * Expected numbers are worked by hand from the starting rates. */
+import { askRows, defaultAsk, tidyAsk } from '../app/src/tools/gc/ask';
 import {
   bidForTemplate, describeBid, GC_BID_PREFIX, newAllowance, newOwnLine, newSub, parseBid, starterBid, type Bid, type SubLine,
 } from '../app/src/tools/gc/bid';
@@ -165,6 +166,20 @@ check('one Floor, shared with Flooring', choiceDef('floor')?.group === 'floors' 
 setToolsInUse(TOOLS);
 check('its work has its own list section', sectionOf(demo)?.label === 'Own work' && listSections().filter((s) => s.id === 'floors').length === 1);
 check('card line: what comes out', gcTool.projectCardLine!([{ items: [demo, strip], deduct: true }] as never, 8 * M, 'imperial') === '90 sq ft to tear out', String(gcTool.projectCardLine!([{ items: [demo, strip], deduct: true }] as never, 8 * M, 'imperial')));
+
+// ---------- asking a sub for a quote ----------
+{
+  const q = { floor: 1200.4, walls: 0, wallft: 0, ceiling: 900, around: 140, doors: 6, windows: 0, demowall: 0, strip: 0, cabinets: 0 };
+  const sub = { ...newSub(), name: 'Tile', phase: 'flooring', budget: 5000, ask: { ...defaultAsk(), to: 'Best Floors', due: 'Friday', message: 'Hi' } } as SubLine;
+  const on = (l: SubLine) => askRows(l, q).filter((r) => r.on).map((r) => `${r.id} ${r.qty}`).join();
+  check('a request shows what fits the work, and only what the plan has', on(sub) === 'floor 1200,around 140', on(sub));
+  check('…or what was ticked', on({ ...sub, ask: { ...sub.ask!, show: ['doors'] } }) === 'doors 6');
+  const bid = { ...starterBid([]), lines: [sub] } as Bid;
+  const back = (parseBid(JSON.stringify(bid))!.lines[0] as SubLine).ask!;
+  check('a request survives saving; junk doesn’t', back.to === 'Best Floors' && back.message === 'Hi' && back.include.length === 4 && tidyAsk('x') === undefined && tidyAsk({ include: [1], show: ['zz'] })!.include.length === 0 && tidyAsk({ show: ['zz'] })!.show!.length === 0);
+  const t = (parseBid(gcTool.forTemplate!(GC_BID_PREFIX, JSON.stringify(bid)))!.lines[0] as SubLine).ask!;
+  check('a template keeps the wording, not the company or the day', t.to === '' && t.due === '' && t.message === 'Hi');
+}
 
 console.log(fails ? `\n${fails} FAILED` : '\nALL PASS');
 if (fails) process.exitCode = 1;

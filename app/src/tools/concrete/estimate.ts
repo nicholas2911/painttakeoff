@@ -17,6 +17,8 @@
  *    length overlap by the book's lap. In a slab of any shape, two layers
  *    of bars run 2 × area ÷ spacing + half the perimeter, which is exact
  *    for a rectangle; saw cuts run 2 × area ÷ spacing − half the perimeter.
+ *  - Every bar is also a line on the cut list (cuts.ts). Slab bars, and the
+ *    bars of a wall face with no length, are listed as whole bars to fit.
  *  - Concrete is ordered to the next quarter, for each scope and mix. The
  *    small-load charge is for each pour: footings with pads, walls, slabs.
  *  - Core fill per ft comes from the block association's table for 6, 8,
@@ -27,6 +29,7 @@ import type { ToolPage } from '../types';
 import { mat, per, priceScope, round2, totalScopes, up, whole, type LabourLine, type MaterialLine, type Scope as AnyScope, type Totals } from '../shared/lines';
 import { countedElsewhere } from '../shared/counts';
 import { openingSizeFt } from '../shared/openings';
+import { addCut, barsFor, sortCuts, type Cut } from './cuts';
 import type { ConcretePriceBook } from './priceBook';
 import {
   BARS, BAR_SIZES, choiceIn, padOf, typeIdOf, typeOf,
@@ -57,6 +60,7 @@ interface PouredRow<T> extends Row<T> {
   formSF: number;
   /** Feet of bar by size, overlaps included, no waste. */
   steel: Steel;
+  cuts: Cut[];
 }
 export interface FootingRow extends PouredRow<FootingType> {
   /** Feet of it that came from walls set to stand on it. */
@@ -80,6 +84,7 @@ export interface UnitRow extends Row<UnitType> {
   beamFt: number;
   groutM3: number;
   steel: Steel;
+  cuts: Cut[];
   openings: number;
   lintelFt: number;
 }
@@ -144,8 +149,22 @@ export function takeoff(pages: readonly ToolPage[], job: ConcreteJob, book: Pick
     map.set(type.id, row);
     return row;
   };
-  const poured = () => ({ m3: 0, formSF: 0, steel: {} as Steel });
-  const bar = (ft: number, size: BarSize) => barFt(ft, size, book.lapDia);
+  const poured = () => ({ m3: 0, formSF: 0, steel: {} as Steel, cuts: [] as Cut[] });
+  /** `n` bars this long; one longer than a 20 ft length is several, lapped. */
+  const bars = (row: { type: { code: string }; steel: Steel; cuts: Cut[] }, size: BarSize, n: number, ft: number, what: string) => {
+    if (n <= 0 || ft <= 0) return;
+    const total = barFt(ft, size, book.lapDia);
+    addSteel(row.steel, size, n * total);
+    const cut = (inches: number, k: number) => addCut(row.cuts, { size, where: `${row.type.code} ${what}`, inches, n: k });
+    const whole20 = up(total / BAR_FT) - 1;
+    cut(BAR_FT * 12, n * whole20);
+    cut(up((total - whole20 * BAR_FT) * 12), n);
+  };
+  /** Bar known only by its total length. */
+  const loose = (row: { type: { code: string }; steel: Steel; cuts: Cut[] }, size: BarSize, ft: number, what: string) => {
+    addSteel(row.steel, size, ft);
+    addCut(row.cuts, { size, where: `${row.type.code} ${what}`, inches: 0, n: ft / BAR_FT });
+  };
   let traced = false;
   let under = false;
 
@@ -157,10 +176,10 @@ export function takeoff(pages: readonly ToolPage[], job: ConcreteJob, book: Pick
     if (wall) row.underFt += ft;
     row.m3 += ft * (type.widthIn / 12) * (type.depthIn / 12) * M3_PER_CF;
     if (type.forms) row.formSF += (2 * ft * type.depthIn) / 12;
-    addSteel(row.steel, type.bar, type.bars * bar(ft, type.bar));
+    bars(row, type.bar, type.bars, ft, 'along');
     // Short bars stop 3 in. from each side.
-    addSteel(row.steel, type.bar, barsAlong(ft, type.crossIn) * Math.max(0, type.widthIn - 6) / 12);
-    addSteel(row.steel, type.bar, barsAlong(ft, type.dowelIn) * book.dowelFt);
+    bars(row, type.bar, barsAlong(ft, type.crossIn), (type.widthIn - 6) / 12, 'across');
+    bars(row, type.bar, barsAlong(ft, type.dowelIn), book.dowelFt, 'dowels');
   };
   /** The footing a wall type stands on. */
   const standOn = (id: string, ft: number) => {
@@ -178,10 +197,12 @@ export function takeoff(pages: readonly ToolPage[], job: ConcreteJob, book: Pick
     row.m3 += n * (round ? (Math.PI / 4) * l * l : l * w) * h * M3_PER_CF;
     if (type.forms === 'form') row.formSF += n * around * h;
     if (type.forms === 'tube') row.tubeFt += n * h;
-    const flat = type.eachWay * (Math.max(0, l - 0.5) + Math.max(0, w - 0.5));
     // A tie goes round 2 in. inside the face, plus 8 in. of hooks.
     const tie = Math.max(0, around - (round ? (Math.PI * 4) / 12 : 16 / 12)) + 8 / 12;
-    addSteel(row.steel, type.bar, n * (flat + type.upright * bar(h, type.bar) + (type.upright > 0 ? barsAlong(h, type.tieIn) * tie : 0)));
+    bars(row, type.bar, n * type.eachWay, l - 0.5, 'flat');
+    bars(row, type.bar, n * type.eachWay, w - 0.5, 'flat');
+    bars(row, type.bar, n * type.upright, h, 'upright');
+    if (type.upright > 0) bars(row, type.bar, n * barsAlong(h, type.tieIn), tie, 'ties, before bending');
     return row;
   };
 
@@ -240,7 +261,7 @@ export function takeoff(pages: readonly ToolPage[], job: ConcreteJob, book: Pick
           const lap = Math.min(lapFt(type.bar, book.lapDia), BAR_FT / 2);
           // One bar crosses most small slabs; big ones overlap every length.
           const laps = Math.sqrt(shapeSF) > BAR_FT ? BAR_FT / (BAR_FT - lap) : 1;
-          addSteel(row.steel, type.bar, ((2 * shapeSF * 12) / type.barIn + roundFt / 2) * laps);
+          loose(row, type.bar, ((2 * shapeSF * 12) / type.barIn + roundFt / 2) * laps, 'both ways');
         }
         if (type.jointFt > 0) {
           // Cuts across and along, for the rectangle with this area and edge.
@@ -276,12 +297,12 @@ export function takeoff(pages: readonly ToolPage[], job: ConcreteJob, book: Pick
         size(row);
         row.m3 += netSF * (type.thickIn / 12) * M3_PER_CF;
         row.formSF += 2 * grossSF;
-        addSteel(row.steel, type.bar, type.mats * barsAlong(runFt, type.vertIn) * bar(highFt, type.bar));
-        addSteel(row.steel, type.bar, type.mats * barsAlong(highFt, type.horizIn) * bar(runFt, type.bar));
+        bars(row, type.bar, type.mats * barsAlong(runFt, type.vertIn), highFt, 'upright');
+        bars(row, type.bar, type.mats * barsAlong(highFt, type.horizIn), runFt, 'level');
         row.anchors += barsAlong(runFt, type.anchorFt * 12);
         standOn(type.footing, runFt);
       } else if ('perSqFt' in type) {
-        const row = rowOf<UnitType, UnitRow>(units, type, { units: 0, coreFt: 0, beamFt: 0, groutM3: 0, steel: {}, openings: 0, lintelFt: 0 });
+        const row = rowOf<UnitType, UnitRow>(units, type, { units: 0, coreFt: 0, beamFt: 0, groutM3: 0, steel: {}, cuts: [], openings: 0, lintelFt: 0 });
         size(row);
         row.units += netSF * type.perSqFt;
         if (type.kind === 'block') {
@@ -292,8 +313,9 @@ export function takeoff(pages: readonly ToolPage[], job: ConcreteJob, book: Pick
           row.coreFt += coreFt;
           row.beamFt += beamFt;
           row.groutM3 += (coreFt * core + beamFt * beam) * M3_PER_CF;
-          addSteel(row.steel, type.bar, m.kind === 'length' && coreFt > 0 ? barsAlong(runFt, type.coreIn) * bar(highFt, type.bar) : coreFt);
-          addSteel(row.steel, type.bar, 2 * type.beams * bar(runFt, type.bar));
+          if (m.kind === 'length' && coreFt > 0) bars(row, type.bar, barsAlong(runFt, type.coreIn), highFt, 'upright');
+          else if (coreFt > 0) loose(row, type.bar, coreFt, 'upright');
+          bars(row, type.bar, 2 * type.beams, runFt, 'level');
         }
         row.openings += on.length;
         // 8 in. of bearing at each end.
@@ -337,7 +359,8 @@ export interface Estimate extends Totals {
   /** Pours that pay a small-load charge. */
   small: { pour: string; m3: number; fee: number }[];
   /** All steel, by size: feet before waste, and weight. */
-  steel: { size: BarSize; ft: number; kg: number }[];
+  steel: { size: BarSize; ft: number; kg: number; /** 20 ft lengths ordered, and what the cut list takes. */ order: number; cut: number }[];
+  cuts: Cut[];
   /** For the totals bar: concrete in place, and masonry. */
   concreteM3: number;
   masonrySF: number;
@@ -378,6 +401,7 @@ export function estimate(t: Takeoff, job: ConcreteJob, book: ConcretePriceBook):
   const scopes: Scope[] = [];
   const orders: Order[] = [];
   const steelFt: Steel = {};
+  const ordered: Steel = {};
   const add = (id: ScopeId, name: string, qty: string, m: MaterialLine[], l: LabourLine[]) => {
     const s = priceScope(id, name, qty, m, l, book.markup);
     if (s) scopes.push(s);
@@ -407,7 +431,9 @@ export function estimate(t: Takeoff, job: ConcreteJob, book: ConcretePriceBook):
       if (ft <= 0) continue;
       addSteel(steelFt, size, ft);
       kg += kgOf(size, ft);
-      m.push(mat(`Rebar ${size}, ${BAR_FT} ft`, up((ft * (1 + book.waste.steel)) / BAR_FT), 'pcs', round2(kgOf(size, BAR_FT) * book.steelKg)));
+      const lengths = up((ft * (1 + book.waste.steel)) / BAR_FT);
+      ordered[size] = (ordered[size] ?? 0) + lengths;
+      m.push(mat(`Rebar ${size}, ${BAR_FT} ft`, lengths, 'pcs', round2(kgOf(size, BAR_FT) * book.steelKg)));
     }
     return { m, l: [tie(`Place rebar: ${where}`, kg, 'kg', book.steelKgHr)] };
   };
@@ -532,12 +558,14 @@ export function estimate(t: Takeoff, job: ConcreteJob, book: ConcretePriceBook):
       ], []);
   }
 
+  const cuts = sortCuts([...t.footings, ...t.pads, ...t.walls, ...t.slabs, ...t.units].flatMap((r) => r.cuts));
   return {
     scopes,
     ...totalScopes(scopes),
     orders,
     small,
-    steel: BAR_SIZES.flatMap((size) => (steelFt[size] ? [{ size, ft: steelFt[size]!, kg: kgOf(size, steelFt[size]!) }] : [])),
+    steel: BAR_SIZES.flatMap((size) => (steelFt[size] ? [{ size, ft: steelFt[size]!, kg: kgOf(size, steelFt[size]!), order: ordered[size] ?? 0, cut: barsFor(cuts, size, BAR_FT * 12) }] : [])),
+    cuts,
     concreteM3: sum([...t.footings, ...t.walls, ...t.slabs, ...t.pads], (r) => r.m3),
     masonrySF: sum(t.units, (r) => r.netSF),
   };

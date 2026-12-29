@@ -7,6 +7,7 @@ import type { CountMeasurement, Measurement } from '../../measure/measureStore';
 import { newId } from '../../measure/measureStore';
 import type { ThemeColor } from '../types';
 import { linkedLabel } from '../shared/counts';
+import { fitPrices, noFits, type FitPrices, type FittingsBy } from '../shared/fittings';
 import type { PlumbingChoice } from './choices';
 
 export type FixtureGroup = 'fixture' | 'outlet' | 'equipment';
@@ -74,7 +75,7 @@ export const PIPE_USES: readonly (readonly [PipeUse, string])[] = [
   ['gas', 'Gas'],
 ];
 
-export interface PipeType {
+export interface PipeType extends FitPrices {
   id: string;
   code: string;
   name: string;
@@ -83,7 +84,8 @@ export interface PipeType {
   price: number;
   /** Comes in lengths this long, ft; 0 = bought by the foot (coils). */
   stockFt: number;
-  /** Fittings, glue and joints, as a share of the pipe's cost. */
+  /** Fittings, glue and joints, as a share of the pipe's cost. Used unless
+   *  the job counts each one (then: $ for an elbow, a tee, a coupling). */
   fittings: number;
   /** Ft per worker-hour, its fittings and hangers included. */
   ftHr: number;
@@ -114,6 +116,7 @@ export interface PlumbingJob {
   fixtures: Fixture[];
   pipes: PipeType[];
   risers: Riser[];
+  fittingsBy: FittingsBy;
   /** The pipe a run uses until it has its own, by kind. */
   usual: Record<PlumbingChoice, string>;
   condition: Condition;
@@ -158,24 +161,24 @@ export function starterFixtures(): Fixture[] {
   ];
 }
 
-const pipe = (id: string, code: string, name: string, use: PipeUse, price: number, stockFt: number, fittings: number, ftHr: number): PipeType => ({
-  id: `pl-${id}`, code, name, use, price, stockFt, fittings, ftHr, avgFt: null,
+const pipe = (id: string, code: string, name: string, use: PipeUse, price: number, stockFt: number, fittings: number, ftHr: number, each: [number, number, number] = [0, 0, 0]): PipeType => ({
+  id: `pl-${id}`, code, name, use, price, stockFt, fittings, ftHr, avgFt: null, ...fitPrices(...each),
 });
 
 export function starterPipes(): PipeType[] {
   return [
-    pipe('p1', 'P-1', '½ in. PEX', 'water', 0.45, 0, 0.9, 45),
-    pipe('p2', 'P-2', '¾ in. PEX', 'water', 0.8, 0, 0.8, 38),
-    pipe('p3', 'P-3', '1 in. PEX', 'water', 1.4, 0, 0.8, 30),
-    pipe('p4', 'P-4', '¾ in. copper, type L', 'water', 6.5, 12, 0.5, 16),
-    pipe('d1', 'D-1', '1½ in. ABS', 'dwv', 2.2, 12, 1, 20),
-    pipe('d2', 'D-2', '2 in. ABS', 'dwv', 2.9, 12, 1, 18),
-    pipe('d3', 'D-3', '3 in. ABS', 'dwv', 5, 12, 0.9, 13),
-    pipe('d4', 'D-4', '4 in. ABS', 'dwv', 7.5, 12, 0.9, 10),
-    pipe('u1', 'U-1', '3 in. PVC, buried', 'buried', 4.5, 10, 0.6, 18),
-    pipe('u2', 'U-2', '4 in. PVC, buried', 'buried', 5.5, 10, 0.6, 15),
-    pipe('g1', 'G-1', '½ in. gas pipe', 'gas', 3, 0, 0.6, 14),
-    pipe('g2', 'G-2', '¾ in. gas pipe', 'gas', 3.9, 0, 0.6, 12),
+    pipe('p1', 'P-1', '½ in. PEX', 'water', 0.45, 0, 0.9, 45, [1.5, 2.25, 1]),
+    pipe('p2', 'P-2', '¾ in. PEX', 'water', 0.8, 0, 0.8, 38, [2.5, 3.5, 1.75]),
+    pipe('p3', 'P-3', '1 in. PEX', 'water', 1.4, 0, 0.8, 30, [4.5, 6, 3]),
+    pipe('p4', 'P-4', '¾ in. copper, type L', 'water', 6.5, 12, 0.5, 16, [2.75, 5, 1.75]),
+    pipe('d1', 'D-1', '1½ in. ABS', 'dwv', 2.2, 12, 1, 20, [3, 4.5, 1.75]),
+    pipe('d2', 'D-2', '2 in. ABS', 'dwv', 2.9, 12, 1, 18, [4, 6, 2.25]),
+    pipe('d3', 'D-3', '3 in. ABS', 'dwv', 5, 12, 0.9, 13, [8, 13, 5]),
+    pipe('d4', 'D-4', '4 in. ABS', 'dwv', 7.5, 12, 0.9, 10, [14, 22, 8]),
+    pipe('u1', 'U-1', '3 in. PVC, buried', 'buried', 4.5, 10, 0.6, 18, [8, 13, 5]),
+    pipe('u2', 'U-2', '4 in. PVC, buried', 'buried', 5.5, 10, 0.6, 15, [12, 19, 7]),
+    pipe('g1', 'G-1', '½ in. gas pipe', 'gas', 3, 0, 0.6, 14, [2.5, 3.5, 2]),
+    pipe('g2', 'G-2', '¾ in. gas pipe', 'gas', 3.9, 0, 0.6, 12, [3.5, 4.5, 2.75]),
   ];
 }
 
@@ -184,6 +187,7 @@ export function starterJob(): PlumbingJob {
     fixtures: starterFixtures(),
     pipes: starterPipes(),
     risers: [],
+    fittingsBy: 'share',
     usual: { coldwater: 'pl-p1', hotwater: 'pl-p1', drain: D3, vent: D1, underslab: 'pl-u2', gaspipe: 'pl-g1' },
     condition: 'normal',
     waterFrom: 'below',
@@ -224,7 +228,7 @@ export function parseJob(raw: string | null): PlumbingJob {
       ...d,
       ...v,
       fixtures: Array.isArray(v.fixtures) ? v.fixtures : d.fixtures,
-      pipes: Array.isArray(v.pipes) ? v.pipes : d.pipes,
+      pipes: Array.isArray(v.pipes) ? v.pipes.map((p) => ({ ...fitPrices(), ...p })) : d.pipes,
       risers: Array.isArray(v.risers) ? v.risers : d.risers,
       usual: { ...d.usual, ...(v.usual ?? {}) },
     };
@@ -249,9 +253,12 @@ export function saveJob(projectId: string, job: PlumbingJob): void {
   }
 }
 
+/** The job with only the fittings the plan shows. */
+export const countedOnly = (job: PlumbingJob): PlumbingJob => ({ ...job, pipes: job.pipes.map((p) => ({ ...p, more: noFits() })) });
+
 /** The job without what was typed for this one building. */
 export function withoutTyped(job: PlumbingJob): PlumbingJob {
-  return { ...job, fixtures: job.fixtures.map((f) => ({ ...f, extra: 0 })), risers: [], permit: 0, other: 0 };
+  return { ...countedOnly(job), fixtures: job.fixtures.map((f) => ({ ...f, extra: 0 })), risers: [], permit: 0, other: 0 };
 }
 
 export const jobForTemplate = (raw: string): string => JSON.stringify(withoutTyped(parseJob(raw)));

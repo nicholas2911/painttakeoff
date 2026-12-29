@@ -1,6 +1,7 @@
 /* Concrete & Masonry tool maths (tools/concrete).
  *   node concrete-unit.mjs
  * Expected numbers are worked by hand from the starting price book. */
+import { barsFor, cutLength } from '../app/src/tools/concrete/cuts';
 import { barFt, barsAlong, concreteWarnings, coreCF, estimate, lapFt, smallLoad, takeoff, volume } from '../app/src/tools/concrete/estimate';
 import { CONCRETE_DEFAULTS, loadConcretePriceBook, saveConcretePriceBook } from '../app/src/tools/concrete/priceBook';
 import {
@@ -316,6 +317,15 @@ for (let i = 0; i < 500 && !bad; i++) {
   say('units', all(t.units, 'units'), units);
   say('masonry', e.masonrySF, masonry);
   say('core fill', all(t.units, 'groutM3'), grout);
+  // The cut list is the same steel, each piece rounded up to an inch.
+  for (const s of e.steel) {
+    const list = e.cuts.filter((c) => c.size === s.size);
+    const ft = list.reduce((x, c) => x + c.n * (c.inches ? c.inches / 12 : 20), 0);
+    const slack = list.reduce((x, c) => x + (c.inches ? c.n / 12 : 20), 0);
+    if (ft < s.ft - 1e-6 || ft > s.ft + slack + 1e-6) bad ||= `job ${i}: cut list ${s.size} ${ft} ft vs ${s.ft}`;
+    if (s.cut * 20 < s.ft - 1e-6 || s.cut > list.reduce((x, c) => x + c.n, 0)) bad ||= `job ${i}: ${s.cut} bars for ${s.ft} ft`;
+  }
+  if (e.cuts.some((c) => c.inches > 240 || !Number.isInteger(c.n) || c.n <= 0)) bad ||= `job ${i}: a piece that can’t be cut`;
   for (const size of new Set([...Object.keys(steel), ...e.steel.map((s) => s.size)])) say(`steel ${size}`, e.steel.find((s) => s.size === size)?.ft ?? 0, steel[size] ?? 0);
   const cents = (x: number) => Math.round(x * 100);
   if (cents(e.price) !== e.scopes.reduce((s, x) => s + cents(x.price), 0)) bad ||= `job ${i}: price ≠ scopes`;
@@ -324,6 +334,18 @@ for (let i = 0; i < 500 && !bad; i++) {
   if (e.orders.some((o) => o.orderM3 < o.m3)) bad ||= `job ${i}: too little ordered`;
 }
 check('500 random jobs match a bar-by-bar count', !bad, bad);
+
+// ---------- the cut list ----------
+{
+  const cut = (inches: number, n: number, where = 'x') => ({ size: '15M' as const, where, inches, n });
+  check('bars to cut: 3 of 7 ft take 2 bars, 2 of 12 and 2 of 8 take 2', barsFor([cut(84, 3)], '15M', 240) === 2 && barsFor([cut(144, 2), cut(96, 2)], '15M', 240) === 2);
+  check('…12 ft pieces waste 8 ft each: 10 take 10', barsFor([cut(144, 10)], '15M', 240) === 10);
+  check('…whole and cut-to-fit bars; other sizes not in it', barsFor([cut(240, 4), cut(0, 2.3), { ...cut(84, 9), size: '10M' }], '15M', 240) === 7);
+  check('…thousands of pieces at once', barsFor([cut(30, 80000), cut(77, 5001), cut(119, 333)], '15M', 240) >= (30 * 80000 + 77 * 5001 + 119 * 333) / 240);
+  check('lengths read like a tape', cutLength(220) === '18′ 4″' && cutLength(24) === '2′' && cutLength(7) === '7″');
+  const cuts = e0.cuts.map((c) => `${c.where} ${cutLength(c.inches)} ×${c.n}`);
+  check('the footing’s list', cuts.length > 0 && e0.cuts.every((c) => /^F-|^W-|^S-|^P-|^B-/.test(c.where)), cuts.join('; '));
+}
 
 console.log(fails ? `\n${fails} FAILED` : '\nALL PASS');
 if (fails) process.exitCode = 1;

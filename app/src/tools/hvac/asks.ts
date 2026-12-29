@@ -1,6 +1,7 @@
 /** What HVAC asks the user for: the rest of its rates are plain facts
  *  (lengths, waste) that come filled in. */
 import type { ItemKit } from '../shared/mine';
+import { FIT_ASKS } from '../shared/fittings';
 import { newItem, newPipe, starterJob, type HvacJob } from './job';
 
 export const STANDARD = [
@@ -19,7 +20,7 @@ export const KIT: ItemKit<HvacJob> = {
     },
     {
       list: 'pipes', title: 'Pipe', blank: () => newPipe([]),
-      fields: [['price', 'Price per ft ($)'], ['fittings', 'Fittings and joints (% of pipe)', 'pct'], ['ftHr', 'Feet installed in an hour', 'by']],
+      fields: [['price', 'Price per ft ($)'], ['fittings', 'Fittings and joints (% of pipe)', 'pct'], ['ftHr', 'Feet installed in an hour', 'by'], ...FIT_ASKS],
     },
   ],
 };

@@ -12,7 +12,7 @@ import { formatArea, formatLength } from '../../measure/units';
 import { cornersOf } from './geometry';
 import { estimate, takeoff } from './estimate';
 import { EXTERIOR_BOOK_KEY, EXTERIOR_DEFAULTS, loadExteriorPriceBook, saveExteriorPriceBook } from './priceBook';
-import { EXTERIOR_PREFIX, loadJob, productIdOf, productUseOf, saveJob, takesPitch, withExterior } from './job';
+import { EXTERIOR_PREFIX, loadJob, productIdOf, productUseOf, saveJob, takesPitch, withExterior, withoutReport } from './job';
 import { ExteriorMenu, ExteriorRow, JobBar } from './views/ExteriorBits';
 import { useBook, useJobItems, usePrices } from '../shared/prices';
 import { KIT, STANDARD } from './asks';
@@ -35,11 +35,12 @@ export function useExteriorTool(host: ToolHost): ToolSession {
   const [jobOpen, setJobOpen] = useState(false);
   const [ratesOpen, setRatesOpen] = useState(false);
 
+  const tracedOnly = useMemo(() => withoutReport(jobInfo), [jobInfo]);
   const jobTakeoff = useMemo(() => takeoff(quotePages, jobInfo, book), [quotePages, jobInfo, book]);
   const job = useMemo(() => estimate(jobTakeoff, jobInfo, book), [jobTakeoff, jobInfo, book]);
   const pageTakeoff = useMemo(
-    () => takeoff([{ pageNum: 0, items: pageMeasurements, defaultHeightM, deduct }], jobInfo, book),
-    [pageMeasurements, defaultHeightM, deduct, jobInfo, book],
+    () => takeoff([{ pageNum: 0, items: pageMeasurements, defaultHeightM, deduct }], tracedOnly, book),
+    [pageMeasurements, defaultHeightM, deduct, tracedOnly, book],
   );
   const page = useMemo(() => estimate(pageTakeoff, jobInfo, book), [pageTakeoff, jobInfo, book]);
 
@@ -131,11 +132,11 @@ export function useExteriorTool(host: ToolHost): ToolSession {
     (section: string, rows: Measurement[], all: Measurement[]): string => {
       // The rows in view, with every opening so siding shows net.
       const items = [...rows, ...all.filter((m) => m.kind === 'opening')];
-      const t = takeoff([{ pageNum: 0, items, defaultHeightM, deduct }], jobInfo, book);
+      const t = takeoff([{ pageNum: 0, items, defaultHeightM, deduct }], tracedOnly, book);
       const parts = barParts(estimate(t, jobInfo, book)).join(', ');
       return section === 'outside' || section === 'roof' ? `Showing ${section === 'roof' ? 'the roof' : 'outside work'} only${parts ? ` — ${parts}` : ''}` : '';
     },
-    [defaultHeightM, deduct, jobInfo, book, barParts],
+    [defaultHeightM, deduct, jobInfo, tracedOnly, book, barParts],
   );
 
   const openEstimate = useCallback(() => setEstimateOpen(true), []);

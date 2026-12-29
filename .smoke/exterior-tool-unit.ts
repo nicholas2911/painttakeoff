@@ -238,5 +238,30 @@ check('Walls & Ceilings: siding windows take nothing off its walls', wt.walls.re
 check('General Contractor still counts both windows', quantities([page(itemsFor(gcTool, both))] as any).windows === 2);
 check('openings on a tool’s own walls are untouched', itemsFor(paintTool, both).find((m) => m.kind === 'opening' && m.assignedTo === wall.id) === both[3]);
 
+// ---- a roof typed off a report ----
+{
+  const roofs = [{ id: 'r1', name: 'Main', product: '', pitch: 6, sf: 2000 }, { id: 'r2', name: 'Porch', product: 'ex-r2', pitch: 3, sf: 300 }];
+  const report = { roofs, eave: 100, rake: 80, ridge: 50, hip: 0, valley: 20 };
+  const j = job({ report });
+  const t = takeoff([], j, book);
+  check('report: areas are used as they are, no pitch added', t.roofs.map((r) => r.roofSF).join() === '2000,300' && t.roofs.every((r) => r.typed));
+  check('…and so are the lengths, on the biggest part’s roofing', t.edges.shingle?.rake === 80 && t.edges.shingle?.eave === 100 && !t.edges.metal);
+  // 12 + 6 + 12 = 30 in. up the plan, 33.5 on the slope: one 36 in. course.
+  check('…ice: one 3 ft course at the eaves and along the valley', near(t.iceSF, 100 * 3 + 20 * 3), t.iceSF);
+  const e = estimate(t, j, book);
+  check('…priced: 23 squares, both roofings, starter, cap, drip edge', near(e.roofSF, 2300) && ['R-1', 'R-2', 'Starter', 'Ridge and hip cap', 'Drip edge', 'Valley'].every((w) => e.scopes.some((s) => s.materials.some((m) => m.item.startsWith(w)))));
+  // The same roof traced: 2000 sq ft on the slope at 6/12.
+  const w = 2000 / slopeFactor(6) / 40;
+  const traced = estimate(takeoff([page([shape('roof', [[0, 0], [w, 0], [w, 40], [0, 40]], { pitch: 6 })])] as any, job(), book), job(), book);
+  const same = estimate(takeoff([], job({ report: { ...report, roofs: [roofs[0]], eave: 0, rake: 0, ridge: 0, valley: 0 } }), book), job(), book);
+  check('…the same roof traced costs the same', near(traced.price, same.price, 0.5), `${traced.price} ${same.price}`);
+  check('…no “not traced” warnings', roofWarnings(t).length === 1 && /Porch: under 4\/12/.test(roofWarnings(t)[0] ?? '') || roofWarnings(t).length === 0, roofWarnings(t).join(' | '));
+  check('…traced and typed together: a warning', roofWarnings(takeoff([page([shape('roof', [[0, 0], [30, 0], [30, 40], [0, 40]])])] as any, j, book)).some((x) => /aren’t the same roof/.test(x)));
+  const g = takeoff([], { ...j, eaveGutters: true }, book);
+  check('…gutters on its eaves when ticked', g.gutters.ft === 100 && g.gutters.ends === 2 && roofWarnings(g).some((x) => /one straight run/.test(x)));
+  check('…none of it when roofing is off', takeoff([], { ...j, parts: { ...j.parts, roof: false } }, book).roofs.length === 0);
+  check('saved, and left out of a template; an old job has none', parseJob(JSON.stringify(j)).report.roofs.length === 2 && parseJob(jobForTemplate(JSON.stringify(j))).report.roofs.length === 0 && parseJob('{"pitch":8}').report.roofs.length === 0);
+}
+
 console.log(fails ? `\n${fails} FAILED` : '\nALL PASS');
 if (fails) process.exitCode = 1;

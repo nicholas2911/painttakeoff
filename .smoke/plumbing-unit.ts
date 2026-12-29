@@ -8,6 +8,7 @@ import {
 } from '../app/src/tools/plumbing/job';
 import { RATE_PATHS } from '../app/src/tools/plumbing/views/PlumbingRatesModal';
 import { rateAt, withRate } from '../app/src/tools/shared/rates';
+import { bendsOf, jointsIn } from '../app/src/tools/shared/fittings';
 import { countedElsewhere } from '../app/src/tools/shared/counts';
 import { plumbingTool } from '../app/src/tools/plumbing';
 import { takeoff as elTakeoff } from '../app/src/tools/electrical/estimate';
@@ -211,6 +212,36 @@ for (let i = 0; i < 500 && !bad; i++) {
   if (e.scopes.some((s) => !Number.isFinite(s.price) || s.price <= 0)) bad = `job ${i}: a scope with no price`;
 }
 check('500 random jobs match a one-pipe-at-a-time count', !bad, bad);
+
+// ---------- fittings counted one by one ----------
+{
+  const at = (...c: [number, number][]) => c.map(([x, y]) => ({ x, y }));
+  check('bends: corners count, a wobble and a doubled point don’t', bendsOf(at([0, 0], [10, 0], [10, 10], [20, 10])) === 2 && bendsOf(at([0, 0], [10, 0], [20, 1])) === 0 && bendsOf(at([0, 0], [10, 0], [10, 0], [10, 10], [10, 10])) === 1 && bendsOf(at([0, 0], [5, 5], [10, 5])) === 1 && bendsOf(at([0, 0])) === 0);
+  check('joints: 12 ft has none, 12.1 one, 36 two; a coil none', [12, 12.1, 36].map((x) => jointsIn(x, 12)).join() === '0,1,2' && jointsIn(500, 0) === 0);
+  const bent = (m: any, ...c: [number, number][]) => ({ ...m, points: at(...c) });
+  const cj = editPipe(job({ fittingsBy: 'count', risers: [{ id: 'r', kind: 'drain', pipe: 'pl-d1', ft: 30, qty: 2 }] }), 'D-1', { elbow: 3, tee: 4, coupling: 2 });
+  // Two sinks: an elbow and a tee each on the drain and on the vent, all
+  // D-1 = 4 + 4. A 30 ft run with one bend: + 1 elbow, 2 couplings. Two
+  // 30 ft risers: + 4 elbows, 4 couplings. 9 elbows, 4 tees, 6 couplings.
+  const items = [count('LAV', 2), bent(run('drain', 30, { pipe: 'pl-d1' }), [0, 0], [15, 0], [15, 15])];
+  const t = takeoff([page(items)], cj);
+  const d = pipe(t, 'D-1')!;
+  check('1½ in. ABS: 9 elbows, 4 tees, 6 couplings', JSON.stringify(d.fits) === JSON.stringify({ elbow: 9, tee: 4, coupling: 6 }), JSON.stringify(d.fits));
+  const e = estimate(t, cj, book);
+  check('…priced each: 27 + 16 + 12, and no share on top', line(e, /D-1.*elbows/)!.cost === 27 && line(e, /D-1.*tees/)!.cost === 16 && line(e, /D-1.*couplings/)!.cost === 12 && !line(e, /fittings and joints/));
+  const more = editPipe(cj, 'D-1', { more: { elbow: 2, tee: -1, coupling: -99 } });
+  const em = estimate(takeoff([page(items)], more), more, book);
+  check('…typed more and fewer; never below none', line(em, /D-1.*elbows/)!.qty === 11 && line(em, /D-1.*tees/)!.qty === 3 && !line(em, /D-1.*couplings/));
+  check('…labour doesn’t move', e.labourCost === estimate(t, { ...cj, fittingsBy: 'share' }, book).labourCost);
+  const hot = takeoff([page([bent(run('coldwater', 30, { hot: true }), [0, 0], [15, 0], [15, 15])])], cj);
+  check('cold + hot traced once: a bend is two elbows; PEX has no couplings', JSON.stringify(pipe(hot, 'P-1')!.fits) === JSON.stringify({ elbow: 2, tee: 0, coupling: 0 }));
+  const avg = editPipe(cj, 'D-1', { avgFt: 15 });
+  check('priced by the hookup: traced bends add none', JSON.stringify(pipe(takeoff([page([count('LAV', 1), items[1]])], { ...avg, risers: [] }), 'D-1')!.fits) === JSON.stringify({ elbow: 2, tee: 2, coupling: 2 }));
+  const old = JSON.stringify({ ...j0, fittingsBy: undefined, pipes: j0.pipes.map(({ elbow: _e, tee: _t, coupling: _c, more: _m, ...p }) => p) });
+  const oldJob = parseJob(old);
+  check('a job saved before this: by share, same price', oldJob.fittingsBy === 'share' && estimate(takeoff([page(items0)], oldJob), oldJob, book).price === e0.price);
+  check('a template keeps the way of counting, not what was typed', (() => { const x = parseJob(jobForTemplate(JSON.stringify(more))); return x.fittingsBy === 'count' && x.pipes.every((p) => p.more.elbow === 0 && p.more.tee === 0); })());
+}
 
 console.log(fails ? `\n${fails} FAILED` : '\nALL PASS');
 if (fails) process.exitCode = 1;

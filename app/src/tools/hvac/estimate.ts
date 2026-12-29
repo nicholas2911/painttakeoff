@@ -14,6 +14,9 @@
  *    square feet; the gauge follows from the wider side (or the diameter).
  *  - Fittings add a share to the straight duct's metal, for buying, making,
  *    hanging, sealing and insulating. Scrap is bought but not hung.
+ *  - Or the job counts each one: an elbow at every bend and two on a riser,
+ *    a branch for each item on metal duct, size changes typed. Each is worth
+ *    the book's number of feet of its own duct.
  *  - Lined duct is made bigger by the liner on every side, so the size on
  *    the drawing is the opening the air gets.
  *  - Flex labour goes by the piece: one for each item it connects, one for
@@ -24,9 +27,10 @@
 import type { ToolPage } from '../types';
 import { mat, per, priceScope, round2, totalScopes, up, whole, type LabourLine, type MaterialLine, type Scope as AnyScope, type Totals } from '../shared/lines';
 import { countedElsewhere } from '../shared/counts';
+import { addFits, bendsOf, fittingLines, jointsIn, noFits, type Fits } from '../shared/fittings';
 import { choiceName, isDuct, METAL_CHOICES, type MetalChoice } from './choices';
 import type { HvacPriceBook } from './priceBook';
-import { itemOf, ownInsul, ownSize, pipeFor, runKindOf, tagsOf, type HvacJob, type Insul, type Item, type ItemGroup, type PipeType } from './job';
+import { countable, itemOf, noDuctFits, ownInsul, ownSize, pipeFor, runKindOf, tagsOf, type DuctFits, type HvacJob, type Insul, type Item, type ItemGroup, type PipeType } from './job';
 import { around, bySize, sizeKey, sizeWithUnit, widest, type Size } from './size';
 
 const FT_PER_M = 1 / 0.3048; // exact
@@ -78,6 +82,8 @@ export interface DuctRow extends Lengths {
   /** Its straight duct: sheet metal, sq ft and lb, fittings not in it. */
   sf: number;
   lb: number;
+  /** Fittings the plan shows. */
+  fits: DuctFits;
 }
 
 export interface FlexRow extends Lengths {
@@ -89,7 +95,10 @@ export interface FlexRow extends Lengths {
 
 export interface PipeRow extends Lengths {
   pipe: PipeType;
+  fits: Fits;
 }
+
+export const ductKey = (r: Pick<DuctRow, 'kind' | 'size' | 'insul'>): string => `${r.kind}|${r.insul}|${sizeKey(r.size)}`;
 
 export interface Takeoff {
   items: ItemRow[];
@@ -126,15 +135,17 @@ export function takeoff(pages: readonly ToolPage[], job: HvacJob, book: HvacPric
     r.ft += ft;
   };
 
-  const layDuct = (kind: MetalChoice, size: Size, insul: Insul, from: Source, ft: number) => {
+  const layDuct = (kind: MetalChoice, size: Size, insul: Insul, from: Source, ft: number, elbows: number, branches = 0) => {
     if (ft <= 0) return;
     const made = insul === 'liner' ? size.map((x) => x + 2 * book.insulation.linerIn) : size;
     const gauge = gaugeFor(made, book, job.heavier);
-    const r = row<DuctRow>(ducts, `${kind}|${insul}|${sizeKey(size)}`, () => ({ ...none(), kind, size, insul, gauge, sf: 0, lb: 0 }));
+    const r = row<DuctRow>(ducts, ductKey({ kind, size, insul }), () => ({ ...none(), kind, size, insul, gauge, sf: 0, lb: 0, fits: noDuctFits() }));
     const sf = (around(made) / 12) * ft;
     lay(r, from, ft);
     r.sf += sf;
     r.lb += sf * lbPerSF(gauge);
+    r.fits.elbow += elbows;
+    r.fits.branch += branches;
   };
   /** Flex is round: one typed as 12 × 8 is taken by its wider side. */
   const layFlex = (size: Size, from: Source, ft: number, pieces: number) => {
@@ -144,17 +155,21 @@ export function takeoff(pages: readonly ToolPage[], job: HvacJob, book: HvacPric
     lay(r, from, ft);
     r.pieces += pieces;
   };
-  const layPipe = (pipe: PipeType, from: Source, ft: number) => {
-    if (ft > 0) lay(row<PipeRow>(pipes, pipe.id, () => ({ ...none(), pipe })), from, ft);
+  /** `n` pieces of pipe this long, with the fittings on one. */
+  const layPipe = (pipe: PipeType, from: Source, n: number, each: number, elbows: number, tees = 0) => {
+    if (n * each <= 0) return;
+    const r = row<PipeRow>(pipes, pipe.id, () => ({ ...none(), pipe, fits: noFits() }));
+    lay(r, from, n * each);
+    if (countable(pipe)) addFits(r.fits, n * elbows, n * tees, n * jointsIn(each, pipe.stockFt));
   };
 
   /** The duct and pipe that `n` of an item bring with them. */
   const hookUp = (x: Item, n: number) => {
     const size: Size = [x.connIn];
     if (x.connect === 'flexduct') layFlex(size, 'addedFt', x.connFt * n, n);
-    else if (x.connect !== 'none' && x.connIn > 0) layDuct(x.connect, size, job.insul[x.connect], 'addedFt', x.connFt * n);
+    else if (x.connect !== 'none' && x.connIn > 0) layDuct(x.connect, size, job.insul[x.connect], 'addedFt', x.connFt * n, 0, n);
     const pipe = job.pipes.find((p) => p.id === x.pipe);
-    if (pipe) layPipe(pipe, 'addedFt', x.pipeFt * n);
+    if (pipe) layPipe(pipe, 'addedFt', n, x.pipeFt, 1, pipe.use === 'heatpipe' ? 1 : 0);
   };
 
   for (const pg of pages)
@@ -186,7 +201,7 @@ export function takeoff(pages: readonly ToolPage[], job: HvacJob, book: HvacPric
         const size = own ?? job.usualSize[kind];
         if (!own) t.unsized++;
         if (kind === 'flexduct') layFlex(size, 'planFt', ft, 1);
-        else layDuct(kind, size, ownInsul(m) ?? job.insul[kind], 'planFt', ft);
+        else layDuct(kind, size, ownInsul(m) ?? job.insul[kind], 'planFt', ft, bendsOf(m.points));
         continue;
       }
       const pipe = pipeFor(kind, tags.pipe, job);
@@ -194,7 +209,8 @@ export function takeoff(pages: readonly ToolPage[], job: HvacJob, book: HvacPric
         t.unpiped++;
         continue;
       }
-      layPipe(pipe, 'planFt', kind === 'heatpipe' && tags.pair ? ft * 2 : ft);
+      const lines = kind === 'heatpipe' && tags.pair ? 2 : 1;
+      layPipe(pipe, 'planFt', lines, ft, bendsOf(m.points));
     }
 
   for (const x of job.items) {
@@ -209,10 +225,10 @@ export function takeoff(pages: readonly ToolPage[], job: HvacJob, book: HvacPric
     if (isDuct(r.kind)) {
       const size = r.size ?? job.usualSize[r.kind];
       if (r.kind === 'flexduct') layFlex(size, 'riserFt', ft, r.qty);
-      else layDuct(r.kind, size, job.insul[r.kind], 'riserFt', ft);
+      else layDuct(r.kind, size, job.insul[r.kind], 'riserFt', ft, 2 * r.qty);
     } else {
       const pipe = pipeFor(r.kind, r.pipe, job);
-      if (pipe) layPipe(pipe, 'riserFt', ft);
+      if (pipe) layPipe(pipe, 'riserFt', r.qty, r.ft, 2);
     }
   }
 
@@ -254,6 +270,19 @@ const plural = (n: number, one: string) => `${whole(n)} ${one}${n === 1 ? '' : '
 const sum = <T>(rows: readonly T[], f: (r: T) => number) => rows.reduce((s, r) => s + f(r), 0);
 export const SHAPE = { rect: 'Rectangular', round: 'Round' } as const;
 
+/** A size's fittings: counted, plus what was typed. */
+export function ductFitsOf(r: DuctRow, job: HvacJob): DuctFits {
+  const more = job.ductMore[ductKey(r)] ?? noDuctFits();
+  return { elbow: Math.max(0, r.fits.elbow + more.elbow), branch: Math.max(0, r.fits.branch + more.branch), change: Math.max(0, r.fits.change + more.change) };
+}
+
+/** Straight duct and its fittings, over the straight duct alone. */
+function withFittings(r: DuctRow, job: HvacJob, book: HvacPriceBook): number {
+  if (job.fittingsBy !== 'count') return 1 + job.fittings;
+  const n = ductFitsOf(r, job);
+  return 1 + (n.elbow * book.duct.elbowFt + n.branch * book.duct.branchFt + n.change * book.duct.changeFt) / r.ft;
+}
+
 /** The duct's metal by shape and gauge, thinnest first. */
 export function metalOf(t: Takeoff, job: HvacJob, book: HvacPriceBook): MetalRow[] {
   const out: MetalRow[] = [];
@@ -261,8 +290,8 @@ export function metalOf(t: Takeoff, job: HvacJob, book: HvacPriceBook): MetalRow
     for (const gauge of STEPS) {
       const rows = t.ducts.filter((r) => r.gauge === gauge && (r.size.length === 1) === (shape === 'round'));
       if (!rows.length) continue;
-      const lb = sum(rows, (r) => r.lb) * (1 + job.fittings);
-      out.push({ shape, gauge, sf: sum(rows, (r) => r.sf) * (1 + job.fittings), lb, orderLb: up(lb * (1 + book.duct.scrap)) });
+      const lb = sum(rows, (r) => r.lb * withFittings(r, job, book));
+      out.push({ shape, gauge, sf: sum(rows, (r) => r.sf * withFittings(r, job, book)), lb, orderLb: up(lb * (1 + book.duct.scrap)) });
     }
   return out;
 }
@@ -315,7 +344,7 @@ export function estimate(t: Takeoff, job: HvacJob, book: HvacPriceBook): Estimat
     hangers('Flex duct straps', flexFt, book.hangers.flexFt, book.hangers.flex),
   ], [lab('Run and connect flex duct', sum(t.flex, (r) => r.pieces), 'pcs', each(book.flex.hours))]);
 
-  const covered = (insul: Insul) => sum(t.ducts.filter((r) => r.insul === insul), (r) => r.sf) * (1 + job.fittings);
+  const covered = (insul: Insul) => sum(t.ducts.filter((r) => r.insul === insul), (r) => r.sf * withFittings(r, job, book));
   const wrap = covered('wrap'), liner = covered('liner');
   add('insulation', 'Duct insulation', wrap + liner >= 0.5 ? `${whole(wrap + liner)} sq ft` : '', [
     mat('Duct wrap', up(wrap * (1 + book.insulation.waste)), 'sq ft', book.insulation.wrap),
@@ -328,11 +357,12 @@ export function estimate(t: Takeoff, job: HvacJob, book: HvacPriceBook): Estimat
   const pipeFt = sum(t.pipes, (r) => r.ft);
   const water = job.insulatePipe ? sum(t.pipes.filter((r) => r.pipe.use === 'heatpipe'), (r) => r.ft) : 0;
   add('pipe', 'HVAC pipe', feet(pipeFt), [
-    ...t.pipes.flatMap(({ pipe, ft }) => {
+    ...t.pipes.flatMap(({ pipe, ft, fits }) => {
       const need = ft * (1 + book.pipeWaste);
       const line = pipe.stockFt > 0
         ? mat(`${nameOf(pipe)}, ${pipe.stockFt} ft`, up(need / pipe.stockFt), 'pcs', round2(pipe.price * pipe.stockFt))
         : mat(nameOf(pipe), up(need), 'ft', pipe.price);
+      if (job.fittingsBy === 'count' && countable(pipe)) return [line, ...fittingLines(nameOf(pipe), pipe, fits)];
       return [line, mat(`${nameOf(pipe)}: fittings and joints`, 1, 'lot', round2(line.cost * pipe.fittings))];
     }),
     hangers('Pipe hangers', pipeFt, book.hangers.pipeFt, book.hangers.pipe),

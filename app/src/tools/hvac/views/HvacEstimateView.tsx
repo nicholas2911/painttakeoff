@@ -1,7 +1,7 @@
 import EstimateDoc, { Warn } from '../../shared/EstimateDoc';
 import { whole } from '../../shared/lines';
-import { ductName, hvacWarnings, SHAPE, type Estimate, type Takeoff } from '../estimate';
-import { groupName, insulName, type HvacJob } from '../job';
+import { ductFitsOf, ductName, hvacWarnings, SHAPE, type Estimate, type Takeoff } from '../estimate';
+import { groupName, insulName, noDuctFits, type HvacJob } from '../job';
 import { sizeWithUnit } from '../size';
 
 /**
@@ -25,6 +25,7 @@ export default function HvacEstimateView(props: {
   const others = t.items.filter((r) => r.item.supplied).map((r) => r.item.name || r.item.code);
   const ft = (x: number) => (x > 0 ? `${whole(x)} ft` : '—');
   const share = Math.round(job.fittings * 1000) / 10;
+  const fits = t.ducts.map((r) => ductFitsOf(r, job)).reduce((a, b) => ({ elbow: a.elbow + b.elbow, branch: a.branch + b.branch, change: a.change + b.change }), noDuctFits());
   const total = (k: 'sf' | 'lb') => t.ducts.reduce((s, r) => s + r[k], 0);
   const runs = [
     ...t.flex.map((r) => ({ key: `flex-${r.dia}`, name: <>Flex duct, {sizeWithUnit([r.dia], job.sizeUnit)}</>, r })),
@@ -147,7 +148,10 @@ export default function HvacEstimateView(props: {
             </tbody>
           </table>
           <p className="we-note">
-            Fittings are priced as {share}% on top of the straight duct. Sizes are the ones typed for this job and gauges come from
+            {job.fittingsBy === 'count'
+              ? `Fittings are counted from the plan: ${whole(fits.elbow)} elbows, ${whole(fits.branch)} branches and ${whole(fits.change)} size changes. Check them against the drawings.`
+              : `Fittings are priced as ${share}% on top of the straight duct.`}{' '}
+            Sizes are the ones typed for this job and gauges come from
             the table in Rates: check both against the drawings and the specification.
           </p>
         </>

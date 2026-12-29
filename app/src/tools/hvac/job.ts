@@ -8,6 +8,7 @@ import type { CountMeasurement, Measurement } from '../../measure/measureStore';
 import { newId } from '../../measure/measureStore';
 import type { ThemeColor } from '../types';
 import { linkedLabel } from '../shared/counts';
+import { fitPrices, noFits, type FitPrices, type FittingsBy } from '../shared/fittings';
 import { HVAC_CHOICES, type DuctChoice, type HvacChoice, type MetalChoice, type PipeChoice } from './choices';
 import { isSize, type Size, type SizeUnit } from './size';
 
@@ -62,7 +63,7 @@ export interface Item {
   extra: number;
 }
 
-export interface PipeType {
+export interface PipeType extends FitPrices {
   id: string;
   code: string;
   name: string;
@@ -71,7 +72,8 @@ export interface PipeType {
   price: number;
   /** Comes in lengths this long, ft; 0 = bought by the foot (coils). */
   stockFt: number;
-  /** Fittings and joints, as a share of the pipe's cost. */
+  /** Fittings and joints, as a share of the pipe's cost. Used unless the
+   *  job counts each one; line sets are bent, so they always use it. */
   fittings: number;
   /** Ft per worker-hour, fittings and hangers included. */
   ftHr: number;
@@ -96,6 +98,19 @@ export const INSULS: readonly (readonly [Insul, string])[] = [
 ];
 export const insulName = (id: Insul): string => INSULS.find(([i]) => i === id)?.[1] ?? id;
 
+/** Fittings on one size of duct. */
+export interface DuctFits {
+  elbow: number;
+  /** A branch taken off for an item. */
+  branch: number;
+  /** A change of size, or an offset. */
+  change: number;
+}
+export const DUCT_FITS = [['elbow', 'Elbows'], ['branch', 'Branches'], ['change', 'Size changes']] as const;
+export const noDuctFits = (): DuctFits => ({ elbow: 0, branch: 0, change: 0 });
+/** Pipe whose fittings can be counted. */
+export const countable = (p: Pick<PipeType, 'use'>): boolean => p.use !== 'lineset';
+
 export type Condition = 'normal' | 'difficult' | 'hard';
 export const CONDITIONS: readonly (readonly [Condition, string])[] = [
   ['normal', 'Normal: new, open ceilings'],
@@ -113,8 +128,12 @@ export interface HvacJob {
   insul: Record<MetalChoice, Insul>;
   usualPipe: Record<PipeChoice, string>;
   sizeUnit: SizeUnit;
+  /** Fittings by a share, or each one counted (duct and pipe). */
+  fittingsBy: FittingsBy;
   /** Elbows, tees and transitions, as a share of the straight duct. */
   fittings: number;
+  /** Counting: more or fewer than the plan shows, by ductKey. */
+  ductMore: Record<string, DuctFits>;
   /** Gauges heavier than the rates' table says. */
   heavier: number;
   /** Duct is bought ready-made, or made in our own shop. */
@@ -161,19 +180,19 @@ export function starterItems(): Item[] {
   ];
 }
 
-const pipe = (id: string, code: string, name: string, use: PipeChoice, price: number, stockFt: number, fittings: number, ftHr: number): PipeType => ({
-  id: `hv-${id}`, code, name, use, price, stockFt, fittings, ftHr,
+const pipe = (id: string, code: string, name: string, use: PipeChoice, price: number, stockFt: number, fittings: number, ftHr: number, each: [number, number, number] = [0, 0, 0]): PipeType => ({
+  id: `hv-${id}`, code, name, use, price, stockFt, fittings, ftHr, ...fitPrices(...each),
 });
 
 export function starterPipes(): PipeType[] {
   return [
     pipe('l1', 'L-1', 'Line set, ⅜ + ¾ in., insulated', 'lineset', 9, 0, 0.15, 10),
     pipe('l2', 'L-2', 'Line set, ¼ + ⅜ in., insulated', 'lineset', 6, 0, 0.15, 12),
-    pipe('h1', 'H-1', '¾ in. PEX, oxygen barrier', 'heatpipe', 1.1, 0, 0.8, 38),
-    pipe('h2', 'H-2', '¾ in. copper, type L', 'heatpipe', 6.5, 12, 0.5, 16),
-    pipe('h3', 'H-3', '1¼ in. copper, type L', 'heatpipe', 13, 12, 0.5, 11),
-    pipe('h4', 'H-4', '2 in. steel, threaded', 'heatpipe', 11, 21, 0.8, 5),
-    pipe('c1', 'C-1', '¾ in. PVC', 'condensate', 1.2, 10, 0.6, 25),
+    pipe('h1', 'H-1', '¾ in. PEX, oxygen barrier', 'heatpipe', 1.1, 0, 0.8, 38, [3, 4, 2]),
+    pipe('h2', 'H-2', '¾ in. copper, type L', 'heatpipe', 6.5, 12, 0.5, 16, [2.75, 5, 1.75]),
+    pipe('h3', 'H-3', '1¼ in. copper, type L', 'heatpipe', 13, 12, 0.5, 11, [8, 14, 5]),
+    pipe('h4', 'H-4', '2 in. steel, threaded', 'heatpipe', 11, 21, 0.8, 5, [12, 18, 9]),
+    pipe('c1', 'C-1', '¾ in. PVC', 'condensate', 1.2, 10, 0.6, 25, [1, 1.5, 0.6]),
   ];
 }
 
@@ -186,7 +205,9 @@ export function starterJob(): HvacJob {
     insul: { supplyduct: 'none', returnduct: 'none', exhaustduct: 'none' },
     usualPipe: { lineset: 'hv-l1', heatpipe: 'hv-h1', condensate: 'hv-c1' },
     sizeUnit: 'in',
+    fittingsBy: 'share',
     fittings: 0.3,
+    ductMore: {},
     heavier: 0,
     make: 'buy',
     insulatePipe: false,
@@ -226,7 +247,7 @@ export function parseJob(raw: string | null): HvacJob {
       ...d,
       ...v,
       items: Array.isArray(v.items) ? v.items : d.items,
-      pipes: Array.isArray(v.pipes) ? v.pipes : d.pipes,
+      pipes: Array.isArray(v.pipes) ? v.pipes.map((p) => ({ ...fitPrices(), ...p })) : d.pipes,
       risers: Array.isArray(v.risers) ? v.risers : d.risers,
       usualSize,
       insul: { ...d.insul, ...(v.insul ?? {}) },
@@ -253,9 +274,12 @@ export function saveJob(projectId: string, job: HvacJob): void {
   }
 }
 
+/** The job with only the fittings the plan shows. */
+export const countedOnly = (job: HvacJob): HvacJob => ({ ...job, ductMore: {}, pipes: job.pipes.map((p) => ({ ...p, more: noFits() })) });
+
 /** The job without what was typed for this one building. */
 export function withoutTyped(job: HvacJob): HvacJob {
-  return { ...job, items: job.items.map((x) => ({ ...x, extra: 0 })), risers: [], crane: 0, permit: 0, other: 0 };
+  return { ...countedOnly(job), items: job.items.map((x) => ({ ...x, extra: 0 })), risers: [], crane: 0, permit: 0, other: 0 };
 }
 
 export const jobForTemplate = (raw: string): string => JSON.stringify(withoutTyped(parseJob(raw)));

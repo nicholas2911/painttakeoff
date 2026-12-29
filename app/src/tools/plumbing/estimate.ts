@@ -19,12 +19,15 @@
  *    its traced runs and the pipe at fixtures add none. Risers are typed on
  *    purpose, so they always count.
  *  - A cold run marked "Cold + hot" is two pipes of the same size.
+ *  - Fittings are a share of the pipe's cost, or counted one by one when the
+ *    job says so (shared/fittings.ts). Labour is by the foot either way.
  *  - Under-slab pipe gets no hangers; it gets digging (when it's ours) and
  *    bedding.
  */
 import type { ToolPage } from '../types';
 import { mat, per, priceScope, round2, totalScopes, up, whole, type LabourLine, type MaterialLine, type Scope as AnyScope, type Totals } from '../shared/lines';
 import { countedElsewhere } from '../shared/counts';
+import { addFits, bendsOf, fittingLines, jointsIn, noFits, type Fits } from '../shared/fittings';
 import type { PlumbingChoice } from './choices';
 import type { PlumbingPriceBook } from './priceBook';
 import {
@@ -56,6 +59,8 @@ export interface PipeRow {
   ft: number;
   coldFt: number;
   hotFt: number;
+  /** Fittings the plan shows. */
+  fits: Fits;
 }
 
 export interface Takeoff {
@@ -82,7 +87,7 @@ export function takeoff(pages: readonly ToolPage[], job: PlumbingJob, defaultHei
   const pipeRow = (pipe: PipeType): PipeRow => {
     const had = pipes.get(pipe.id);
     if (had) return had;
-    const row: PipeRow = { pipe, runs: 0, planFt: 0, addedFt: 0, riserFt: 0, hookups: 0, ft: 0, coldFt: 0, hotFt: 0 };
+    const row: PipeRow = { pipe, runs: 0, planFt: 0, addedFt: 0, riserFt: 0, hookups: 0, ft: 0, coldFt: 0, hotFt: 0, fits: noFits() };
     pipes.set(pipe.id, row);
     return row;
   };
@@ -101,6 +106,7 @@ export function takeoff(pages: readonly ToolPage[], job: PlumbingJob, defaultHei
       const each = pipe.avgFt ?? ft;
       if (pipe.avgFt === null) row.addedFt += each * n;
       lay(row, kind, each * n);
+      addFits(row.fits, n, n, n * jointsIn(each, pipe.stockFt));
     };
     const top = ceilingFt + job.gapFt;
     const at = f.waterIn / 12;
@@ -146,7 +152,9 @@ export function takeoff(pages: readonly ToolPage[], job: PlumbingJob, defaultHei
       row.runs++;
       for (const k of kind === 'coldwater' && tags.hot ? (['coldwater', 'hotwater'] as const) : [kind]) {
         row.planFt += plan;
-        if (pipe.avgFt === null) lay(row, k, plan);
+        if (pipe.avgFt !== null) continue;
+        lay(row, k, plan);
+        addFits(row.fits, bendsOf(m.points), 0, jointsIn(plan, pipe.stockFt));
       }
     }
   }
@@ -166,6 +174,7 @@ export function takeoff(pages: readonly ToolPage[], job: PlumbingJob, defaultHei
     const row = pipeRow(pipe);
     row.riserFt += ft;
     lay(row, r.kind, ft);
+    addFits(row.fits, 2 * r.qty, 0, r.qty * jointsIn(r.ft, pipe.stockFt));
   }
 
   // In the job's own order.
@@ -221,12 +230,12 @@ export function estimate(t: Takeoff, job: PlumbingJob, book: PlumbingPriceBook):
     const rows = t.pipes.filter((r) => r.pipe.use === use && r.ft > 0);
     const m: MaterialLine[] = [];
     const l: LabourLine[] = [];
-    for (const { pipe, ft } of rows) {
+    for (const { pipe, ft, fits } of rows) {
       const need = ft * (1 + book.waste);
       const line = pipe.stockFt > 0
         ? mat(`${nameOf(pipe)}, ${pipe.stockFt} ft`, up(need / pipe.stockFt), 'pcs', round2(pipe.price * pipe.stockFt))
         : mat(nameOf(pipe), up(need), 'ft', pipe.price);
-      m.push(line, mat(`${nameOf(pipe)}: fittings and joints`, 1, 'lot', round2(line.cost * pipe.fittings)));
+      m.push(line, ...(job.fittingsBy === 'count' ? fittingLines(nameOf(pipe), pipe, fits) : [mat(`${nameOf(pipe)}: fittings and joints`, 1, 'lot', round2(line.cost * pipe.fittings))]));
       l.push(lab(`Run ${nameOf(pipe)}`, ft, 'ft', pipe.ftHr));
     }
     return { ft: rows.reduce((s, r) => s + r.ft, 0), m, l };
