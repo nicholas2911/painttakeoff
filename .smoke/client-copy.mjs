@@ -1,5 +1,7 @@
 /* The client's copy of a trade's estimate, printed: the prices and nothing
  * of ours. Used by every trade's own test, with its estimate open. */
+import fs from 'node:fs';
+import { createRequire } from 'node:module';
 import { getDocument } from '../app/node_modules/pdfjs-dist/legacy/build/pdf.mjs';
 
 /** Print the page as the app would: [pages, text]. */
@@ -13,6 +15,15 @@ export async function printText(page) {
   const n = doc.numPages;
   await doc.destroy();
   return [n, text.replace(/\s+/g, ' ')];
+}
+
+const XLSX = createRequire(import.meta.url)('../app/node_modules/xlsx');
+
+/** The workbook a button downloads: sheet name -> rows. */
+export async function workbookFrom(page, button) {
+  const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 10000 }), button.click()]);
+  const wb = XLSX.read(fs.readFileSync(await dl.path()));
+  return { file: dl.suggestedFilename(), sheets: Object.fromEntries(wb.SheetNames.map((n) => [n, XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1 })])) };
 }
 
 const cents = (s) => Math.round(Number(s.replace(/[$,]/g, '')) * 100);
@@ -48,7 +59,50 @@ export async function checkClientCopy({ page, est, trade, id, check }) {
   const [, plain] = await printText(page);
   check('both ticks off: one price, before tax', amounts(plain).length === 1 && amounts(plain)[0] === price && /Total \(before tax\)/.test(plain), amounts(plain).join(', '));
   check('no buttons or ticks on paper', !/Show each price|Add sales tax|The job is in|Add your logo|Add your business name|Only you see this|Back to my copy/.test(plain));
+
+  await copy.getByLabel('Show each price').check();
+  await copy.getByLabel(/Make it a full proposal/).check();
+  await copy.getByRole('button', { name: '+ Add an option' }).click();
+  await copy.getByLabel('Option amount').fill('450');
+  await copy.getByLabel('Option amount').blur();
+  await copy.getByLabel('Terms', { exact: true }).fill('Pay on completion, thanks.');
+  await copy.getByLabel('Terms', { exact: true }).blur();
+  if (process.env.COPY_SHOTS) { await page.waitForTimeout(300); await page.screenshot({ path: `${process.env.COPY_SHOTS}/${id}-proposal.png` }); }
+  const [, full] = await printText(page);
+  check('ticked as a proposal: a letter, what’s not included, options, terms, a place to sign', ['P R O P O S A L', 'Add $', 'Thank you for the opportunity', 'Work not listed above', 'Option: describe it here', 'Pay on completion, thanks.', 'Accepted by (client)'].every((s) => full.toLowerCase().includes(s.toLowerCase())), full.slice(0, 260) + ' … ' + full.slice(-420));
+  check('…still with no cost, markup or buttons', !/markup|\+ Add|my copy|material|Make it a full/i.test(full.replace('labour and materials', '')), full.match(/.{20}(markup|\+ Add|my copy|material|Make it a full).{10}/i)?.[0]);
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(200);
+  await est.getByRole('button', { name: 'Client copy…' }).click();
+  check('…and it’s kept for next time', (await copy.getByLabel(/Make it a full proposal/).isChecked()) && !(await copy.getByLabel('Add sales tax').isChecked()) && /Pay on completion/.test(await copy.textContent()));
+  await copy.getByLabel(/Make it a full proposal/).uncheck();
+
   await page.keyboard.press('Escape');
   await page.waitForTimeout(200);
   check('Esc goes back to your copy', (await copy.count()) === 0 && (await est.isVisible()));
+
+  // ---- the crew's sheet ----
+  const hours = await est.locator('table[aria-label="Labour"] tbody tr').evaluateAll((rows) => rows.reduce((t, r) => t + Number(r.cells[3].textContent), 0));
+  const items = await est.locator('table[aria-label="Material list"] tbody tr').count();
+  await est.getByRole('button', { name: 'Crew sheet…' }).click();
+  const crew = page.locator(`[aria-label="${trade} crew sheet"]`);
+  await crew.waitFor({ timeout: 3000 });
+  await crew.getByLabel('Notes for the crew').fill('Park at the back.');
+  await crew.getByLabel('Notes for the crew').blur();
+  if (process.env.COPY_SHOTS) { await page.waitForTimeout(300); await page.screenshot({ path: `${process.env.COPY_SHOTS}/${id}-crew.png` }); }
+  const [, sheet] = await printText(page);
+  check('the crew sheet has no money on it', !/\$|\bcosts?:|markup/i.test(sheet) && /Park at the back/.test(sheet), sheet.match(/.{20}\$.{10}/)?.[0]);
+  const planned = Number((await crew.locator('table[aria-label="What to do"] tfoot td').last().textContent()) ?? 'NaN');
+  check('…the hours and what to bring match your copy', Math.abs(planned - hours) < 0.11 * 10 && (await crew.locator('table[aria-label="What to bring"] tbody tr').count()) === items, `${planned} vs ${hours.toFixed(1)}; ${items} items`);
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(200);
+
+  // ---- Excel ----
+  const { file, sheets } = await workbookFrom(page, est.getByRole('button', { name: 'Excel', exact: true }));
+  const totals = sheets.Estimate.find((r) => r[0] === 'Total before tax');
+  check('Excel has the estimate, materials, labour and measurements', ['Estimate', 'Materials', 'Labour', 'Measurements'].every((n) => sheets[n]) && file.includes(id) && file.endsWith('.xlsx'), file);
+  check('…its price is the estimate’s', Math.round(totals.at(-1) * 100) === price, `${totals.at(-1)}`);
+  const add = (rows, col) => Math.round(rows.slice(1).filter((r) => r[0] && r[0] !== 'Total').reduce((t, r) => t + (r[col] ?? 0), 0) * 100);
+  check('…its materials and labour add up to its costs', Math.abs(add(sheets.Materials, 4) - Math.round(totals[2] * 100)) <= 1 && Math.abs(add(sheets.Labour, 6) - Math.round(totals[3] * 100)) <= 1, `${add(sheets.Materials, 4) / 100} / ${totals[2]}, ${add(sheets.Labour, 6) / 100} / ${totals[3]}`);
+  check('…and it lists what was measured', sheets.Measurements.length > 1 && sheets.Measurements.slice(1).every((r) => r[0] && r[1] && r[2]), `${sheets.Measurements.length - 1} rows`);
 }

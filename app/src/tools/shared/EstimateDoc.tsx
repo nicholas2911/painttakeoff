@@ -2,11 +2,14 @@ import Letterhead from '../../components/Letterhead';
 import { useState, type ReactNode } from 'react';
 import { useEscape } from '../../useEscape';
 import { fmtMoney } from '../../money';
-import ClientCopy, { MyCopyActions, MyCopyNote } from './ClientCopy';
-import { mergeMaterials, whole, type Scope, type Totals, priceEach, qtyText, rateText } from './lines';
+import { usePaper } from '../../invoice/paper';
+import { itemsFor } from '../../measure/choices';
+import { TOOLS } from '../registry';
+import ClientCopy from './ClientCopy';
+import CrewSheet from './CrewSheet';
+import { estimateSheets, saveWorkbook } from './excel';
+import { amount, mergeMaterials, type Scope, type Totals, priceEach, qtyText, rateText } from './lines';
 
-/** Small counts by the hundredth (2.35 squares), the rest whole. */
-const amount = (x: number) => (Number.isInteger(x) ? whole(x) : (Math.round(x * 100) / 100).toLocaleString('en-CA'));
 const hrs = (x: number) => `${x.toFixed(1)} hr`;
 
 /** A line to check before sending. */
@@ -14,13 +17,11 @@ export function Warn(props: { children: ReactNode }) {
   return <p className="we-note we-warn">{props.children}</p>;
 }
 
-/** Which copy is saved: the client's, or your own with the costs. */
-export type Copy = 'client' | 'mine';
-
 /**
  * A trade's estimate, your own copy: letterhead, things to check, price by scope, the
  * trade's own tables (children), the material list for the supplier and
- * the labour hours. The client's copy opens from here (ClientCopy).
+ * the labour hours. The client's copy (ClientCopy), the crew's (CrewSheet)
+ * and Excel open from here.
  */
 export default function EstimateDoc(props: {
   projectName: string;
@@ -41,20 +42,47 @@ export default function EstimateDoc(props: {
   labourNote?: string;
   /** The trade's own tables, after the price. */
   children: ReactNode;
+  /** The button for this trade's own choices, when it isn't "This job…". */
+  jobLabel?: string;
   onOpenJob(): void;
   onOpenRates(): void;
-  onSavePdf(copy: Copy): void;
   onCreateInvoice(): void;
   onClose(): void;
 }) {
   const { scopes, totals: e } = props;
-  const [forClient, setForClient] = useState(false);
+  const [sheet, setSheet] = useState<'mine' | 'client' | 'crew'>('mine');
+  const paper = usePaper();
   useEscape(props.onClose);
   const materials = mergeMaterials(scopes.flatMap((s) => s.materials));
   const labour = scopes.flatMap((s) => s.labour);
   const empty = scopes.length === 0;
 
-  if (forClient && !empty) {
+  const back = () => setSheet('mine');
+  const excel = () => {
+    const tool = TOOLS.find((t) => t.id === props.toolId);
+    saveWorkbook(
+      paper.fileName(`${props.toolId}-estimate`, 'xlsx'),
+      estimateSheets({
+        trade: props.trade,
+        projectName: props.projectName,
+        scopes,
+        totals: e,
+        materials,
+        pages: paper.pages.map((pg) => ({ ...pg, items: tool ? itemsFor(tool, pg.items) : pg.items })),
+        labelOf: paper.pageLabelOf,
+      }),
+    );
+    paper.showToast('Excel file saved to your Downloads.');
+  };
+
+  if (sheet === 'crew' && !empty) {
+    return (
+      <CrewSheet trade={props.trade} toolId={props.toolId} projectName={props.projectName} client={props.client} tasks={labour} items={materials} onBack={back}>
+        {props.children}
+      </CrewSheet>
+    );
+  }
+  if (sheet === 'client' && !empty) {
     return (
       <ClientCopy
         trade={props.trade}
@@ -65,8 +93,7 @@ export default function EstimateDoc(props: {
         price={e.price}
         warnings={props.warnings}
         notes={props.notes}
-        onSavePdf={() => props.onSavePdf('client')}
-        onBack={() => setForClient(false)}
+        onBack={back}
       />
     );
   }
@@ -76,7 +103,7 @@ export default function EstimateDoc(props: {
       <div className="modal invoice-modal proposal-modal" role="dialog" aria-label={`${props.trade} estimate`}>
         <div className="invoice-doc proposal-doc walls-estimate">
           <Letterhead title="ESTIMATE" short />
-          <MyCopyNote />
+          <p className="my-copy-note">My copy: shows my costs and markup. Not for the client.</p>
 
           <div className="inv-billto">
             <div>
@@ -208,22 +235,32 @@ export default function EstimateDoc(props: {
           )}
         </div>
 
-        <div className="modal-actions invoice-actions">
+        <div className="modal-actions invoice-actions estimate-actions">
           <button className="tool" onClick={props.onClose}>
             Close
           </button>
           <button className="tool" onClick={props.onOpenJob}>
-            This job…
+            {props.jobLabel ?? 'This job…'}
           </button>
           <button className="tool" onClick={props.onOpenRates}>
             Rates…
           </button>
-          <MyCopyActions
-            empty={empty}
-            onSavePdf={() => props.onSavePdf('mine')}
-            onClientCopy={() => setForClient(true)}
-            onCreateInvoice={props.onCreateInvoice}
-          />
+          <span className="estimate-actions-gap" />
+          <button className="tool" disabled={empty} title="With your costs and markup, for your files" onClick={() => void paper.saveDocPdf(`${props.toolId}-my-costs`, 'Your copy')}>
+            Save my copy
+          </button>
+          <button className="tool" disabled={empty} title="Your copy as a spreadsheet, with every measurement" onClick={excel}>
+            Excel
+          </button>
+          <button className="tool" disabled={empty} title="What to do, where, and what to bring. No prices." onClick={() => setSheet('crew')}>
+            Crew sheet…
+          </button>
+          <button className="tool" disabled={empty} onClick={props.onCreateInvoice}>
+            Create invoice
+          </button>
+          <button className="tool go-button" disabled={empty} title="Prices only: no costs, hours or markup" onClick={() => setSheet('client')}>
+            Client copy…
+          </button>
         </div>
       </div>
     </div>

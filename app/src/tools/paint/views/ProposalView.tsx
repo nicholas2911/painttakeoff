@@ -1,32 +1,10 @@
 import Letterhead from '../../../components/Letterhead';
-import NumberBox from '../../../components/NumberBox';
+import { EditableBlock, EditableItems, OptionsList, SignBlock } from '../../../components/proposalParts';
 import { useEscape } from '../../../useEscape';
-import { EditableText } from '../../../components/InvoiceView';
 import { fmtMoney } from '../quote';
 import { type Province } from '../../../invoice/business';
 import JobProvince from '../../../components/JobProvince';
 import type { ProposalDraft, UnitPrice } from '../proposal';
-
-/** Multi-line text that reads as plain text (and prints as such). */
-function EditableBlock(props: { value: string; className?: string; label: string; onChange(v: string): void }) {
-  return (
-    <div
-      className={`prop-block ${props.className ?? ''}`}
-      contentEditable
-      suppressContentEditableWarning
-      role="textbox"
-      aria-label={props.label}
-      data-empty={`${props.label}: click to write one`}
-      title="Click to edit"
-      onBlur={(e) => {
-        const v = e.currentTarget.innerText.trim();
-        if (v !== props.value) props.onChange(v);
-      }}
-    >
-      {props.value}
-    </div>
-  );
-}
 
 /**
  * Client proposal: letterhead, scope (from the quote), exclusions,
@@ -53,13 +31,6 @@ export default function ProposalView(props: {
   const set = (patch: Partial<ProposalDraft>) => props.onChange({ ...d, ...patch });
 
   useEscape(props.onClose);
-
-  const editList = (key: 'extraInclusions' | 'exclusions', i: number, v: string) => {
-    const next = [...d[key]];
-    if (v.trim()) next[i] = v;
-    else next.splice(i, 1);
-    set({ [key]: next });
-  };
 
   return (
     <div className="modal-backdrop invoice-backdrop">
@@ -88,11 +59,7 @@ export default function ProposalView(props: {
             {props.scope.map((s, i) => (
               <li key={`s${i}`}>{s}</li>
             ))}
-            {d.extraInclusions.map((s, i) => (
-              <li key={`x${i}`}>
-                <EditableText value={s} onChange={(v) => editList('extraInclusions', i, v)} />
-              </li>
-            ))}
+            <EditableItems items={d.extraInclusions} onChange={(extraInclusions) => set({ extraInclusions })} />
           </ul>
           <button
             className="prop-add"
@@ -103,11 +70,7 @@ export default function ProposalView(props: {
 
           <h3 className="prop-h">Not included</h3>
           <ul className="prop-list">
-            {d.exclusions.map((s, i) => (
-              <li key={i}>
-                <EditableText value={s} onChange={(v) => editList('exclusions', i, v)} />
-              </li>
-            ))}
+            <EditableItems items={d.exclusions} onChange={(exclusions) => set({ exclusions })} />
           </ul>
           <button className="prop-add" onClick={() => set({ exclusions: [...d.exclusions, 'Another exclusion'] })}>
             + Add an exclusion
@@ -142,67 +105,7 @@ export default function ProposalView(props: {
 
           <JobProvince value={props.province} onChange={props.onProvince} />
 
-          {d.alternates.length > 0 && (
-            <>
-              <h3 className="prop-h">Options (not in the total above)</h3>
-              <table className="prop-table">
-                <tbody>
-                  {d.alternates.map((a) => (
-                    <tr key={a.id}>
-                      <td>
-                        <EditableText
-                          value={a.text}
-                          onChange={(v) =>
-                            set({
-                              alternates: v.trim()
-                                ? d.alternates.map((x) => (x.id === a.id ? { ...x, text: v } : x))
-                                : d.alternates.filter((x) => x.id !== a.id),
-                            })
-                          }
-                        />
-                      </td>
-                      <td className="num">
-                        {a.amount < 0 ? 'Deduct ' : 'Add '}
-                        <NumberBox
-                          className="prop-amount"
-                          aria-label="Option amount"
-                          value={Math.abs(a.amount)}
-                          onChange={(v) => {
-                            const x = v * (a.amount < 0 ? -1 : 1);
-                            set({ alternates: d.alternates.map((y) => (y.id === a.id ? { ...y, amount: x } : y)) });
-                          }}
-                        />
-                        <button
-                          className="prop-flip"
-                          title="Switch between add and deduct"
-                          onClick={() =>
-                            set({
-                              alternates: d.alternates.map((y) => (y.id === a.id ? { ...y, amount: -y.amount } : y)),
-                            })
-                          }
-                        >
-                          ±
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </>
-          )}
-          <button
-            className="prop-add"
-            onClick={() =>
-              set({
-                alternates: [
-                  ...d.alternates,
-                  { id: `alt-${Date.now().toString(36)}`, text: 'Option: describe it here', amount: 0 },
-                ],
-              })
-            }
-          >
-            + Add an option
-          </button>
+          <OptionsList items={d.alternates} onChange={(alternates) => set({ alternates })} />
 
           {d.showUnitPrices && props.unitPrices.length > 0 && (
             <>
@@ -233,16 +136,7 @@ export default function ProposalView(props: {
           <h3 className="prop-h">Terms</h3>
           <EditableBlock className="prop-terms" label="Terms" value={d.terms} onChange={(v) => set({ terms: v })} />
 
-          <div className="prop-sign">
-            <div>
-              <div className="prop-sign-line" />
-              Accepted by (client)
-            </div>
-            <div>
-              <div className="prop-sign-line" />
-              Date
-            </div>
-          </div>
+          <SignBlock who="Accepted by (client)" />
         </div>
 
         <div className="modal-actions invoice-actions">

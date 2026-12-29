@@ -13,6 +13,11 @@ import { GC_BOOK_KEY, GC_DEFAULTS, loadGcPriceBook, saveGcPriceBook } from './pr
 import type { Ask } from '../shared/mine';
 import { useBook, usePrices, type ItemState } from '../shared/prices';
 import { GROUPS } from './asks';
+import { usePaper } from '../../invoice/paper';
+import CrewSheet from '../shared/CrewSheet';
+import { measurementsSheet, saveWorkbook } from '../shared/excel';
+import { bidSheets } from './excel';
+import { ownQty, ownUnit } from './price';
 import BidSheet from './views/BidSheet';
 import ClientBid from './views/ClientBid';
 import GcRatesModal from './views/GcRatesModal';
@@ -32,6 +37,7 @@ export function useGcTool(host: ToolHost): ToolSession {
   const { plan, currentProject, quotePages, pageMeasurements, defaultHeightM, units, trades, saveDocPdf } = host;
   // The tools in use are fixed for the app's life.
   const toolIds = useMemo(() => trades.map((t) => t.id), []); // eslint-disable-line react-hooks/exhaustive-deps
+  const { fileName } = usePaper();
   const rates = useBook({
     tool: 'gc', key: GC_BOOK_KEY, load: loadGcPriceBook, save: saveGcPriceBook, defaults: GC_DEFAULTS, groups: GROUPS,
   });
@@ -39,6 +45,7 @@ export function useGcTool(host: ToolHost): ToolSession {
   const [bid, setBidState] = useState<Bid>(() => starterBid(toolIds));
   const [sheetOpen, setSheetOpen] = useState(false);
   const [clientOpen, setClientOpen] = useState(false);
+  const [crewOpen, setCrewOpen] = useState(false);
   const [ratesOpen, setRatesOpen] = useState(false);
   const [asking, setAsking] = useState(false);
 
@@ -128,9 +135,22 @@ export function useGcTool(host: ToolHost): ToolSession {
   const closeBid = useCallback(() => {
     setSheetOpen(false);
     setClientOpen(false);
+    setCrewOpen(false);
   }, []);
   const openRates = useCallback(() => setRatesOpen(true), []);
   const keys = useMemo(() => ({ q: openBid }), [openBid]);
+
+  const projectName = currentProject?.name ?? plan?.name ?? 'project';
+  /** Our own work on site, for the crew (site costs aren't theirs). */
+  const crewTasks = bid.lines.flatMap((l) => {
+    if (l.kind !== 'own' || l.option || l.phase === 'general') return [];
+    const qty = ownQty(l, jobQty, bid.weeks);
+    return qty > 0 ? [{ task: l.name.trim() || 'Own work', qty, unit: ownUnit(l), hours: 0 }] : [];
+  });
+  const excel = () => {
+    saveWorkbook(fileName('gc-bid', 'xlsx'), [...bidSheets(projectName, bid, priced), measurementsSheet(quotePages, host.pageLabelOf)]);
+    host.showToast('Excel file saved to your Downloads.');
+  };
 
   const windows: ReactNode = prices.provide(
     <>
@@ -152,11 +172,25 @@ export function useGcTool(host: ToolHost): ToolSession {
           onChange={setBid}
           onOpenRates={openRates}
           onOpenClientBid={() => setClientOpen(true)}
+          onExcel={excel}
+          onOpenCrew={crewTasks.length ? () => setCrewOpen(true) : undefined}
           onCreateInvoice={host.onCreateInvoice}
           onClose={closeBid}
         />
       )}
       {asking && own.questions(() => setAsking(false), () => setAsking(false))}
+      {crewOpen && (
+        <CrewSheet
+          trade="General Contractor"
+          toolId="gc"
+          projectName={projectName}
+          client={currentProject?.company ?? ''}
+          tasks={crewTasks}
+          items={[]}
+          backLabel="Back to the bid"
+          onBack={() => setCrewOpen(false)}
+        />
+      )}
       {ready && clientOpen && (
         <ClientBid
           province={host.jobProvince}

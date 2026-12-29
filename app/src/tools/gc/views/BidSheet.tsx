@@ -105,6 +105,9 @@ export default function BidSheet(props: {
   onChange(b: Bid): void;
   onOpenRates(): void;
   onOpenClientBid(): void;
+  onExcel(): void;
+  /** Opens the crew's sheet; undefined when none of the work is our own. */
+  onOpenCrew?(): void;
   onCreateInvoice(): void;
   onClose(): void;
 }) {
@@ -609,6 +612,12 @@ export default function BidSheet(props: {
           </button>
           <button className="tool" onClick={props.onOpenRates}>
             Rates…
+          </button>
+          <button className="tool" disabled={!ready || p.price <= 0} title="Every line with its cost, and the sub quotes, as a spreadsheet" onClick={props.onExcel}>
+            Excel
+          </button>
+          <button className="tool" disabled={!props.onOpenCrew} title="Your own work on this job, with no prices" onClick={props.onOpenCrew}>
+            Crew sheet…
           </button>
           <button className="tool" disabled={!ready || p.price <= 0} onClick={props.onCreateInvoice}>
             Create invoice

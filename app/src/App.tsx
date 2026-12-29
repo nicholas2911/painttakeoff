@@ -108,6 +108,8 @@ import { COUNT_ALIKE_MAX, COUNT_DEFAULT_STEP, COUNT_STEPS, CountSheet, countSymb
 import { readRoomPlan } from './pdf/wallPicture';
 import { followCount } from './measure/foundCounts';
 import OpeningPopover from './components/OpeningPopover';
+import MarkedPlanModal from './components/MarkedPlanModal';
+import { markedPlanPdf } from './pdf/markedPlan';
 import HistoryPanel from './components/HistoryPanel';
 import CardActionSheet from './components/CardActionSheet';
 import InvoiceView from './components/InvoiceView';
@@ -257,6 +259,9 @@ const stillIn = () => {
 
 const BOTH_SIDES_KEY = 'pt:v1:both-sides';
 
+/** A project's name, safe in a file name. */
+const fileBase = (name = '') => name.replace(/[^a-z0-9-_ ]/gi, '').trim() || 'project';
+
 export default function App() {
   const [plan, setPlan] = useState<LoadedPlan | null>(null);
   // A plan opened from the welcome screen (dropped PDF, file opened from
@@ -278,6 +283,7 @@ export default function App() {
   // ---------- lightweight in-session history (last N states per page+layer) ----------
   const [history, setHistory] = useState<Record<string, { items: Measurement[]; at: number }[]>>({});
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [markedOpen, setMarkedOpen] = useState(false);
   const [pagePropsMap, setPagePropsMap] = useState<PagePropsMap>({});
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [panelOpen, setPanelOpen] = useState<boolean>(() => loadPanelOpen());
@@ -2444,10 +2450,46 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [plan, measurements, defaultHeightM, selectedPages, deduct]);
 
+  /** A count's colour on paper (the trade is defined further down). */
+  const countColorRef = useRef<(m: Measurement, tool: string) => string | undefined>(() => undefined);
+  /** The marked-up plan, saved to Downloads. False = stopped or failed. */
+  const saveMarkedPlan = useCallback(
+    async (pick: { pages: number[]; trade: string; names: boolean }, onSheet: (n: number) => boolean): Promise<boolean> => {
+      if (!plan) return false;
+      const only = ON_TOOLS.find((t) => t.id === pick.trade);
+      try {
+        const pdf = await markedPlanPdf(
+          plan.doc,
+          pick.pages.map((n) => {
+            const items = quotePages.find((p) => p.pageNum === n)?.items ?? [];
+            return {
+              pageNum: n,
+              label: pageLabel(pagePropsMap, n),
+              rotation: pageRotation(pagePropsMap, n),
+              scale: scales[n] ? formatRatio(scales[n].pointsPerMeter) : '',
+              items: only ? itemsFor(only, items) : items,
+            };
+          }),
+          { title: currentProject?.name ?? plan.name, only: only?.name ?? '', showNames: pick.names, units, countColor: (m) => countColorRef.current(m, pick.trade) },
+          onSheet,
+        );
+        if (!pdf) return false;
+        const name = `${fileBase(currentProject?.name)}-marked-up-plan.pdf`;
+        downloadBlob(pdf, name);
+        showToast(`${name} saved to your Downloads.`);
+        return true;
+      } catch (err) {
+        console.error(err);
+        showToast('Couldn’t make the marked-up plan. Try fewer sheets at once.');
+        return false;
+      }
+    },
+    [plan, quotePages, pagePropsMap, scales, currentProject, units, showToast],
+  );
   const pageLabelOf = useCallback((n: number) => pageLabel(pagePropsMap, n), [pagePropsMap]);
   const saveDocPdf = useCallback(async (suffix: string, what: string) => {
     if (!currentProject) return;
-    const base = currentProject.name.replace(/[^a-z0-9-_ ]/gi, '').trim() || 'project';
+    const base = fileBase(currentProject.name);
     const bridge = window.painttakeoff;
     if (bridge?.printPdf) {
       try {
@@ -2547,6 +2589,7 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per plan opened
   }, [planReady]);
   const countColor = (m: Measurement) => (m.kind === 'count' ? trade.countColor?.(m)?.[theme] : undefined);
+  countColorRef.current = (m, tool) => (m.kind === 'count' ? (sessions[ON_TOOLS.findIndex((t) => t.id === tool)] ?? trade).countColor?.(m)?.light : undefined);
 
   // ---------- keyboard ----------
   useEffect(() => {
@@ -3119,8 +3162,19 @@ export default function App() {
     saveInvoiceDraft(currentProject.id, d, tradeTool.id);
   }, [business, onBusinessChange, currentProject, invoiceDraft, tradeTool]);
   const paper = useMemo<Paper>(
-    () => ({ business, onBusinessChange: onPaperBusiness, province: jobProvince, onProvince: setJobProvince }),
-    [business, onPaperBusiness, jobProvince, setJobProvince],
+    () => ({
+      business,
+      onBusinessChange: onPaperBusiness,
+      province: jobProvince,
+      onProvince: setJobProvince,
+      projectId: currentProject?.id ?? '',
+      pages: quotePages,
+      pageLabelOf,
+      saveDocPdf,
+      fileName: (suffix, ext) => `${fileBase(currentProject?.name)}-${suffix}-${localDay(new Date())}.${ext}`,
+      showToast,
+    }),
+    [business, onPaperBusiness, jobProvince, setJobProvince, currentProject, quotePages, pageLabelOf, saveDocPdf, showToast],
   );
   /** Build an invoice draft from the current quote + project. */
   const startInvoice = useCallback(() => {
@@ -3641,6 +3695,7 @@ export default function App() {
         scratchActive={scratchActive}
         onToggleScratch={toggleScratch}
         onOpenHistory={() => setHistoryOpen(true)}
+        onMarkedPlan={() => setMarkedOpen(true)}
         onBackup={currentProject ? () => void backupProject(currentProject) : undefined}
         onSaveTemplate={currentProject ? () => setTemplateOpen(true) : undefined}
       />
@@ -3901,6 +3956,15 @@ export default function App() {
             setHistoryOpen(false);
           }}
           onClose={() => setHistoryOpen(false)}
+        />
+      )}
+      {plan && markedOpen && (
+        <MarkedPlanModal
+          sheets={quotePages.map((p) => ({ pageNum: p.pageNum, label: pageLabelOf(p.pageNum), count: p.items.length }))}
+          current={pageNum}
+          trades={ON_TOOLS}
+          onSave={saveMarkedPlan}
+          onClose={() => setMarkedOpen(false)}
         />
       )}
       {!plan && welcomeOpen && (

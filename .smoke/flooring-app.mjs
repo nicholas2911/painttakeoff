@@ -188,7 +188,7 @@ check('the room gets a finish picker (default LVP-1)', /\(LVP-1\)/.test((await p
 
 // ---------- the estimate ----------
 await page.keyboard.press('q');
-const est = page.locator('[aria-label="Flooring and Tile estimate"]');
+const est = page.locator('[aria-label="Flooring & Tile estimate"]');
 await est.waitFor({ timeout: 3000 }).catch(() => {});
 check('Q on the Flooring tab opens the estimate', await est.isVisible());
 const estText = ((await est.textContent()) ?? '').replace(/\s+/g, ' ');

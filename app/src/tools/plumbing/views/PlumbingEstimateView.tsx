@@ -1,4 +1,4 @@
-import EstimateDoc, { Warn, type Copy } from '../../shared/EstimateDoc';
+import EstimateDoc, { Warn } from '../../shared/EstimateDoc';
 import { whole } from '../../shared/lines';
 import { plumbingWarnings, type Estimate, type Takeoff } from '../estimate';
 import { groupName, type PlumbingJob } from '../job';
@@ -17,7 +17,6 @@ export default function PlumbingEstimateView(props: {
   pageLabelOf(n: number): string;
   onOpenJob(): void;
   onOpenRates(): void;
-  onSavePdf(copy: Copy): void;
   onCreateInvoice(): void;
   onClose(): void;
 }) {

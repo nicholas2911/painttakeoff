@@ -1,4 +1,4 @@
-import EstimateDoc, { Warn, type Copy } from '../../shared/EstimateDoc';
+import EstimateDoc, { Warn } from '../../shared/EstimateDoc';
 import { whole } from '../../shared/lines';
 import { ductName, hvacWarnings, SHAPE, type Estimate, type Takeoff } from '../estimate';
 import { groupName, insulName, type HvacJob } from '../job';
@@ -18,7 +18,6 @@ export default function HvacEstimateView(props: {
   pageLabelOf(n: number): string;
   onOpenJob(): void;
   onOpenRates(): void;
-  onSavePdf(copy: Copy): void;
   onCreateInvoice(): void;
   onClose(): void;
 }) {

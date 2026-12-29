@@ -1,4 +1,4 @@
-import EstimateDoc, { Warn, type Copy } from '../../shared/EstimateDoc';
+import EstimateDoc, { Warn } from '../../shared/EstimateDoc';
 import { whole } from '../../shared/lines';
 import { EDGE_KINDS, iceCourses, partsOff, roofWarnings, squares, type EdgeKind, type Estimate, type Takeoff } from '../estimate';
 import { JOB_PARTS, type ExteriorJob } from '../job';
@@ -20,7 +20,6 @@ export default function ExteriorEstimateView(props: {
   pageLabelOf(n: number): string;
   onOpenJob(): void;
   onOpenRates(): void;
-  onSavePdf(copy: Copy): void;
   onCreateInvoice(): void;
   onClose(): void;
 }) {

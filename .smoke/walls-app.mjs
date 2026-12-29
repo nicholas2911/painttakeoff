@@ -127,7 +127,7 @@ check('…choosing C from the menu retags it', items.find((m) => m.id === wall?.
 
 // ---------- the estimate ----------
 await page.keyboard.press('q');
-const est = page.locator('[aria-label="Walls and Ceilings estimate"]');
+const est = page.locator('[aria-label="Walls & Ceilings estimate"]');
 await est.waitFor({ timeout: 3000 }).catch(() => {});
 check('Q on the Walls tab opens the estimate', await est.isVisible());
 const estText = ((await est.textContent()) ?? '').replace(/\s+/g, ' ');

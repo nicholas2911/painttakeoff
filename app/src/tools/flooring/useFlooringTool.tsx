@@ -34,7 +34,7 @@ const loadJob = (id: string): FloorJob => ({ codes: loadFloorCodes(id) });
 const saveJob = (id: string, j: FloorJob) => saveFloorCodes(id, j.codes);
 
 export function useFlooringTool(host: ToolHost): ToolSession {
-  const { plan, currentProject, quotePages, pageMeasurements, defaultHeightM, deduct, units, saveDocPdf, editMeasurement } =
+  const { plan, currentProject, quotePages, pageMeasurements, defaultHeightM, deduct, units, editMeasurement } =
     host;
   const rates = useBook({
     tool: 'flooring', key: FLOORING_BOOK_KEY, load: loadFlooringPriceBook, save: saveFlooringPriceBook, defaults: FLOORING_DEFAULTS, groups: GROUPS,
@@ -125,9 +125,6 @@ export function useFlooringTool(host: ToolHost): ToolSession {
           pageLabelOf={host.pageLabelOf}
           onOpenCodes={() => setCodesOpen(true)}
           onOpenRates={openRates}
-          onSavePdf={(copy) =>
-            void (copy === 'client' ? saveDocPdf('flooring-estimate', 'Client copy') : saveDocPdf('flooring-my-costs', 'Your copy'))
-          }
           onCreateInvoice={() => {
             setEstimateOpen(false);
             host.onCreateInvoice();

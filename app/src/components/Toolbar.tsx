@@ -73,6 +73,7 @@ interface ToolbarProps {
   onOpenHistory(): void;
   onBackup?(): void;
   onSaveTemplate?(): void;
+  onMarkedPlan(): void;
   /** Custom label for the current page ("" = default "Page N"). */
   pageCustomLabel: string;
   onRenamePage(): void;
@@ -271,6 +272,15 @@ export default function Toolbar(props: ToolbarProps) {
                 title="See recent changes and revert"
               >
                 History <kbd>H</kbd>
+              </button>
+              <button
+                onClick={() => {
+                  setMoreOpen(false);
+                  props.onMarkedPlan();
+                }}
+                title="A PDF of the drawing with what you measured coloured in. No prices."
+              >
+                Save marked-up plan…
               </button>
               {props.onBackup && (
                 <button

@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import type { PagePoint, ToolMode, ViewTransform } from '../types';
 import { formatLength, pointDistance, type UnitSystem } from '../measure/units';
 import type { Measurement } from '../measure/measureStore';
-import { colorFor, chainColor, KIND_COLORS } from '../measure/kindColors';
+import { chainColor, KIND_COLORS } from '../measure/kindColors';
+import { drawLabel, drawMarks, drawTint, turnPoint } from '../measure/drawMarks';
 import type { PageRotation } from '../measure/pageProps';
 
 /**
@@ -103,13 +104,6 @@ interface OverlayProps {
 const CLICK_SLOP = 5; // px: below this a press is a click, beyond it a pan
 const SNAP_PX = 10; // screen px snap radius
 
-/** A #rrggbb colour as a see-through fill. */
-function tintOf(hex: string, alpha: number): string {
-  const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex);
-  if (!m) return `rgba(142, 68, 173, ${alpha})`;
-  return `rgba(${parseInt(m[1], 16)}, ${parseInt(m[2], 16)}, ${parseInt(m[3], 16)}, ${alpha})`;
-}
-
 export default function Overlay(props: OverlayProps) {
   const { view, size, mode, spaceDown, pointsPerMeter, units } = props;
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -133,15 +127,8 @@ export default function Overlay(props: OverlayProps) {
   const resetEpoch = useRef(0);
 
   const cScale = '#e15b00'; // set-scale picking
-  const cActive = '#1a66cc'; // selection highlight
   // In-progress chain takes the color of the kind being measured.
   const cChain = chainColor(props.measureKind, props.dark);
-
-  const SQFT_PER_M2 = 10.7639;
-  const formatAreaLabel = (m2: number) =>
-    units === 'metric' ? `${m2.toFixed(1)} m²` : `${Math.round(m2 * SQFT_PER_M2)} sq ft`;
-  const formatAreaShort = (m2: number) =>
-    units === 'metric' ? `${m2.toFixed(1)} m²` : `${Math.round(m2 * SQFT_PER_M2)}`;
 
   /** Chain drawing is used by Measure and by Quick Area's polygon cut-out. */
   const chainMode = mode === 'measure' || (mode === 'quickArea' && props.qaDrawing);
@@ -151,14 +138,7 @@ export default function Overlay(props: OverlayProps) {
   const baseW = props.basePageW;
   const baseH = props.basePageH;
   /** Original page point → rotated page point (clockwise). */
-  const rotFwd = (p: PagePoint): PagePoint =>
-    rot === 90
-      ? { x: baseH - p.y, y: p.x }
-      : rot === 180
-        ? { x: baseW - p.x, y: baseH - p.y }
-        : rot === 270
-          ? { x: p.y, y: baseW - p.x }
-          : p;
+  const rotFwd = (p: PagePoint): PagePoint => turnPoint(p, rot, baseW, baseH);
   /** Rotated page point → original page point. */
   const rotInv = (p: PagePoint): PagePoint =>
     rot === 90
@@ -320,36 +300,6 @@ export default function Overlay(props: OverlayProps) {
       ctx.stroke();
     };
 
-    const drawLabel = (x: number, y: number, text: string, color: string, withDelete?: string) => {
-      ctx.font = '600 13px "Segoe UI", system-ui, sans-serif';
-      const pad = 7;
-      const tw = ctx.measureText(text).width;
-      const delW = withDelete ? 20 : 0;
-      const bx = x - (tw + delW) / 2 - pad;
-      const by = y - 32;
-      ctx.fillStyle = props.dark ? 'rgba(28,34,43,0.94)' : 'rgba(255,255,255,0.95)';
-      ctx.strokeStyle = color;
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.roundRect(bx, by, tw + delW + pad * 2, 24, 5);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = props.dark ? '#e8ecf1' : '#1c2634';
-      ctx.fillText(text, bx + pad, by + 16);
-      if (withDelete) {
-        const dx = bx + pad + tw + 4;
-        ctx.strokeStyle = '#c0352f';
-        ctx.lineWidth = 1.6;
-        ctx.beginPath();
-        ctx.moveTo(dx + 4, by + 7);
-        ctx.lineTo(dx + 12, by + 15);
-        ctx.moveTo(dx + 12, by + 7);
-        ctx.lineTo(dx + 4, by + 15);
-        ctx.stroke();
-        deleteBoxRef.current = { x: dx, y: by + 3, w: 18, h: 18, id: withDelete };
-      }
-    };
-
     // Drawings at their own scale: dashed box + scale tag.
     for (const a of props.scaleAreas ?? []) {
       const corners = [
@@ -384,27 +334,7 @@ export default function Overlay(props: OverlayProps) {
     // Quick Area region overlays (active session + accepted rooms, incl. red cutouts)
     for (const ov of props.areaOverlays) {
       ctx.globalAlpha = ov.opacity ?? 1;
-      if (rot === 0) {
-        ctx.drawImage(
-          ov.source,
-          ov.rect.qx * view.zoom + view.panX,
-          ov.rect.qy * view.zoom + view.panY,
-          ov.rect.qw * view.zoom,
-          ov.rect.qh * view.zoom,
-        );
-      } else {
-        // Masks are full-page images captured in the page's ORIGINAL
-        // orientation — rotate them about the page center with the page.
-        const Wc = rot === 90 || rot === 270 ? baseH : baseW;
-        const Hc = rot === 90 || rot === 270 ? baseW : baseH;
-        ctx.save();
-        ctx.translate(view.panX, view.panY);
-        ctx.scale(view.zoom, view.zoom);
-        ctx.translate(Wc / 2, Hc / 2);
-        ctx.rotate((rot * Math.PI) / 180);
-        ctx.drawImage(ov.source, -ov.rect.qw / 2, -ov.rect.qh / 2, ov.rect.qw, ov.rect.qh);
-        ctx.restore();
-      }
+      drawTint(ctx, ov.source, ov.rect, rot, baseW, baseH, view);
       ctx.globalAlpha = 1;
     }
 
@@ -429,122 +359,11 @@ export default function Overlay(props: OverlayProps) {
       ctx.stroke();
     }
 
-    // Finished measurements. `interactive` false = background pass: no
-    // selection highlight, no delete-✕ affordance (those items aren't the
-    // active layer, so clicking them shouldn't do anything).
-    const drawMeasurementSet = (items: Measurement[], opacity: number, interactive: boolean) => {
-      ctx.globalAlpha = opacity;
-      for (const m of items) {
-        if (m.kind === 'ceiling') {
-          // Closed shape (ceiling, deck, floor…): tinted in its choice's
-          // colour, distinct from Quick Area rooms (ceilings stay violet).
-          const selected = interactive && m.id === props.selectedId;
-          const edge = colorFor(m, props.dark);
-          const tint = tintOf(edge, props.dark ? 0.3 : 0.2);
-          ctx.beginPath();
-          m.points.forEach((p, i) => (i === 0 ? ctx.moveTo(sx(p), sy(p)) : ctx.lineTo(sx(p), sy(p))));
-          ctx.closePath();
-          ctx.fillStyle = tint;
-          ctx.fill();
-          ctx.strokeStyle = selected ? cActive : edge;
-          ctx.lineWidth = selected ? 3 : 1.5;
-          ctx.stroke();
-          const cxm = m.points.reduce((s, p) => s + p.x, 0) / m.points.length;
-          const cym = m.points.reduce((s, p) => s + p.y, 0) / m.points.length;
-          drawLabel(
-            sx({ x: cxm, y: cym }),
-            sy({ x: cxm, y: cym }),
-            props.showNamesOnPlan ? `${m.label} · ${formatAreaLabel(m.areaM2)}` : formatAreaLabel(m.areaM2),
-            edge,
-            interactive && selected ? m.id : undefined,
-          );
-          continue;
-        }
-        if (m.kind === 'area') continue; // Quick Area rooms render via their mask overlay
-        if (m.kind === 'count') {
-          const selected = interactive && m.id === props.selectedId;
-          const color = props.countColor?.(m) ?? colorFor(m, props.dark);
-          ctx.strokeStyle = color;
-          ctx.fillStyle = color;
-          ctx.lineWidth = selected ? 2.5 : 1.5;
-          ctx.font = '600 10px "Segoe UI", system-ui, sans-serif';
-          m.points.forEach((p, i) => {
-            const x = sx(p);
-            const y = sy(p);
-            ctx.beginPath();
-            ctx.arc(x, y, selected ? 10 : 8, 0, Math.PI * 2);
-            ctx.stroke();
-            ctx.beginPath();
-            ctx.arc(x, y, 2, 0, Math.PI * 2);
-            ctx.fill();
-            if (selected) ctx.fillText(String(i + 1), x + 11, y - 7);
-          });
-          if (m.points.length && (props.showNamesOnPlan || selected)) {
-            const p = m.points[0];
-            // Well below the first marker; no ✕ while counting (drags search there).
-            drawLabel(sx(p), sy(p) + 34, `${m.label} × ${m.points.length}`, color, interactive && selected && mode !== 'count' ? m.id : undefined);
-          }
-          continue;
-        }
-        if (m.kind === 'opening') {
-          const selected = interactive && m.id === props.selectedId;
-          const color = colorFor(m, props.dark);
-          const x = sx(m.point);
-          const y = sy(m.point);
-          ctx.fillStyle = color;
-          ctx.strokeStyle = color;
-          ctx.lineWidth = selected ? 3 : 1.5;
-          ctx.beginPath();
-          if (m.openType === 'door') ctx.arc(x, y, 6, 0, Math.PI * 2);
-          else if (m.openType === 'window') {
-            ctx.moveTo(x, y - 6);
-            ctx.lineTo(x + 6, y);
-            ctx.lineTo(x, y + 6);
-            ctx.lineTo(x - 6, y);
-            ctx.closePath();
-          } else ctx.rect(x - 5.5, y - 5.5, 11, 11);
-          ctx.fill();
-          if (selected) {
-            ctx.beginPath();
-            ctx.arc(x, y, 11, 0, Math.PI * 2);
-            ctx.stroke();
-          }
-          ctx.font = '600 11px "Segoe UI", system-ui, sans-serif';
-          ctx.fillStyle = color;
-          ctx.fillText(`−${formatAreaShort(m.sfM2)}`, x + 9, y + 4);
-          continue;
-        }
-        if (m.kind !== 'length') continue;
-        const selected = interactive && m.id === props.selectedId;
-        const color = selected ? cActive : colorFor(m, props.dark);
-        ctx.strokeStyle = color;
-        ctx.lineWidth = selected ? 3 : 2;
-        ctx.beginPath();
-        m.points.forEach((p, i) => (i === 0 ? ctx.moveTo(sx(p), sy(p)) : ctx.lineTo(sx(p), sy(p))));
-        ctx.stroke();
-        for (const p of m.points) {
-          ctx.fillStyle = color;
-          ctx.beginPath();
-          ctx.arc(sx(p), sy(p), selected ? 4 : 3, 0, Math.PI * 2);
-          ctx.fill();
-        }
-        const mid = m.points[Math.floor(m.points.length / 2)];
-        const prev = m.points[Math.floor(m.points.length / 2) - 1] ?? m.points[0];
-        drawLabel(
-          (sx(mid) + sx(prev)) / 2,
-          (sy(mid) + sy(prev)) / 2,
-          props.showNamesOnPlan ? `${m.label} · ${formatLength(m.totalMeters, units)}` : formatLength(m.totalMeters, units),
-          color,
-          interactive && selected ? m.id : undefined,
-        );
-      }
-      ctx.globalAlpha = 1;
-    };
-
-    if (props.backgroundMeasurements?.length) {
-      drawMeasurementSet(props.backgroundMeasurements, props.backgroundOpacity ?? 1, false);
-    }
-    drawMeasurementSet(props.measurements, 1, true);
+    // Finished measurements. The background pass has no selection or delete ✕
+    // (those items aren't the active layer: clicking them does nothing).
+    const style = { sx, sy, dark: props.dark, units, showNames: props.showNamesOnPlan, k: 1, countColor: props.countColor };
+    if (props.backgroundMeasurements?.length) drawMarks(ctx, props.backgroundMeasurements, { ...style, opacity: props.backgroundOpacity ?? 1 });
+    deleteBoxRef.current = drawMarks(ctx, props.measurements, { ...style, selectedId: props.selectedId, countDelete: mode !== 'count' });
 
     // Set-scale picking marker + rubber band
     if (pending && (mode === 'calibrate' || mode === 'axisCheck')) {
@@ -574,7 +393,7 @@ export default function Overlay(props: OverlayProps) {
       if (mode === 'measure' && live && pointsPerMeter) {
         const seg = pointDistance(chain[chain.length - 1], live) / (ppmFor(chain) ?? pointsPerMeter);
         const total = chainMeters(chain) + seg;
-        drawLabel(sx(live), sy(live), `${formatLength(seg, units)}  ·  total ${formatLength(total, units)}`, cChain);
+        drawLabel(ctx, sx(live), sy(live), `${formatLength(seg, units)}  ·  total ${formatLength(total, units)}`, cChain, { dark: props.dark, k: 1 });
       }
       // Snap indicator ring
       if (snapped) {

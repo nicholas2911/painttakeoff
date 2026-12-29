@@ -12,6 +12,8 @@ export const round2 = (x: number) => Math.round(x * 100 + 1e-7) / 100;
 export const whole = (x: number) => Math.round(x).toLocaleString('en-CA');
 /** Small amounts keep their decimals: 0.29 m³, not 0. */
 export const qtyText = (x: number) => (x < 10 && Math.abs(x - Math.round(x)) > 0.005 ? x.toFixed(2) : whole(x));
+/** Small counts by the hundredth (2.35 squares), the rest whole. */
+export const amount = (x: number) => (Number.isInteger(x) ? whole(x) : (Math.round(x * 100) / 100).toLocaleString('en-CA'));
 /** Units an hour: 0.1, 6.5, 120. */
 export const rateText = (x: number) => (x < 1 ? x.toFixed(2) : x < 10 ? x.toFixed(1) : whole(x));
 /** A price each, with the part of a cent some have ($0.184 a foot). */

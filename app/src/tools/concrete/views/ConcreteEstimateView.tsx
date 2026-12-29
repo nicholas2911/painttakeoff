@@ -1,4 +1,4 @@
-import EstimateDoc, { Warn, type Copy } from '../../shared/EstimateDoc';
+import EstimateDoc, { Warn } from '../../shared/EstimateDoc';
 import { whole } from '../../shared/lines';
 import { concreteWarnings, mixOf, volume, type Estimate, type Takeoff } from '../estimate';
 import type { ConcreteJob } from '../job';
@@ -19,7 +19,6 @@ export default function ConcreteEstimateView(props: {
   pageLabelOf(n: number): string;
   onOpenJob(): void;
   onOpenRates(): void;
-  onSavePdf(copy: Copy): void;
   onCreateInvoice(): void;
   onClose(): void;
 }) {

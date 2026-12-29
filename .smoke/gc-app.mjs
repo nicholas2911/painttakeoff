@@ -9,6 +9,7 @@
  *  - saved per project; templates leave sub quotes behind
  *   node gc-app.mjs [--shots] */
 import { chromium } from './browser.mjs';
+import { printText, workbookFrom } from './client-copy.mjs';
 import { getDocument } from '../app/node_modules/pdfjs-dist/legacy/build/pdf.mjs';
 import { fourWeeks, reopenProject, skipDoubleCheck } from './helpers.mjs';
 
@@ -243,6 +244,19 @@ const p5 = await bidPrice();
 check('…and move this bid', p5 > p4, `${p4} → ${p5}`);
 
 // ---------- invoice ----------
+{
+  const { file, sheets } = await workbookFrom(page, sheet.getByRole('button', { name: 'Excel', exact: true }));
+  const last = sheets.Bid.find((r) => r[0] === 'Bid before tax');
+  const lines = sheets.Bid.slice(4, sheets.Bid.findIndex((r, n) => n > 4 && !r.length));
+  check('Excel has the bid, its lines adding up to it', /gc-bid/.test(file) && lines.length > 0 && Math.abs(lines.reduce((t, r) => t + r[5], 0) - last[5]) < 0.01, `${lines.length} lines, ${last[5]}`);
+  check('…and the sub quotes side by side', sheets['Sub quotes']?.length > 1 && sheets['Sub quotes'].slice(1).some((r) => r[6] === 'yes'));
+  await sheet.getByRole('button', { name: 'Crew sheet…' }).click();
+  const crew = page.locator('[aria-label="General Contractor crew sheet"]');
+  await crew.waitFor({ timeout: 3000 });
+  const [, words] = await printText(page);
+  check('the crew sheet has our own work and no money', !/\$/.test(words) && (await crew.locator('table[aria-label="What to do"] tbody tr').count()) > 0, words.slice(0, 160));
+  await crew.getByRole('button', { name: 'Back to the bid' }).click();
+}
 await sheet.getByRole('button', { name: 'Create invoice' }).click();
 await page.waitForSelector('.invoice-modal', { timeout: 3000 }).catch(() => {});
 const inv = ((await page.locator('.invoice-modal').first().textContent()) ?? '').replace(/\s+/g, ' ');

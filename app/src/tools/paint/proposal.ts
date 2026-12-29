@@ -3,6 +3,7 @@ import type { AddOnPriced, Quote, QuoteGroup } from './quote';
 import { computeQuote, NO_TOTALS } from './quote';
 import { exteriorParts, hasExterior } from './exterior';
 import type { TaxRow } from '../../invoice/invoiceModel';
+import type { ProposalAlternate } from '../../components/proposalParts';
 
 /**
  * The client proposal: a scope letter built from the quote — what's
@@ -11,13 +12,6 @@ import type { TaxRow } from '../../invoice/invoiceModel';
  * quote each time; the user's own words (intro, extra lines, exclusions,
  * alternates, terms) are saved per project.
  */
-
-export interface ProposalAlternate {
-  id: string;
-  text: string;
-  /** + adds to the price, − deducts. */
-  amount: number;
-}
 
 export interface ProposalDraft {
   intro: string;

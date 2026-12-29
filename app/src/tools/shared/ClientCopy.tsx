@@ -6,7 +6,9 @@ import { ratePct, taxOn } from '../../invoice/invoiceModel';
 import { usePaper } from '../../invoice/paper';
 import { fmtMoney } from '../../money';
 import { useEscape } from '../../useEscape';
+import { EditableBlock, EditableItems, OptionsList, SignBlock } from '../../components/proposalParts';
 import { round2 } from './lines';
+import { proposalPrefix, readProposal, save, type TradeProposal } from './proposal';
 
 /** All the client's copy is given: no cost, hours or markup to leave in by
  *  mistake. */
@@ -17,31 +19,10 @@ export interface ClientLine {
   price: number;
 }
 
-/** Said at the top of your own copy, printed too. */
-export function MyCopyNote() {
-  return <p className="my-copy-note">My copy: shows my costs and markup. Not for the client.</p>;
-}
-
-/** The buttons under your own copy of an estimate. */
-export function MyCopyActions(props: { empty: boolean; onSavePdf(): void; onClientCopy(): void; onCreateInvoice(): void }) {
-  return (
-    <>
-      <button className="tool" disabled={props.empty} title="With your costs and markup, for your files" onClick={props.onSavePdf}>
-        Save my copy
-      </button>
-      <button className="tool" disabled={props.empty} onClick={props.onCreateInvoice}>
-        Create invoice
-      </button>
-      <button className="tool go-button" disabled={props.empty} title="Prices only: no costs, hours or markup" onClick={props.onClientCopy}>
-        Client copy…
-      </button>
-    </>
-  );
-}
-
 /**
  * The estimate the client gets, for every trade: the work, its price, tax
- * and the total. Prints to PDF.
+ * and the total. Ticked as a full proposal it also has a letter, what's not
+ * included, options, terms and a place to sign. Prints to PDF.
  */
 export default function ClientCopy(props: {
   trade: string;
@@ -54,12 +35,17 @@ export default function ClientCopy(props: {
   warnings?: ReactNode;
   /** What the client should know ("Digging isn't in this price."). */
   notes?: readonly string[];
-  onSavePdf(): void;
   onBack(): void;
 }) {
-  const { province, onProvince } = usePaper();
-  const [each, setEach] = useState(true);
-  const [tax, setTax] = useState(true);
+  const { province, onProvince, projectId, saveDocPdf } = usePaper();
+  const key = proposalPrefix(props.toolId) + projectId;
+  const [d, setD] = useState(() => readProposal(projectId ? localStorage.getItem(key) : null, props.toolId, props.trade));
+  const set = (patch: Partial<TradeProposal>) => {
+    const next = { ...d, ...patch };
+    setD(next);
+    if (projectId) save(key, JSON.stringify(next));
+  };
+  const { showPrices: each, tax, full } = d;
   useEscape(props.onBack);
   const taxes = tax
     ? taxRowsFor(province, props.toolId)
@@ -72,7 +58,7 @@ export default function ClientCopy(props: {
     <div className="modal-backdrop invoice-backdrop">
       <div className="modal invoice-modal proposal-modal" role="dialog" aria-label={`${props.trade} client copy`}>
         <div className="invoice-doc proposal-doc walls-estimate">
-          <Letterhead title="ESTIMATE" />
+          <Letterhead title={full ? 'PROPOSAL' : 'ESTIMATE'} />
 
           <div className="inv-billto">
             {props.client && (
@@ -93,6 +79,12 @@ export default function ClientCopy(props: {
 
           <div className="client-check">{props.warnings}</div>
 
+          <label className="prop-toggle">
+            <input type="checkbox" checked={full} onChange={(e) => set({ full: e.target.checked })} /> Make it a full proposal: a letter,
+            what’s not included, terms and a place to sign
+          </label>
+          {full && <EditableBlock className="prop-intro" label="Introduction" value={d.intro} onChange={(intro) => set({ intro })} />}
+
           <table className="inv-table we-table" aria-label="The work">
             <thead>
               <tr>
@@ -111,11 +103,26 @@ export default function ClientCopy(props: {
               ))}
             </tbody>
           </table>
+          {full && (
+            <>
+              {d.extra.length > 0 && (
+                <>
+                  <h3 className="prop-h">Also included</h3>
+                  <ul className="prop-list">
+                    <EditableItems items={d.extra} onChange={(extra) => set({ extra })} />
+                  </ul>
+                </>
+              )}
+              <button className="prop-add" onClick={() => set({ extra: [...d.extra, 'Another included item'] })}>
+                + Add a line
+              </button>
+            </>
+          )}
           <label className="prop-toggle">
-            <input type="checkbox" checked={each} onChange={(e) => setEach(e.target.checked)} /> Show each price
+            <input type="checkbox" checked={each} onChange={(e) => set({ showPrices: e.target.checked })} /> Show each price
           </label>
           <label className="prop-toggle">
-            <input type="checkbox" checked={tax} onChange={(e) => setTax(e.target.checked)} /> Add sales tax
+            <input type="checkbox" checked={tax} onChange={(e) => set({ tax: e.target.checked })} /> Add sales tax
           </label>
           {tax && <JobProvince value={province} onChange={onProvince} />}
 
@@ -149,13 +156,28 @@ export default function ClientCopy(props: {
               {n}
             </p>
           ))}
+          {full && (
+            <>
+              <OptionsList items={d.options} onChange={(options) => set({ options })} />
+              <h3 className="prop-h">Not included</h3>
+              <ul className="prop-list">
+                <EditableItems items={d.exclusions} onChange={(exclusions) => set({ exclusions })} />
+              </ul>
+              <button className="prop-add" onClick={() => set({ exclusions: [...d.exclusions, 'Another exclusion'] })}>
+                + Add an exclusion
+              </button>
+              <h3 className="prop-h">Terms</h3>
+              <EditableBlock className="prop-terms" label="Terms" value={d.terms} onChange={(terms) => set({ terms })} />
+              <SignBlock who="Accepted by (client)" />
+            </>
+          )}
         </div>
 
         <div className="modal-actions invoice-actions">
           <button className="tool" onClick={props.onBack}>
             Back to my copy
           </button>
-          <button className="tool go-button" onClick={props.onSavePdf}>
+          <button className="tool go-button" onClick={() => void saveDocPdf(`${props.toolId}-${full ? 'proposal' : 'estimate'}`, full ? 'Proposal' : 'Client copy')}>
             Save as PDF
           </button>
         </div>
