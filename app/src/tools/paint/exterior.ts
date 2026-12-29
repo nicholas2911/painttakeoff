@@ -26,6 +26,10 @@ export interface ExteriorQty {
 
 export const NO_EXTERIOR: ExteriorQty = { sidingM2: 0, fasciaM: 0, soffitM: 0, deckM2: 0 };
 
+export const timesExterior = (q: ExteriorQty, n: number): ExteriorQty => ({
+  sidingM2: q.sidingM2 * n, fasciaM: q.fasciaM * n, soffitM: q.soffitM * n, deckM2: q.deckM2 * n,
+});
+
 export function addExterior(a: ExteriorQty, b: ExteriorQty): ExteriorQty {
   return {
     sidingM2: a.sidingM2 + b.sidingM2,

@@ -1,3 +1,4 @@
+import AreaPricesOnPaper from '../../../components/AreaPrices';
 import SentButton from '../../../components/SentButton';
 import Letterhead from '../../../components/Letterhead';
 import { EditableBlock, EditableItems, OptionsList, SignBlock } from '../../../components/proposalParts';
@@ -105,6 +106,8 @@ export default function ProposalView(props: {
           )}
 
           <JobProvince value={props.province} onChange={props.onProvince} />
+
+          <AreaPricesOnPaper toolId="paint" />
 
           <OptionsList items={d.alternates} onChange={(alternates) => set({ alternates })} />
 

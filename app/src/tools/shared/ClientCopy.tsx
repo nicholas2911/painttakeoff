@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import JobProvince from '../../components/JobProvince';
+import AreaPricesOnPaper from '../../components/AreaPrices';
 import SentButton from '../../components/SentButton';
 import Letterhead from '../../components/Letterhead';
 import { taxRowsFor } from '../../invoice/business';
@@ -152,6 +153,7 @@ export default function ClientCopy(props: {
             </tfoot>
           </table>
 
+          <AreaPricesOnPaper toolId={props.toolId} />
           {props.notes?.map((n) => (
             <p className="we-note" key={n}>
               {n}

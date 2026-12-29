@@ -86,7 +86,7 @@ export default function WorkOrderView(props: {
                   </tr>
                 </thead>
                 {order.sheets.map((s) => (
-                  <tbody key={s.pageNum}>
+                  <tbody key={`${s.pageNum}-${s.part ?? ''}`}>
                     <tr className="wo-sheet">
                       <td colSpan={5 + (showDoors ? 2 : 0) + (showHours ? 1 : 0)}>{s.label}</td>
                     </tr>

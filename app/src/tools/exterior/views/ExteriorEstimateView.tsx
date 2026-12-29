@@ -1,3 +1,4 @@
+import { rowsOnce, timesText } from '../../../areas';
 import EstimateDoc, { Warn } from '../../shared/EstimateDoc';
 import { whole } from '../../shared/lines';
 import { EDGE_KINDS, iceCourses, partsOff, roofWarnings, squares, type EdgeKind, type Estimate, type Takeoff } from '../estimate';
@@ -99,9 +100,12 @@ export default function ExteriorEstimateView(props: {
                 </tr>
               </thead>
               <tbody>
-                {t.siding.map((r) => (
+                {rowsOnce(t.siding).map(({ row: r, n }) => (
                   <tr key={r.id}>
-                    <td>{r.label}</td>
+                    <td>
+                      {r.label}
+                      {timesText(n)}
+                    </td>
                     <td>{props.pageLabelOf(r.pageNum)}</td>
                     <td>
                       <strong>{r.product.code}</strong>
@@ -131,9 +135,12 @@ export default function ExteriorEstimateView(props: {
                 </tr>
               </thead>
               <tbody>
-                {t.roofs.map((r) => (
+                {rowsOnce(t.roofs).map(({ row: r, n }) => (
                   <tr key={r.id}>
-                    <td>{r.label}</td>
+                    <td>
+                      {r.label}
+                      {timesText(n)}
+                    </td>
                     <td>{props.pageLabelOf(r.pageNum)}</td>
                     <td>
                       <strong>{r.product.code}</strong>

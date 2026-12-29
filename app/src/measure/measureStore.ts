@@ -22,6 +22,9 @@ export type ShapePurpose = 'ceiling' | 'deck' | 'floor' | 'strip' | 'sidingarea'
 
 export interface LengthMeasurement {
   id: string;
+  /** The unit (apartment) it's in, picked by hand: an id, or 'none'.
+   *  Absent = by the boxes drawn around units (see areas.ts). */
+  unit?: string;
   kind: 'length';
   /** 'wall' (length × height = wall area) or 'trim' (length only, per LF);
    *  outside: 'siding' (length × height), 'fascia' / 'soffit' (per LF).
@@ -60,6 +63,9 @@ export function openingFacesM2(o: OpeningMeasurement, items: readonly Measuremen
 
 export interface CeilingMeasurement {
   id: string;
+  /** The unit (apartment) it's in, picked by hand: an id, or 'none'.
+   *  Absent = by the boxes drawn around units (see areas.ts). */
+  unit?: string;
   kind: 'ceiling';
   label: string;
   /** Closed polygon in page space (3+ points). */
@@ -80,6 +86,9 @@ export type OpeningType = 'door' | 'window' | 'slider';
 
 export interface OpeningMeasurement {
   id: string;
+  /** The unit (apartment) it's in, picked by hand: an id, or 'none'.
+   *  Absent = by the boxes drawn around units (see areas.ts). */
+  unit?: string;
   kind: 'opening';
   label: string; // D1, W2, S1…
   openType: OpeningType;
@@ -99,6 +108,9 @@ export type CountAs = 'door' | 'window' | 'none';
  *  hand-corrected). Each point is one symbol's centre in page space. */
 export interface CountMeasurement {
   id: string;
+  /** The unit (apartment) it's in, picked by hand: an id, or 'none'.
+   *  Absent = by the boxes drawn around units (see areas.ts). */
+  unit?: string;
   kind: 'count';
   label: string;
   points: PagePoint[];
@@ -117,6 +129,9 @@ export interface AreaCutout {
 
 export interface AreaMeasurement {
   id: string;
+  /** The unit (apartment) it's in, picked by hand: an id, or 'none'.
+   *  Absent = by the boxes drawn around units (see areas.ts). */
+  unit?: string;
   kind: 'area';
   label: string;
   floorAreaM2: number;

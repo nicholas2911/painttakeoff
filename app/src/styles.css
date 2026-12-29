@@ -2883,6 +2883,44 @@ body {
 .supplier-open {
   margin: 0 0 12px;
 }
+.areas-modal {
+  width: min(860px, 96vw);
+  max-width: none;
+}
+.areas-modal .inv-table {
+  margin: 8px 0 12px;
+}
+.areas-modal .inv-table th {
+  color: inherit;
+  background: var(--bg-panel);
+}
+.areas-modal .inv-table td {
+  color: inherit;
+}
+.areas-modal td input,
+.areas-modal td select {
+  max-width: 190px;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg-panel);
+  color: inherit;
+  font: inherit;
+}
+.areas-modal td .number-box,
+.areas-modal td input[inputmode] {
+  width: 90px;
+}
+.unit-box-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+}
+@media print {
+  .no-print {
+    display: none !important;
+  }
+}
 .marked-modal {
   max-width: 560px;
 }

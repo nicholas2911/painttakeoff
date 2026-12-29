@@ -1,7 +1,8 @@
+import { timesOf, timesText } from '../../areas';
 import { showPercent } from '../../measure/units';
 import { fmtMoney } from '../../money';
 import { openingFacesM2, wallSides, type Measurement, type OpeningMeasurement } from '../../measure/measureStore';
-import { addExterior, exteriorKindOf, exteriorQtyOf, NO_EXTERIOR, pageExterior, type ExteriorQty } from './exterior';
+import { addExterior, exteriorKindOf, exteriorQtyOf, NO_EXTERIOR, pageExterior, timesExterior, type ExteriorQty } from './exterior';
 import type { PriceBook } from './priceBook';
 import { describePaintCode, paintCodeOf, type PaintCode } from './paintCodes';
 
@@ -423,10 +424,14 @@ export type QuoteGrouping = 'project' | 'room' | 'page' | 'code';
 
 export interface QuotePageInput {
   pageNum: number;
+  /** Only this unit's part of the page (see areas.ts). */
+  part?: string;
   items: Measurement[];
   defaultHeightM: number;
   deduct: boolean;
 }
+
+const pageId = (pg: QuotePageInput) => `page-${pg.pageNum}${pg.part ? `-${pg.part}` : ''}`;
 
 export interface QuoteGroup {
   id: string;
@@ -525,14 +530,16 @@ export function computeGroups(
     ];
   }
 
+  // A page or unit that repeats is one group, that many times.
   const groups: QuoteGroup[] = [];
-  for (const pg of pages) {
+  for (const [pg, n] of timesOf(pages)) {
+    const name = pageName(pg.pageNum) + (pg.part ? ` · ${pg.part}` : '');
     if (grouping === 'page') {
       const t = pageTotals(pg.items, pg.defaultHeightM, pg.deduct);
       groups.push({
-        id: `page-${pg.pageNum}`,
-        title: pageName(pg.pageNum),
-        ...priceQuantities(t.netWallM2, t.ceilingM2, t.trimM, pb, t.doorCount, t.windowCount, t.exterior),
+        id: pageId(pg),
+        title: name + timesText(n),
+        ...priceQuantities(t.netWallM2 * n, t.ceilingM2 * n, t.trimM * n, pb, t.doorCount * n, t.windowCount * n, timesExterior(t.exterior, n)),
       });
       continue;
     }
@@ -582,9 +589,9 @@ export function computeGroups(
       accountedWindows += own.windowCount;
       groups.push({
         id: m.id,
-        title: m.label,
-        detail: pageName(pg.pageNum),
-        ...priceQuantities(netWallM2, ceilingM2, trimM, pb, own.doorCount, own.windowCount, ext),
+        title: m.label + timesText(n),
+        detail: name,
+        ...priceQuantities(netWallM2 * n, ceilingM2 * n, trimM * n, pb, own.doorCount * n, own.windowCount * n, timesExterior(ext, n)),
       });
     }
     // Whatever the named rows don't cover — page-level (unassigned) openings,
@@ -597,10 +604,10 @@ export function computeGroups(
     const restItems = pb.doorsFrames && restDoors + restWindows > 0;
     if (Math.abs(leftover) > EPS || restItems) {
       groups.push({
-        id: `page-${pg.pageNum}-rest`,
+        id: `${pageId(pg)}-rest`,
         title: 'Not tied to a room',
-        detail: `${pageName(pg.pageNum)} — unassigned ${restItems ? 'doors, windows and deductions' : 'deductions'}`,
-        ...priceQuantities(leftover, 0, 0, pb, restDoors, restWindows),
+        detail: `${name} — unassigned ${restItems ? 'doors, windows and deductions' : 'deductions'}`,
+        ...priceQuantities(leftover * n, 0, 0, pb, restDoors * n, restWindows * n),
       });
     }
   }
@@ -628,13 +635,13 @@ function groupByCode(rooms: QuoteGroup[], pages: QuotePageInput[], pb: PriceBook
   // each by its share, so every code's area (and paint) is the net one.
   const restOf = new Map(rooms.filter((g) => g.id.endsWith('-rest')).map((g) => [g.id, g.walls.qty]));
   const wallQty = new Map(rooms.map((g) => [g.id, g.walls.qty]));
-  for (const pg of pages) {
-    const rest = restOf.get(`page-${pg.pageNum}-rest`) ?? 0;
+  for (const pg of new Set(pages)) {
+    const rest = restOf.get(`${pageId(pg)}-rest`) ?? 0;
     const own = rooms.filter((g) => g.walls.qty > 0 && pg.items.some((m) => m.id === g.id));
     const sum = own.reduce((s, g) => s + g.walls.qty, 0);
     if (rest === 0 || sum <= 0) continue;
     for (const g of own) wallQty.set(g.id, g.walls.qty * (1 + rest / sum));
-    wallQty.set(`page-${pg.pageNum}-rest`, 0);
+    wallQty.set(`${pageId(pg)}-rest`, 0);
   }
   for (const g of rooms) {
     const id = codeOf.get(g.id);

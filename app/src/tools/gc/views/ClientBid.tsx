@@ -1,3 +1,4 @@
+import AreaPricesOnPaper from '../../../components/AreaPrices';
 import SentButton from '../../../components/SentButton';
 import Letterhead from '../../../components/Letterhead';
 import { fmtMoney } from '../../../money';
@@ -121,6 +122,7 @@ export default function ClientBid(props: {
             <input type="checkbox" checked={bid.taxExempt} onChange={(e) => set({ taxExempt: e.target.checked })} /> The owner
             pays no sales tax
           </label>
+          <AreaPricesOnPaper toolId="gc" />
           <JobProvince value={props.province} onChange={props.onProvince} />
 
           <table className="inv-table we-table" aria-label="Total">

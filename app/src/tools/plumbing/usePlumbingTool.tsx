@@ -158,6 +158,7 @@ export function usePlumbingTool(host: ToolHost): ToolSession {
     pageBar,
     jobBar,
     jobPrice: prices.only(job.price),
+    priceFor: (p) => prices.only(estimate(takeoff(p, jobInfo, defaultHeightM), jobInfo, book).price),
     prices,
     buildInvoiceLines,
     rowExtra: (m) => <PlumbingRow {...bits(m)} />,

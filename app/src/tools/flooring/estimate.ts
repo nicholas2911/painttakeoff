@@ -114,6 +114,7 @@ export interface FloorArea {
   id: string;
   label: string;
   pageNum: number;
+  part?: string;
   place: 'room' | 'floor' | 'wall';
   code: FloorCode;
   areaSF: number;
@@ -184,6 +185,7 @@ export function takeoff(pages: readonly ToolPage[], codes: FloorCode[], book: Fl
         id: m.id,
         label: m.label,
         pageNum: pg.pageNum,
+        part: pg.part,
         place,
         code,
         areaSF,

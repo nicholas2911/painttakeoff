@@ -225,6 +225,7 @@ export function useGcTool(host: ToolHost): ToolSession {
     pageBar: barParts(pageQty),
     jobBar,
     jobPrice: ready ? priced.price : null,
+    priceFor: (p) => (ready ? priceBid(bid, quantities(p), trades.map((t) => ({ ...t, price: t.price === null ? null : t.priceFor(p) })), book).price : null),
     prices,
     buildInvoiceLines,
     taxExempt: bid.taxExempt,

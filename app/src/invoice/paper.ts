@@ -1,4 +1,5 @@
 import { createContext, useContext } from 'react';
+import type { AreaPrices } from '../areas';
 import type { BidInfo } from '../bids';
 import type { ToolPage } from '../tools/types';
 import { EMPTY_BUSINESS, type BusinessProfile, type Province } from './business';
@@ -11,7 +12,14 @@ export interface Paper {
   onProvince(p: Province): void;
   /** The open project's id; '' with none open. */
   projectId: string;
-  /** Its measured pages, every trade's measurements in them. */
+  /** The price by floor and unit; null with nothing to split. */
+  areaPrices(toolId: string): AreaPrices | null;
+  /** Whether clients' documents show it. */
+  areasOnPaper: boolean;
+  onAreasOnPaper(on: boolean): void;
+  openAreas(): void;
+  /** Its measured pages, every trade's measurements in them. One that
+   *  repeats is there that many times (areas.ts). */
   pages: readonly ToolPage[];
   pageLabelOf(n: number): string;
   /** Print the window on top to a PDF named after the project. */
@@ -33,6 +41,10 @@ export const PaperContext = createContext<Paper>({
   province: 'ON',
   onProvince: () => {},
   projectId: '',
+  areaPrices: () => null,
+  areasOnPaper: false,
+  onAreasOnPaper: () => {},
+  openAreas: () => {},
   pages: [],
   pageLabelOf: String,
   saveDocPdf: async () => {},

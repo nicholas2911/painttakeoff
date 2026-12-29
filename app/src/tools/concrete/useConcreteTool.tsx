@@ -156,6 +156,7 @@ export function useConcreteTool(host: ToolHost): ToolSession {
     pageBar,
     jobBar,
     jobPrice: prices.only(job.price),
+    priceFor: (p) => prices.only(estimate(takeoff(p, jobInfo, book), jobInfo, book).price),
     prices,
     buildInvoiceLines,
     rowExtra: (m) => <ConcreteRow {...bits(m)} />,

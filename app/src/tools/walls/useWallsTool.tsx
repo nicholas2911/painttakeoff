@@ -182,6 +182,7 @@ export function useWallsTool(host: ToolHost): ToolSession {
     pageBar: barParts(pageTakeoff, page),
     jobBar,
     jobPrice: prices.only(job.price),
+    priceFor: (p) => prices.only(estimate(takeoff(p, types, book), book).price),
     prices,
     buildInvoiceLines,
     rowExtra,

@@ -141,6 +141,9 @@ export interface ToolPage {
   defaultHeightM: number;
   /** Whether doors and windows come off the walls on this page. */
   deduct: boolean;
+  /** Only what's in this unit on the page. A page or part that is there
+   *  many times is in the list that many times (see areas.ts). */
+  part?: string;
 }
 
 /** Another tool's price for the open job, as a roll-up tool sees it. */
@@ -154,6 +157,8 @@ export interface TradePrice {
   open(): void;
   /** What the price covers, in the words its invoice uses. */
   parts(): string[];
+  /** Its price for only these pages. */
+  priceFor(pages: readonly ToolPage[]): number | null;
 }
 
 /** What the core gives a tool while a project is open. */
@@ -205,6 +210,9 @@ export interface ToolSession {
   /** The job's price, add-ons included. Null while it needs a price the
    *  user hasn't given: our own numbers never count. */
   jobPrice: number | null;
+  /** The same for only some of the job's pages, for a price by floor or
+   *  unit. Costs a job has once are in it, even for no pages. */
+  priceFor(pages: readonly ToolPage[]): number | null;
   /** What it still needs from the user, and the windows that ask. */
   prices: Pick<Prices, 'needs' | 'basicsMissing' | 'basics' | 'buys' | 'takePrices'>;
   /** Invoice lines for the job as it stands; none without a price. */

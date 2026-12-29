@@ -1,3 +1,5 @@
+import { timesOf } from '../../areas';
+import type { ToolPage } from '../types';
 import Letterhead from '../../components/Letterhead';
 import { useState, type ReactNode } from 'react';
 import { useEscape } from '../../useEscape';
@@ -68,7 +70,7 @@ export default function EstimateDoc(props: {
         scopes,
         totals: e,
         materials,
-        pages: paper.pages.map((pg) => ({ ...pg, items: tool ? itemsFor(tool, pg.items) : pg.items })),
+        pages: timesOf(paper.pages).flatMap(([pg, n]) => Array<ToolPage>(n).fill({ ...pg, items: tool ? itemsFor(tool, pg.items) : pg.items })),
         labelOf: paper.pageLabelOf,
       }),
     );
@@ -178,6 +180,9 @@ export default function EstimateDoc(props: {
                   </tr>
                 </tfoot>
               </table>
+              <button type="button" className="unit-switch no-print" onClick={paper.openAreas}>
+                Price by floor or unit…
+              </button>
 
               {props.children}
 

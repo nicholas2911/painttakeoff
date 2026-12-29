@@ -1,3 +1,4 @@
+import { usePaper } from '../../../invoice/paper';
 import { Fragment, useState, type ReactNode } from 'react';
 import NumberBox from '../../../components/NumberBox';
 import { fmtMoney } from '../../../money';
@@ -269,6 +270,7 @@ export default function BidSheet(props: {
       <td className="inv-right">{dash(amount)}</td>
     </tr>
   );
+  const { openAreas } = usePaper();
   const usualMarkup = bid.contingency === null && bid.overhead === null && bid.profit === null && bid.profitAs === null;
 
   return (
@@ -606,6 +608,9 @@ export default function BidSheet(props: {
           </button>
         )}
 
+        <button type="button" className="unit-switch no-print" onClick={openAreas}>
+          Price by floor or unit…
+        </button>
         <div className="modal-actions">
           <button className="tool" onClick={props.onClose}>
             Close

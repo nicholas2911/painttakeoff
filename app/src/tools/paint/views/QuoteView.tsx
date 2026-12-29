@@ -1,3 +1,4 @@
+import { usePaper } from '../../../invoice/paper';
 import { showPercent } from '../../../measure/units';
 import { parseNumber } from '../../../components/NumberBox';
 import { useEscape } from '../../../useEscape';
@@ -87,6 +88,7 @@ export default function QuoteView(props: {
     qty: '',
   });
   useEscape(props.onClose);
+  const { openAreas } = usePaper();
 
   const addOnsCost = props.addOns.reduce((s, a) => s + a.cost, 0);
   const addOnsPrice = props.addOns.reduce((s, a) => s + a.price, 0);
@@ -601,6 +603,9 @@ export default function QuoteView(props: {
           )}
         </div>
 
+        <button type="button" className="unit-switch no-print" onClick={openAreas}>
+          Price by floor or unit…
+        </button>
         <div className="modal-actions">
           <button className="tool" onClick={props.onClose}>
             Close

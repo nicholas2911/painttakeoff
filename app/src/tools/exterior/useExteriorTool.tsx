@@ -196,6 +196,7 @@ export function useExteriorTool(host: ToolHost): ToolSession {
     pageBar: barParts(page),
     jobBar,
     jobPrice: prices.only(job.price),
+    priceFor: (p) => prices.only(estimate(takeoff(p, jobInfo, book), jobInfo, book).price),
     prices,
     buildInvoiceLines,
     rowExtra,

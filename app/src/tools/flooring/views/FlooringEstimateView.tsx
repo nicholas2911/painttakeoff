@@ -1,3 +1,4 @@
+import { rowsOnce, timesText } from '../../../areas';
 import { describeFloorCode, type Estimate, type Takeoff } from '../estimate';
 import EstimateDoc from '../../shared/EstimateDoc';
 import { whole } from '../../shared/lines';
@@ -78,10 +79,11 @@ export default function FlooringEstimateView(props: {
           </tr>
         </thead>
         <tbody>
-          {t.areas.map((a) => (
+          {rowsOnce(t.areas).map(({ row: a, n }) => (
             <tr key={a.id}>
               <td>
                 {a.label} <span className="we-dim">{PLACE[a.place].toLowerCase()}</span>
+                {timesText(n)}
               </td>
               <td>{props.pageLabelOf(a.pageNum)}</td>
               <td>

@@ -3,6 +3,7 @@
  * list, the labour and every measurement behind them. Your own copy, with
  * costs. (Paint has its own, built around its quote.)
  */
+import { timesOf } from '../../areas';
 import * as XLSX from 'xlsx';
 import { choiceName, choiceOf } from '../../measure/choices';
 import type { Measurement } from '../../measure/measureStore';
@@ -51,13 +52,17 @@ function measurementRow(m: Measurement, page: string, pg: ToolPage): Cell[] {
   return row('', '', '', m.points.length);
 }
 
+const partLabel = (pg: ToolPage, labelOf: (n: number) => string) => labelOf(pg.pageNum) + (pg.part ? ` · ${pg.part}` : '');
+
 export function measurementsSheet(pages: readonly ToolPage[], labelOf: (n: number) => string): Sheet {
+  const once = timesOf(pages);
+  const many = once.some(([, n]) => n > 1);
   return {
     name: 'Measurements',
-    widths: [26, 26, 20, 16, 12, 12, 8],
+    widths: [26, 26, 20, 16, 12, 12, 8, 18],
     rows: [
-      ['Page', 'Name', 'Measured as', 'Length or edge (ft)', 'Height (ft)', 'Area (sq ft)', 'Count'],
-      ...pages.flatMap((pg) => pg.items.map((m) => measurementRow(m, labelOf(pg.pageNum), pg))),
+      ['Page', 'Name', 'Measured as', 'Length or edge (ft)', 'Height (ft)', 'Area (sq ft)', 'Count', ...(many ? ['Times in the building'] : [])],
+      ...once.flatMap(([pg, n]) => pg.items.map((m) => [...measurementRow(m, partLabel(pg, labelOf), pg), ...(many ? [n] : [])])),
     ],
   };
 }

@@ -48,6 +48,7 @@ export interface SidingRow {
   id: string;
   label: string;
   pageNum: number;
+  part?: string;
   place: 'wall' | 'face';
   product: ExteriorProduct;
   grossSF: number;
@@ -59,6 +60,7 @@ export interface RoofRow {
   id: string;
   label: string;
   pageNum: number;
+  part?: string;
   product: ExteriorProduct;
   pitch: number;
   planSF: number;
@@ -196,7 +198,7 @@ export function takeoff(pages: readonly ToolPage[], job: ExteriorJob, book: Exte
         const openingsSF = pg.deduct ? on.reduce((s, o) => s + o.sfM2 * SF_PER_M2, 0) : 0;
         const netSF = Math.max(0, grossSF - openingsSF);
         t.siding.push({
-          id: m.id, label: m.label, pageNum: pg.pageNum, place: m.kind === 'length' ? 'wall' : 'face', product, grossSF, openingsSF, netSF,
+          id: m.id, label: m.label, pageNum: pg.pageNum, part: pg.part, place: m.kind === 'length' ? 'wall' : 'face', product, grossSF, openingsSF, netSF,
         });
         const q = (t.sidingQty[product.kind as SidingKind] ??= {
           netSF: 0, starterFt: 0, aroundFt: 0, outside: noCorners(), inside: noCorners(),
@@ -218,7 +220,7 @@ export function takeoff(pages: readonly ToolPage[], job: ExteriorJob, book: Exte
         if (!job.parts.roof) continue;
         const pitch = pitchTagOf(m) ?? job.pitch;
         const planSF = m.areaM2 * SF_PER_M2;
-        if (planSF > 0) t.roofs.push({ id: m.id, label: m.label, pageNum: pg.pageNum, product, pitch, planSF, roofSF: planSF * slopeFactor(pitch) });
+        if (planSF > 0) t.roofs.push({ id: m.id, label: m.label, pageNum: pg.pageNum, part: pg.part, product, pitch, planSF, roofSF: planSF * slopeFactor(pitch) });
       } else if (m.kind === 'length') {
         const ft = m.totalMeters * FT_PER_M;
         const p = m.purpose ?? 'wall';

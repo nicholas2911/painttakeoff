@@ -1,3 +1,4 @@
+import { timesOf, timesText } from '../../areas';
 import { showPercent } from '../../measure/units';
 import * as XLSX from 'xlsx';
 import type { PaintOrderLine } from './materials';
@@ -16,6 +17,7 @@ const FT_PER_M = 3.28084;
 
 interface PageInput {
   pageNum: number;
+  part?: string;
   items: Measurement[];
   defaultHeightM: number;
   deduct: boolean;
@@ -27,7 +29,8 @@ function measurementRows(pages: PageInput[]): Cell[][] {
     [],
     ['Page', 'Label', 'Kind', 'Length LF', 'Height ft', 'Gross SF', 'Deductions SF', 'Net SF', 'Ceiling SF', 'Trim LF'],
   ];
-  for (const page of pages) {
+  for (const [page, n] of timesOf(pages)) {
+    if (page.part) rows.push([page.pageNum, page.part]);
     for (const m of page.items) {
       if (m.kind === 'length' && m.purpose && m.purpose !== 'wall' && m.purpose !== 'trim') {
         // Outside: siding is length × height; fascia and soffit per length.
@@ -122,18 +125,20 @@ function measurementRows(pages: PageInput[]): Cell[][] {
       }
     }
     const t = pageTotals(page.items, page.defaultHeightM, page.deduct);
-    rows.push([
+    const total = (times: number): Cell[] => [
       page.pageNum,
-      `PAGE ${page.pageNum} TOTAL`,
+      `PAGE ${page.pageNum}${page.part ? ` ${page.part}` : ''} TOTAL${timesText(times)}`,
       '',
       '',
       '',
-      +(t.wallsGrossM2 * SQFT_PER_M2).toFixed(1),
-      +((page.deduct ? t.openingsM2 : 0) * SQFT_PER_M2).toFixed(1),
-      +(t.netWallM2 * SQFT_PER_M2).toFixed(1),
-      +(t.ceilingM2 * SQFT_PER_M2).toFixed(1),
-      +(t.trimM * FT_PER_M).toFixed(1),
-    ]);
+      +(t.wallsGrossM2 * SQFT_PER_M2 * times).toFixed(1),
+      +((page.deduct ? t.openingsM2 : 0) * SQFT_PER_M2 * times).toFixed(1),
+      +(t.netWallM2 * SQFT_PER_M2 * times).toFixed(1),
+      +(t.ceilingM2 * SQFT_PER_M2 * times).toFixed(1),
+      +(t.trimM * FT_PER_M * times).toFixed(1),
+    ];
+    rows.push(total(1));
+    if (n > 1) rows.push(total(n));
     rows.push([]);
   }
   return rows;

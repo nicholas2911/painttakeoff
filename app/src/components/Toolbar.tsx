@@ -74,6 +74,7 @@ interface ToolbarProps {
   onBackup?(): void;
   onSaveTemplate?(): void;
   onMarkedPlan(): void;
+  onAreas(): void;
   /** Custom label for the current page ("" = default "Page N"). */
   pageCustomLabel: string;
   onRenamePage(): void;
@@ -281,6 +282,15 @@ export default function Toolbar(props: ToolbarProps) {
                 title="A PDF of the drawing with what you measured coloured in. No prices."
               >
                 Save marked-up plan…
+              </button>
+              <button
+                onClick={() => {
+                  setMoreOpen(false);
+                  props.onAreas();
+                }}
+                title="Floors and apartments that repeat, and the price of each"
+              >
+                Floors and units…
               </button>
               {props.onBackup && (
                 <button

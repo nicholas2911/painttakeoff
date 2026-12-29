@@ -104,7 +104,7 @@ export function usePaintTool(host: ToolHost): ToolSession {
   /** How many measurements (in the project's pages) use each paint code. */
   const paintCodeUsage = useMemo(() => {
     const out: Record<string, number> = {};
-    for (const pg of quotePages)
+    for (const pg of new Set(quotePages))
       for (const m of pg.items) {
         const code = paintCodeOf(m);
         if (code) out[code] = (out[code] ?? 0) + 1;
@@ -523,6 +523,9 @@ export function usePaintTool(host: ToolHost): ToolSession {
     jobBar,
     /** The quote price, add-ons included. */
     jobPrice: prices.only(quote.totalPrice + addOnsPriced.price),
+    priceFor: (p) => prices.only(
+        computeQuote(p.reduce((acc, pg) => addTotals(acc, pageTotals(pg.items, pg.defaultHeightM, pg.deduct)), NO_TOTALS), effectivePriceBook).totalPrice + addOnsPriced.price,
+      ),
     prices,
     buildInvoiceLines,
     rowExtra,

@@ -110,6 +110,9 @@ import { followCount } from './measure/foundCounts';
 import OpeningPopover from './components/OpeningPopover';
 import { sentBid, unsentBid, type BidInfo } from './bids';
 import { holdPrices, releasePrices } from './tools/shared/held';
+import { areaPrices, loadAreas, NO_AREAS, partsOf, repeated, saveAreas, timesOf, type AreaPrices, type Areas } from './areas';
+import AreasModal from './components/AreasModal';
+import UnitBoxCard from './components/UnitBoxCard';
 import SupplierPrices from './components/SupplierPrices';
 import MarkedPlanModal from './components/MarkedPlanModal';
 import { markedPlanPdf } from './pdf/markedPlan';
@@ -135,7 +138,7 @@ import TemplateModal from './components/TemplateModal';
 import { applyTemplate, saveTemplateFrom } from './templates';
 import { choiceName, itemsFor, measureChoices, shapeOf, takesOpenings, toolKnows, type MeasureChoice } from './measure/choices';
 import { TOOLS, activeTool, choiceDef, setActiveTool, setToolsInUse, toolsInUse } from './tools/registry';
-import type { CardPage, ToolHost, ToolSession, TradePrice } from './tools/types';
+import type { CardPage, ToolHost, ToolPage, ToolSession, TradePrice } from './tools/types';
 import { needWords } from './tools/shared/prices';
 import { setAsked, wasAsked } from './tools/shared/mine';
 import { TOOL_SESSIONS } from './tools/sessions';
@@ -1935,10 +1938,13 @@ export default function App() {
   const dimWarning =
     dimVerdict?.kind === 'disagree' && !multiScaleUnboxed && !scale?.dimsIgnored ? dimVerdict : null;
   const [scaleDraft, setScaleDraft] = useState<ScaleAreaDraft | null>(null);
+  const boxingUnitRef = useRef<string | null>(null);
+  const addUnitBoxRef = useRef<(r: { x: number; y: number; w: number; h: number }) => void>(() => {});
   const handleScaleAreaBox = useCallback(
     (a: PagePoint, b: PagePoint) => {
       if (!plan) return;
       const rect = { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.abs(b.x - a.x), h: Math.abs(b.y - a.y) };
+      if (boxingUnitRef.current) return addUnitBoxRef.current(rect);
       setScaleDraft({ ...rect, note: null });
       // A scale note inside the box, or just under it (drawing titles sit
       // below their drawing).
@@ -2407,7 +2413,10 @@ export default function App() {
           countImgRef.current = null;
           countStop.current++;
         }
-        if (prev === 'scaleArea' && m !== 'scaleArea') setScaleDraft(null);
+        if (prev === 'scaleArea' && m !== 'scaleArea') {
+          setScaleDraft(null);
+          setBoxingUnit(null);
+        }
         return m;
       });
       setToolHint(null);
@@ -2435,7 +2444,7 @@ export default function App() {
 
   // ---------- the Paint tool ----------
   // ---------- quote ----------
-  const quotePages = useMemo(() => {
+  const measuredPages = useMemo(() => {
     if (!plan) return [];
     return Object.entries(measurements)
       .map(([p, items]) => ({
@@ -2454,6 +2463,62 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [plan, measurements, defaultHeightM, selectedPages, deduct]);
 
+  // ---------- floors and units ----------
+  const [areasTick, setAreasTick] = useState(0);
+  const areas = useMemo(
+    () => (currentProject ? loadAreas(currentProject.id) : NO_AREAS),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- saved again: read again
+    [currentProject?.id, areasTick],
+  );
+  const setAreas = useCallback(
+    (change: (a: Areas) => Areas) => {
+      if (!currentProject) return;
+      if (!saveAreas(currentProject.id, change(loadAreas(currentProject.id)))) showToast('Couldn’t save that: this computer’s storage for the app is full.');
+      setAreasTick((n) => n + 1);
+    },
+    [currentProject, showToast],
+  );
+  const pageLabelOf = useCallback((n: number) => pageLabel(pagePropsMap, n), [pagePropsMap]);
+  const parts = useMemo(() => partsOf(measuredPages, areas, pageLabelOf), [measuredPages, areas, pageLabelOf]);
+  /** What's priced: a floor or unit that repeats is in it that many times. */
+  const quotePages = useMemo(() => repeated(parts), [parts]);
+  const [areasOpen, setAreasOpen] = useState(false);
+  /** The unit being boxed on the plan. */
+  const [boxingUnit, setBoxingUnit] = useState<string | null>(null);
+  const boxing = areas.units.find((u) => u.id === boxingUnit) ?? null;
+  boxingUnitRef.current = boxingUnit;
+  addUnitBoxRef.current = (r) =>
+    setAreas((a) => ({ ...a, units: a.units.map((u) => (u.id === boxingUnit ? { ...u, boxes: [...u.boxes, { ...r, id: newId(), page: pageNum }] } : u)) }));
+  const inUnit = (id: string) => parts.reduce((s, p) => s + (p.unit?.id === id ? p.page.items.length : 0), 0);
+  /** Unit boxes on this sheet, drawn like the scale ones. */
+  const planBoxes = useMemo(
+    () => [
+      ...(scale?.areas ?? []),
+      ...areas.units.flatMap((u) => u.boxes.filter((b) => b.page === pageNum).map((b) => ({ ...b, label: u.times === 1 ? u.name : `${u.name} × ${u.times}` }))),
+    ],
+    [scale, areas, pageNum],
+  );
+  // Where each room is, for the units: its shape is a picture.
+  useEffect(() => {
+    if (!areas.units.some((u) => u.boxes.length)) return;
+    const missing = measuredPages.flatMap((pg) => pg.items).filter((m) => m.kind === 'area' && m.maskDataUrl && m.maskRect && !areas.spots[m.id]);
+    if (!missing.length) return;
+    let on = true;
+    void Promise.all(
+      missing.map(async (m) => {
+        const r = m.kind === 'area' ? m.maskRect! : null!;
+        const c = await maskBounds((m as { maskDataUrl: string }).maskDataUrl, r);
+        const xs = c.map((p) => p.x);
+        const ys = c.map((p) => p.y);
+        const at = c.length ? { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2 } : { x: r.qx + r.qw / 2, y: r.qy + r.qh / 2 };
+        return [m.id, at] as const;
+      }),
+    ).then((found) => on && setAreas((a) => ({ ...a, spots: { ...a.spots, ...Object.fromEntries(found) } })));
+    return () => {
+      on = false;
+    };
+  }, [measuredPages, areas, setAreas]);
+
   /** A count's colour on paper (the trade is defined further down). */
   const countColorRef = useRef<(m: Measurement, tool: string) => string | undefined>(() => undefined);
   /** The marked-up plan, saved to Downloads. False = stopped or failed. */
@@ -2465,7 +2530,7 @@ export default function App() {
         const pdf = await markedPlanPdf(
           plan.doc,
           pick.pages.map((n) => {
-            const items = quotePages.find((p) => p.pageNum === n)?.items ?? [];
+            const items = measuredPages.find((p) => p.pageNum === n)?.items ?? [];
             return {
               pageNum: n,
               label: pageLabel(pagePropsMap, n),
@@ -2488,9 +2553,8 @@ export default function App() {
         return false;
       }
     },
-    [plan, quotePages, pagePropsMap, scales, currentProject, units, showToast],
+    [plan, measuredPages, pagePropsMap, scales, currentProject, units, showToast],
   );
-  const pageLabelOf = useCallback((n: number) => pageLabel(pagePropsMap, n), [pagePropsMap]);
   const saveDocPdf = useCallback(async (suffix: string, what: string) => {
     if (!currentProject) return;
     const base = fileBase(currentProject.name);
@@ -2567,9 +2631,11 @@ export default function App() {
   const toolViews = useMemo(
     () =>
       ON_TOOLS.map((t) => ({
-        quotePages: quotePages
-          .map((pg) => ({ ...pg, items: itemsFor(t, pg.items) }))
-          .filter((pg) => pg.items.length > 0),
+        // One of each first, so what repeats stays the same page.
+        quotePages: timesOf(quotePages).flatMap(([pg, n]) => {
+          const items = itemsFor(t, pg.items);
+          return items.length ? Array<ToolPage>(n).fill({ ...pg, items }) : [];
+        }),
         pageMeasurements: itemsFor(t, pageMeasurements),
       })),
     [quotePages, pageMeasurements],
@@ -2587,6 +2653,13 @@ export default function App() {
                   price: sessions[j].jobPrice,
                   parts: () => sessions[j].buildInvoiceLines().map((l) => l.description),
                   open: () => sessions[j].openMain(),
+                  priceFor: (pages) => {
+                    const own = pages.flatMap((pg) => {
+                      const items = itemsFor(t, pg.items);
+                      return items.length ? [{ ...pg, items }] : [];
+                    });
+                    return sessions[j].priceFor(own);
+                  },
                 },
               ],
         )
@@ -2595,6 +2668,18 @@ export default function App() {
     // eslint-disable-next-line react-hooks/rules-of-hooks -- fixed list and order for the app's life
     sessions[i] = useSession({ ...toolHost, ...toolViews[i], trades });
   }
+  /** A trade's price by floor and unit. The General Contractor's pages keep
+   *  every trade's measurements: its price is made of theirs. */
+  const areaPricesOf = (toolId: string): AreaPrices | null => {
+    const i = ON_TOOLS.findIndex((t) => t.id === toolId);
+    const total = sessions[i]?.jobPrice ?? null;
+    if (total === null || total <= 0) return null;
+    const t = ON_TOOLS[i];
+    const own = t.rollsUp ? parts : parts.map((p) => ({ ...p, page: { ...p.page, items: itemsFor(t, p.page.items) } }));
+    return areaPrices(own, total, (pages) => sessions[i].priceFor(pages));
+  };
+  const areaPricesRef = useRef(areaPricesOf);
+  areaPricesRef.current = areaPricesOf;
   const tabIndex = Math.max(0, ON_TOOLS.findIndex((t) => t.id === toolTab));
   const trade = sessions[tabIndex];
   const tradeTool = ON_TOOLS[tabIndex];
@@ -2880,12 +2965,13 @@ export default function App() {
     const tools = toolsInUse();
     for (const p of projects) {
       const map = loadMeasurements(p.fingerprint);
-      const pages: CardPage[] = [];
+      const own: ToolPage[] = [];
       for (const [pg, items] of Object.entries(map)) {
         const pageIdx = parseInt(pg, 10) - 1; // measurements keyed 1-based
         if (!p.pages.includes(pageIdx)) continue;
-        pages.push({ items, deduct: loadDeductOpenings(p.fingerprint, parseInt(pg, 10)) });
+        own.push({ pageNum: pageIdx + 1, items, defaultHeightM, deduct: loadDeductOpenings(p.fingerprint, pageIdx + 1) });
       }
+      const pages: CardPage[] = repeated(partsOf(own, loadAreas(p.id), String));
       // Each tool in use adds its line ("1,024 sq ft net walls · 120 ft of wall").
       const lines = tools
         .map((t) =>
@@ -3190,6 +3276,10 @@ export default function App() {
       onProvince: setJobProvince,
       projectId: currentProject?.id ?? '',
       pages: quotePages,
+      areaPrices: (toolId) => areaPricesRef.current(toolId),
+      areasOnPaper: !!areas.onPaper,
+      onAreasOnPaper: (on) => setAreas((a) => ({ ...a, onPaper: on })),
+      openAreas: () => setAreasOpen(true),
       pageLabelOf,
       saveDocPdf,
       fileName: (suffix, ext) => `${fileBase(currentProject?.name)}-${suffix}-${localDay(new Date())}.${ext}`,
@@ -3203,7 +3293,7 @@ export default function App() {
       },
       onUnsent: (toolId) => currentProject && setBid(currentProject.id, (b) => (b ? unsentBid(b, toolId) : { status: 'working' })),
     }),
-    [business, onPaperBusiness, jobProvince, setJobProvince, currentProject, quotePages, pageLabelOf, saveDocPdf, showToast],
+    [business, onPaperBusiness, jobProvince, setJobProvince, currentProject, quotePages, areas, setAreas, pageLabelOf, saveDocPdf, showToast, setBid],
   );
   /** Build an invoice draft from the current quote + project. */
   const startInvoice = useCallback(() => {
@@ -3459,6 +3549,12 @@ export default function App() {
           moves the plan. Done when finished.
         </StepBar>
       );
+    } else if (mode === 'scaleArea' && boxing) {
+      stepBar = (
+        <StepBar kind="info" title={`Where ${boxing.name} is`}>
+          Drag a box around one {boxing.name}. Do the same on its other sheets. Space-drag moves the plan. Done when finished.
+        </StepBar>
+      );
     } else if (mode === 'scaleArea') {
       stepBar = (
         <StepBar kind="info" title="Drawing at its own scale">
@@ -3670,7 +3766,7 @@ export default function App() {
         onOpenPlans={() => setPlansOpen(true)}
         onSwitchProject={() => setSwitcherOpen(true)}
         onPageChange={gotoPage}
-        mode={mode}
+        mode={boxing ? 'pan' : mode}
         onModeChange={changeMode}
         onToolBlocked={(tool) => setToolHint(tool)}
         scale={scale}
@@ -3681,6 +3777,7 @@ export default function App() {
             showToast('Set the main plan’s scale first — then box the drawings that differ from it.');
             return;
           }
+          setBoxingUnit(null);
           changeMode('scaleArea');
         }}
         onConfirmScale={startDoubleCheck}
@@ -3725,6 +3822,7 @@ export default function App() {
         onToggleScratch={toggleScratch}
         onOpenHistory={() => setHistoryOpen(true)}
         onMarkedPlan={() => setMarkedOpen(true)}
+        onAreas={() => setAreasOpen(true)}
         onBackup={currentProject ? () => void backupProject(currentProject) : undefined}
         onSaveTemplate={currentProject ? () => setTemplateOpen(true) : undefined}
       />
@@ -3825,7 +3923,7 @@ export default function App() {
           countColor={countColor}
           onCountBox={handleCountBox}
           onCountClick={handleCountClick}
-          scaleAreas={scale?.areas}
+          scaleAreas={planBoxes}
           pointsPerMeterAt={(p) => (scale ? pointsPerMeterAt(scale, p) : null)}
           onScaleAreaBox={handleScaleAreaBox}
           resetSignal={resetSignal}
@@ -3891,7 +3989,20 @@ export default function App() {
             }}
           />
         )}
-        {plan && mode === 'scaleArea' && scale && (
+        {plan && mode === 'scaleArea' && boxing && (
+          <UnitBoxCard
+            unit={boxing}
+            page={pageNum}
+            labelOf={pageLabelOf}
+            inside={inUnit(boxing.id)}
+            onRemove={(boxId) => setAreas((a) => ({ ...a, units: a.units.map((u) => (u.id === boxing.id ? { ...u, boxes: u.boxes.filter((b) => b.id !== boxId) } : u)) }))}
+            onDone={() => {
+              changeMode('pan');
+              setAreasOpen(true);
+            }}
+          />
+        )}
+        {plan && mode === 'scaleArea' && !boxing && scale && (
           <ScaleAreaCard
             areas={scale.areas ?? []}
             draft={scaleDraft}
@@ -4000,9 +4111,27 @@ export default function App() {
           onClose={() => setSuppliersOpen(false)}
         />
       )}
+      {plan && areasOpen && (
+        <AreasModal
+          areas={areas}
+          onChange={(a) => setAreas(() => a)}
+          sheets={measuredPages.map((p) => ({ page: p.pageNum, label: pageLabelOf(p.pageNum) }))}
+          trades={ON_TOOLS.filter((t, i) => t.rollsUp ? sessions[i].jobPrice !== null : measuredPages.some((p) => itemsFor(t, p.items).length > 0))}
+          trade={tradeTool.id}
+          pricesOf={paper.areaPrices}
+          inUnit={inUnit}
+          onDraw={(id) => {
+            for (const s of sessions) s.closeMain();
+            setAreasOpen(false);
+            changeMode('scaleArea');
+            setBoxingUnit(id);
+          }}
+          onClose={() => setAreasOpen(false)}
+        />
+      )}
       {plan && markedOpen && (
         <MarkedPlanModal
-          sheets={quotePages.map((p) => ({ pageNum: p.pageNum, label: pageLabelOf(p.pageNum), count: p.items.length }))}
+          sheets={measuredPages.map((p) => ({ pageNum: p.pageNum, label: pageLabelOf(p.pageNum), count: p.items.length }))}
           current={pageNum}
           trades={ON_TOOLS}
           onSave={saveMarkedPlan}
@@ -4091,6 +4220,13 @@ export default function App() {
             onToggleWalls={() => toggleRoomWalls(m.id)}
             onSetAssign={(r) => setOpeningAssignment(m.id, r)}
             onSetCountAs={(c) => setCountAs(m.id, c)}
+            units={areas.units}
+            onSetUnit={(id) =>
+              editMeasurement(m.id, (x) => {
+                const { unit: _was, ...rest } = x;
+                return (id ? { ...rest, unit: id } : rest) as Measurement;
+              })
+            }
             onZoomTo={() => void zoomToMeasurement(m)}
             onDelete={() => deleteMeasurement(m.id)}
             onClose={() => setMeasureMenu(null)}

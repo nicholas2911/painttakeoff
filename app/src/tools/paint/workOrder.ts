@@ -1,3 +1,4 @@
+import { timesOf, timesText } from '../../areas';
 import { computeGroups, type QuotePageInput } from './quote';
 import { CHOICE_NAME, exteriorKindOf } from './exterior';
 import type { PriceBook } from './priceBook';
@@ -24,6 +25,7 @@ export interface WorkOrderRow {
 
 export interface WorkOrderSheet {
   pageNum: number;
+  part?: string;
   label: string;
   rows: WorkOrderRow[];
 }
@@ -46,7 +48,8 @@ export function workOrder(
   const known = new Map(codes.map((c) => [c.id, c.code]));
   const total = { wallsSF: 0, ceilingSF: 0, trimLF: 0, doors: 0, windows: 0, hours: 0 };
   const sheets: WorkOrderSheet[] = [];
-  for (const pg of pages) {
+  // A floor or unit that repeats is listed once, with how many there are.
+  for (const [pg, n] of timesOf(pages)) {
     const byId = new Map(pg.items.map((m) => [m.id, m]));
     const rows: WorkOrderRow[] = [];
     // The crew's hours come from the production rates, even when the client's
@@ -85,14 +88,14 @@ export function workOrder(
       // (openings not tied to a room) stay, so the totals match the quote.
       if (Math.abs(row.wallsSF) + row.ceilingSF + row.trimLF + row.doors + row.windows < 0.5) continue;
       rows.push(row);
-      total.wallsSF += row.wallsSF;
-      total.ceilingSF += row.ceilingSF;
-      total.trimLF += row.trimLF;
-      total.doors += row.doors;
-      total.windows += row.windows;
-      total.hours += row.hours;
+      total.wallsSF += row.wallsSF * n;
+      total.ceilingSF += row.ceilingSF * n;
+      total.trimLF += row.trimLF * n;
+      total.doors += row.doors * n;
+      total.windows += row.windows * n;
+      total.hours += row.hours * n;
     }
-    if (rows.length) sheets.push({ pageNum: pg.pageNum, label: labelOfPage(pg.pageNum), rows });
+    if (rows.length) sheets.push({ pageNum: pg.pageNum, part: pg.part, label: `${labelOfPage(pg.pageNum)}${pg.part ? ` · ${pg.part}` : ''}${timesText(n)}`, rows });
   }
   return { sheets, total };
 }

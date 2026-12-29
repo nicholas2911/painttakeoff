@@ -18,6 +18,10 @@ interface Props {
   onToggleWalls(): void;
   onSetAssign(roomId: string | null): void;
   onSetCountAs(c: CountAs): void;
+  /** The project's units (apartments), when it has any, and picking one:
+   *  null = by the boxes drawn, 'none' = in no unit. */
+  units: readonly { id: string; name: string }[];
+  onSetUnit(id: string | null): void;
   onZoomTo(): void;
   onDelete(): void;
   onClose(): void;
@@ -136,6 +140,24 @@ export default function MeasureMenu(props: Props) {
         </button>
       )}
       {props.extra?.(act)}
+      {props.units.length > 0 && !(m.kind === 'opening' && m.assignedTo) && (
+        <>
+          <div className="mm-label">Unit</div>
+          <div className="mm-chips" data-testid="mm-unit">
+            <button className={!m.unit ? 'on' : ''} title="In a unit when it’s inside the box drawn around it" onClick={act(() => props.onSetUnit(null))}>
+              By its place
+            </button>
+            {props.units.map((u) => (
+              <button key={u.id} className={m.unit === u.id ? 'on' : ''} onClick={act(() => props.onSetUnit(u.id))}>
+                {u.name}
+              </button>
+            ))}
+            <button className={m.unit === 'none' ? 'on' : ''} onClick={act(() => props.onSetUnit('none'))}>
+              None
+            </button>
+          </div>
+        </>
+      )}
       {m.kind === 'opening' && (
         <>
           <div className="mm-label">Comes off</div>
