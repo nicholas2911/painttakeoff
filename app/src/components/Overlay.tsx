@@ -796,6 +796,8 @@ export default function Overlay(props: OverlayProps) {
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
       onDoubleClick={onDoubleClick}
+      // Or the double-click that ends a line selects the words beside the plan.
+      onMouseDown={(e) => { if (e.detail > 1) e.preventDefault(); }}
       onContextMenu={onContextMenu}
     />
   );
