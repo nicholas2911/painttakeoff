@@ -23,11 +23,15 @@
  *  - Base runs the room's perimeter less its doorways (doors and sliders
  *    placed in the room). Drawn floors have no placed doors: their whole
  *    perimeter counts.
+ *  - Stairs are typed. Their treads and risers add to the finish they get
+ *    (cartons, or strips off the roll as wide as the stair); the work on
+ *    them is by the step, and hard finishes get an edge on each.
  *  - Transitions: one per door or slider on a page that has flooring.
  */
 import type { OpeningMeasurement } from '../../measure/measureStore';
 import type { ToolPage } from '../types';
 import type { FlooringPriceBook } from './priceBook';
+import { stairQty, type Stair, type StairQty } from './stairs';
 import {
   BASE_NAMES,
   floorCodeFor,
@@ -132,6 +136,8 @@ export interface FloorCodeQty {
   count: number;
   floorSF: number;
   wallSF: number;
+  /** Treads and risers. */
+  stairSF: number;
   edgeFt: number;
   /** Roll used (carpet, sheet vinyl), ft. */
   linearFt: number;
@@ -143,12 +149,13 @@ export interface Takeoff {
   areas: FloorArea[];
   /** Per finish code, in the project's order. */
   codes: FloorCodeQty[];
+  stairs: StairQty[];
   transitions: number;
   /** Areas left out because no finish fits (no codes of that use). */
   unpriced: number;
 }
 
-export function takeoff(pages: readonly ToolPage[], codes: FloorCode[], book: FlooringPriceBook): Takeoff {
+export function takeoff(pages: readonly ToolPage[], codes: FloorCode[], book: FlooringPriceBook, stairs: readonly Stair[] = []): Takeoff {
   const areas: FloorArea[] = [];
   let transitions = 0;
   let unpriced = 0;
@@ -199,11 +206,13 @@ export function takeoff(pages: readonly ToolPage[], codes: FloorCode[], book: Fl
   }
 
   const byCode = new Map<string, FloorCodeQty>();
+  const codeQ = (code: FloorCode): FloorCodeQty => {
+    let q = byCode.get(code.id);
+    if (!q) byCode.set(code.id, (q = { code, count: 0, floorSF: 0, wallSF: 0, stairSF: 0, edgeFt: 0, linearFt: 0, seamFt: 0 }));
+    return q;
+  };
   for (const a of areas) {
-    const q =
-      byCode.get(a.code.id) ??
-      (byCode.set(a.code.id, { code: a.code, count: 0, floorSF: 0, wallSF: 0, edgeFt: 0, linearFt: 0, seamFt: 0 }),
-      byCode.get(a.code.id)!);
+    const q = codeQ(a.code);
     q.count++;
     if (a.place === 'wall') q.wallSF += a.areaSF;
     else q.floorSF += a.areaSF;
@@ -211,10 +220,17 @@ export function takeoff(pages: readonly ToolPage[], codes: FloorCode[], book: Fl
     q.linearFt += a.roll?.linearFt ?? 0;
     q.seamFt += a.roll?.seamFt ?? 0;
   }
+  const steps = stairs.flatMap((s) => stairQty(s, codes, book.rollTrimIn) ?? []);
+  for (const s of steps) {
+    const q = codeQ(s.code);
+    q.stairSF += s.sf;
+    q.linearFt += s.linearFt;
+  }
   const order = (id: string) => codes.findIndex((c) => c.id === id);
   return {
     areas,
     codes: [...byCode.values()].sort((a, b) => order(a.code.id) - order(b.code.id)),
+    stairs: steps,
     transitions,
     unpriced,
   };
@@ -240,7 +256,7 @@ export interface LabourLine {
   cost: number;
 }
 
-export type ScopeId = 'prep' | 'plank' | 'tile' | 'carpet' | 'sheet' | 'base' | 'transitions';
+export type ScopeId = 'prep' | 'plank' | 'tile' | 'carpet' | 'sheet' | 'stairs' | 'base' | 'transitions';
 
 export interface Scope {
   id: ScopeId;
@@ -282,6 +298,8 @@ function lab(task: string, qty: number, unit: string, rate: number, labourRate: 
 
 const codeName = (c: FloorCode) => `${c.code}${c.name ? ` ${c.name}` : ''}`;
 const sfOf = (q: FloorCodeQty) => q.floorSF + q.wallSF;
+/** What has to be bought: the stairs too. */
+const buySF = (q: FloorCodeQty) => sfOf(q) + q.stairSF;
 const BASES: Exclude<BaseKind, 'none'>[] = ['cove', 'wood', 'tile'];
 
 export function estimate(t: Takeoff, book: FlooringPriceBook): Estimate {
@@ -309,7 +327,7 @@ export function estimate(t: Takeoff, book: FlooringPriceBook): Estimate {
   const R = book.labourRate;
   const of = (k: FloorCode['kind']) => t.codes.filter((q) => q.code.kind === k);
   const cartons = (q: FloorCodeQty) => {
-    const ordered = sfOf(q) * (1 + book.waste[q.code.pattern]);
+    const ordered = buySF(q) * (1 + book.waste[q.code.pattern]);
     const per = q.code.cartonSF > 0 ? q.code.cartonSF : 1;
     return mat(`${codeName(q.code)}, ${per} sq ft carton`, up(ordered / per), 'cartons', round2(per * q.code.price));
   };
@@ -331,7 +349,7 @@ export function estimate(t: Takeoff, book: FlooringPriceBook): Estimate {
   add(
     'plank',
     'Hard flooring',
-    `${whole(plankSF)} sq ft`,
+    `${whole(planks.reduce((s, q) => s + buySF(q), 0))} sq ft`,
     [
       ...planks.map(cartons),
       mat(`Foam underlay, ${book.foamRollSF} sq ft roll`, up((foamSF * (1 + book.underlayWaste)) / Math.max(1, book.foamRollSF)), 'rolls', book.foamRollPrice),
@@ -343,14 +361,15 @@ export function estimate(t: Takeoff, book: FlooringPriceBook): Estimate {
   const tiles = of('tile');
   const tileFloorSF = tiles.reduce((s, q) => s + q.floorSF, 0);
   const tileWallSF = tiles.reduce((s, q) => s + q.wallSF, 0);
-  const mortarBags = up(tiles.reduce((s, q) => s + sfOf(q) / Math.max(1, book.mortarSFPerBag[q.code.tileSize]), 0));
-  const groutBags = up(tiles.reduce((s, q) => s + sfOf(q) / Math.max(1, book.groutSFPerBag[q.code.tileSize]), 0));
+  const tileStairSF = tiles.reduce((s, q) => s + q.stairSF, 0);
+  const mortarBags = up(tiles.reduce((s, q) => s + buySF(q) / Math.max(1, book.mortarSFPerBag[q.code.tileSize]), 0));
+  const groutBags = up(tiles.reduce((s, q) => s + buySF(q) / Math.max(1, book.groutSFPerBag[q.code.tileSize]), 0));
   const backerSF = tiles.filter((q) => q.code.underlay === 'backer').reduce((s, q) => s + sfOf(q), 0);
   const membraneSF = tiles.filter((q) => q.code.underlay === 'membrane').reduce((s, q) => s + sfOf(q), 0);
   add(
     'tile',
     'Tile',
-    [tileFloorSF >= 0.5 ? `${whole(tileFloorSF)} sq ft floor` : '', tileWallSF >= 0.5 ? `${whole(tileWallSF)} sq ft wall` : '']
+    [tileFloorSF >= 0.5 ? `${whole(tileFloorSF)} sq ft floor` : '', tileWallSF >= 0.5 ? `${whole(tileWallSF)} sq ft wall` : '', tileStairSF >= 0.5 ? `${whole(tileStairSF)} sq ft stairs` : '']
       .filter(Boolean)
       .join(', '),
     [
@@ -371,19 +390,22 @@ export function estimate(t: Takeoff, book: FlooringPriceBook): Estimate {
   // ---- carpet: roll, pad, tack strip, seam tape ----
   const carpets = of('carpet');
   const carpetSF = carpets.reduce((s, q) => s + q.floorSF, 0);
+  const carpetBuySF = carpets.reduce((s, q) => s + buySF(q), 0);
+  // Two strips on every step: at the back of the tread, and under it.
+  const stairTack = t.stairs.filter((s) => s.code.kind === 'carpet').reduce((s, x) => s + 2 * x.noseFt, 0);
   const carpetOrderedSY = carpets.reduce((s, q) => s + (q.linearFt * q.code.rollFt) / 9, 0);
   const carpetEdge = carpets.reduce((s, q) => s + q.edgeFt, 0);
   const carpetSeams = carpets.reduce((s, q) => s + q.seamFt, 0);
   add(
     'carpet',
     'Carpet',
-    `${whole(carpetSF)} sq ft, ${carpetOrderedSY.toFixed(1)} sq yd off the roll`,
+    `${whole(carpetBuySF)} sq ft, ${carpetOrderedSY.toFixed(1)} sq yd off the roll`,
     [
       ...carpets.map((q) =>
         mat(`${codeName(q.code)}, ${q.code.rollFt} ft roll`, q.linearFt, 'ft of roll', round2((q.code.rollFt / 9) * q.code.price)),
       ),
-      mat('Carpet pad', up((carpetSF / 9) * (1 + book.padWaste)), 'sq yd', book.padPerSY),
-      mat(`Tack strip, ${book.tackStripFt} ft`, up(carpetEdge / Math.max(1, book.tackStripFt)), 'pcs', book.tackStripPrice),
+      mat('Carpet pad', up((carpetBuySF / 9) * (1 + book.padWaste)), 'sq yd', book.padPerSY),
+      mat(`Tack strip, ${book.tackStripFt} ft`, up((carpetEdge + stairTack) / Math.max(1, book.tackStripFt)), 'pcs', book.tackStripPrice),
       mat('Seam tape', up(carpetSeams), 'ft', book.seamTapePerFt),
     ],
     [lab('Install carpet and pad', carpetSF / 9, 'sq yd', book.carpetSYHr, R)],
@@ -396,7 +418,7 @@ export function estimate(t: Takeoff, book: FlooringPriceBook): Estimate {
   add(
     'sheet',
     'Sheet vinyl',
-    `${whole(sheetSF)} sq ft, ${sheetOrderedSY.toFixed(1)} sq yd off the roll`,
+    `${whole(sheets.reduce((s, q) => s + buySF(q), 0))} sq ft, ${sheetOrderedSY.toFixed(1)} sq yd off the roll`,
     [
       ...sheets.map((q) =>
         mat(`${codeName(q.code)}, ${q.code.rollFt} ft roll`, q.linearFt, 'ft of roll', round2((q.code.rollFt / 9) * q.code.price)),
@@ -404,6 +426,21 @@ export function estimate(t: Takeoff, book: FlooringPriceBook): Estimate {
       mat('Sheet vinyl adhesive', up(sheetOrderedSY), 'sq yd', book.sheetAdhesivePerSY),
     ],
     [lab('Install sheet vinyl', sheetSF / 9, 'sq yd', book.sheetSYHr, R)],
+  );
+
+  // ---- stairs: the work by the step, and the edges ----
+  const soft = t.stairs.filter((s) => isRolled(s.code.kind));
+  const hard = t.stairs.filter((s) => !isRolled(s.code.kind));
+  const stepsOf = (l: readonly StairQty[]) => l.reduce((s, x) => s + x.steps, 0);
+  add(
+    'stairs',
+    'Stairs',
+    `${whole(stepsOf(t.stairs))} steps`,
+    [mat('Stair edge', up(hard.reduce((s, x) => s + x.noseFt, 0)), 'ft', book.stairs.nosePerFt)],
+    [
+      lab('Cover steps, carpet or sheet vinyl', stepsOf(soft), 'steps', book.stairs.softPerHr, R),
+      lab('Cover steps, plank or tile', stepsOf(hard), 'steps', book.stairs.hardPerHr, R),
+    ],
   );
 
   // ---- base: perimeter less doorways, in what you can buy ----

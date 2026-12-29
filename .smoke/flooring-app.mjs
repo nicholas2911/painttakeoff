@@ -10,9 +10,11 @@
  *  - shortcuts list, toolbar fit with three tabs, tab kept on restart
  *   node flooring-app.mjs [--shots] */
 import { checkClientCopy } from './client-copy.mjs';
+import fs from 'node:fs';
 import { chromium } from './browser.mjs';
 import { getDocument } from '../app/node_modules/pdfjs-dist/legacy/build/pdf.mjs';
 import { reopenProject, skipDoubleCheck } from './helpers.mjs';
+import { answer } from './fresh.mjs';
 
 const EXE = (await import('./chrome.mjs')).chromePath();
 const PDF = 'C:/Users/Nicholas/Desktop/coding/paint-takeoff/friend-examples/2 Drawings - Architectural.pdf';
@@ -30,10 +32,12 @@ page.on('console', (m) => { if (m.type() === 'error') errors.push(`console: ${m.
 page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
 page.on('dialog', (d) => d.accept());
 await page.goto(process.env.PT_URL ?? 'http://localhost:5199/', { waitUntil: 'networkidle' });
-await page.evaluate(() => {
+await page.evaluate((accepted) => {
   localStorage.clear();
   localStorage.setItem('pt:v1:tools-on', JSON.stringify(['walls', 'flooring']));
-});
+  // One price still missing, asked for once there are carpet stairs.
+  localStorage.setItem('pt:v1:mine:flooring', JSON.stringify(accepted.filter((x) => x !== 'stairs.softPerHr')));
+}, JSON.parse(JSON.parse(fs.readFileSync('accepted-prices.json', 'utf8'))['pt:v1:mine:flooring']));
 await page.reload({ waitUntil: 'networkidle' });
 
 const KEY = `pt:v1:measure:${fp}:5`;
@@ -170,6 +174,7 @@ items = (await ls(KEY)) ?? [];
 const SQFT = 0.09290304;
 items.push(
   { id: 'room-1', kind: 'area', label: 'Bedroom', floorAreaM2: 180 * SQFT, perimeterM: 54 * 0.3048, wallHeightM: 8 * 0.3048, wallAreaM2: 54 * 8 * SQFT, cutouts: [], createdAt: 2 },
+  { id: 'room-2', kind: 'area', label: 'Family room', floorAreaM2: 320 * SQFT, perimeterM: 72 * 0.3048, wallHeightM: 8 * 0.3048, wallAreaM2: 72 * 8 * SQFT, cutouts: [], tools: { flooring: { code: 'fc-cpt' } }, createdAt: 2.5 },
   { id: 'door-1', kind: 'opening', label: 'D1', openType: 'door', point: { x: 10, y: 10 }, sfM2: 21 * SQFT, assignedTo: 'room-1', createdAt: 3 },
 );
 await page.evaluate(([k, v]) => localStorage.setItem(k, JSON.stringify(v)), [KEY, items]);
@@ -221,9 +226,30 @@ const savedCodes = await page.evaluate(() => {
 });
 check('…edits save to the project', savedCodes?.find((c) => c.code === 'T-1')?.price === 9);
 if (SHOTS) { await page.waitForTimeout(500); await page.screenshot({ path: 'flooring-codes.png' }); }
+await codesWin.getByRole('button', { name: '+ Add stairs' }).click();
+const stairRow = codesWin.locator('table[aria-label="Stairs"] tbody tr').first();
+await stairRow.getByLabel('Steps', { exact: true }).fill('14');
+await stairRow.getByLabel('Flights', { exact: true }).fill('2');
+await stairRow.getByLabel('Flights', { exact: true }).blur();
+await page.waitForTimeout(200);
+const savedStairs = await page.evaluate(() => JSON.parse(localStorage.getItem(Object.keys(localStorage).find((x) => x.startsWith('pt:v1:floorstairs:')) ?? '') ?? 'null'));
+check('+ Add stairs: typed steps are saved with the project', savedStairs?.length === 1 && savedStairs[0].steps === 14 && savedStairs[0].qty === 2, JSON.stringify(savedStairs));
+if (process.env.FLOOR_SHOTS) { await stairRow.scrollIntoViewIfNeeded(); await page.waitForTimeout(400); await page.screenshot({ path: `${process.env.FLOOR_SHOTS}/floor-stairs-window.png` }); }
 await page.keyboard.press('Escape');
 await page.waitForTimeout(200);
-check('Esc closes the finishes window only', !(await codesWin.isVisible()) && (await est.isVisible()));
+check('Esc closes the finishes window only, even when the estimate behind it turned into questions', !(await codesWin.isVisible()) && (await page.locator('.price-questions').isVisible()));
+check('…which asks for the stairs’ speed and nothing else', (await answer(page, () => 6)) === 1);
+await page.locator('.price-questions .go-button').click();
+await est.waitFor();
+check('the estimate lists the stairs: 28 steps, off the roll', /28/.test(await text('[aria-label="Flooring & Tile estimate"] table[aria-label="Stairs"] tbody tr')) && /ft of the 12 ft roll/.test(await text('[aria-label="Flooring & Tile estimate"] table[aria-label="Stairs"] tbody tr')), await text('[aria-label="Flooring & Tile estimate"] table[aria-label="Stairs"] tbody tr'));
+check('…and has a Stairs line in the price', /Stairs.*28 steps/.test((await est.textContent()) ?? ''));
+const pics = page.locator('.roll-pictures .roll-card');
+check('strips and seams: the carpet room has its picture and cut list', (await pics.count()) === 1 && /1 seam, 16′/.test(await text('.roll-card')) && /Cut \d+ ×/.test(await text('.roll-card')));
+if (process.env.FLOOR_SHOTS) {
+  await page.locator('.roll-card').scrollIntoViewIfNeeded();
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: `${process.env.FLOOR_SHOTS}/floor-estimate-stairs.png` });
+}
 const estPrice2 = money((await page.locator('[data-testid=flooring-price]').textContent()) ?? '');
 check('a dearer tile raises the estimate', estPrice2 > estPrice, `${estPrice} → ${estPrice2}`);
 

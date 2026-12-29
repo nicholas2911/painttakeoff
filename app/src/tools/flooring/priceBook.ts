@@ -63,6 +63,8 @@ export interface FlooringPriceBook {
   prepSFHr: number;
   baseFtHr: Record<Exclude<BaseKind, 'none'>, number>;
   transitionsPerHr: number;
+  /** Stairs: the edge on each step ($ per ft), and steps covered an hour. */
+  stairs: { nosePerFt: number; softPerHr: number; hardPerHr: number };
 }
 
 export const FLOORING_DEFAULTS: FlooringPriceBook = {
@@ -109,6 +111,7 @@ export const FLOORING_DEFAULTS: FlooringPriceBook = {
   prepSFHr: 100,
   baseFtHr: { cove: 40, wood: 25, tile: 12 },
   transitionsPerHr: 3,
+  stairs: { nosePerFt: 6, softPerHr: 6, hardPerHr: 2.5 },
 };
 
 export const FLOORING_BOOK_KEY = 'pt:v1:flooring-pricebook';
@@ -131,6 +134,7 @@ export function loadFlooringPriceBook(): FlooringPriceBook {
           tile: { ...d.base.tile, ...p.base?.tile },
         },
         baseFtHr: { ...d.baseFtHr, ...p.baseFtHr },
+        stairs: { ...d.stairs, ...p.stairs },
       };
     }
   } catch {

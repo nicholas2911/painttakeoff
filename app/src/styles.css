@@ -5658,6 +5658,47 @@ input[type='range'] {
 .wt-table {
   margin-bottom: 8px;
 }
+.fc-stairs input {
+  width: 64px;
+}
+.fc-stairs input[aria-label='Stairs name'] {
+  width: 150px;
+}
+.roll-pictures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px 26px;
+  margin: 4px 0 14px;
+}
+.roll-card {
+  width: 274px;
+  font-size: 12.5px;
+  break-inside: avoid;
+}
+.roll-picture {
+  display: block;
+  margin: 6px 0 2px;
+}
+.roll-picture text {
+  font-size: 11px;
+  fill: #26302b;
+}
+.roll-strip {
+  fill: #eef3ee;
+}
+.roll-strip.odd {
+  fill: #dde8df;
+}
+.roll-seam {
+  stroke: #c23b3b;
+  stroke-width: 1.5;
+  stroke-dasharray: 6 4;
+}
+.roll-room {
+  fill: none;
+  stroke: #26302b;
+  stroke-width: 1.5;
+}
 .wt-table + .tool {
   margin-bottom: 18px;
 }

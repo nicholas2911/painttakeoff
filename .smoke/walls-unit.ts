@@ -214,5 +214,26 @@ check('it does not price counts', wallsTool.pricesCounts === false);
   setToolsInUse([paintTool]);
 }
 
+// ---- 12. high walls take longer ----
+{
+  const lines = (items: unknown[], b = book) => estimate(takeoff([page(items)], types, b), b).scopes.flatMap((s) => s.labour);
+  const hours = (l: { hours: number }[]) => l.reduce((s, x) => s + x.hours, 0);
+  const flat = { ...book, high: { ...book.high, extra: 0, topExtra: 0 } };
+  const at = (ft: number, b = book) => hours(lines([wall(20, ft)], b));
+  check('10 ft is still a usual wall', near(at(10), at(10, flat), 1e-9) && !lines([wall(20, 10)]).some((l) => /high/.test(l.task)));
+  check('11 ft: a quarter more time, all of it', near(at(11), at(11, flat) * 1.25, 1e-9), String(at(11)));
+  check('16 ft: half as much again', near(at(16), at(16, flat) * 1.5, 1e-9));
+  check('each on its own', near(hours(lines([wall(20, 8), wall(20, 11), wall(20, 16)])), at(8) + at(11) + at(16), 1e-9));
+  const hi = wall(30, 12);
+  const named = lines([wall(20, 8), hi, opening(20, hi.id)]);
+  const hang = named.filter((l) => /^Hang/.test(l.task));
+  check('a door comes off the wall it’s in', near(hang[0].qty * 48, 160) && near(hang[1].qty * 48, 30 * 12 - 20), JSON.stringify(hang.map((l) => l.qty * 48)));
+  const loose = takeoff([page([wall(20, 8), wall(20, 12), opening(40, null)])], types, book).walls[0];
+  check('a loose door comes off each its share', near(loose.high.faceSF[0], 160 - 16) && near(loose.high.faceSF[1], 240 - 24), JSON.stringify(loose.high.faceSF));
+  const big = takeoff([page([wall(20, 8), (() => { const w = wall(2, 12); return w; })()].flatMap((w) => (w.totalMeters < 1 ? [w, opening(100, w.id)] : [w])))], types, book).walls[0];
+  check('…and the parts always add up', near(big.high.faceSF.reduce((s, x) => s + x, 0), big.faceSF, 1e-9) && big.high.faceSF.every((x) => x >= 0));
+  check('the materials don’t change', JSON.stringify(estimate(takeoff([page([wall(20, 16)])], types, book), book).scopes.map((s) => s.materialCost)) === JSON.stringify(estimate(takeoff([page([wall(20, 16)])], types, flat), flat).scopes.map((s) => s.materialCost)));
+}
+
 console.log(fails ? `\n${fails} FAILED` : '\nALL PASS');
 if (fails) process.exitCode = 1;

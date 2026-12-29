@@ -224,5 +224,26 @@ const scope = (e: ReturnType<typeof estimate>, s: string) => e.scopes.find((x) =
   setToolsInUse([paintTool]);
 }
 
+// ---- stairs ----
+{
+  const stair = (code: string, more = {}) => ({ id: `s${++n}`, name: 'Stairs', code: id(code), steps: 12, widthFt: 3, runIn: 10, riseIn: 7, qty: 1, ...more });
+  const run = (stairs: ReturnType<typeof stair>[], items: unknown[] = []) => { const t = takeoff([{ pageNum: 1, items: items as never[], defaultHeightM: 8 * M, deduct: true }], codes, book, stairs); return { t, e: estimate(t, book) }; };
+  const line = (e: ReturnType<typeof run>['e'], what: RegExp) => e.scopes.flatMap((s) => [...s.materials.map((m) => ({ name: m.item, qty: m.qty })), ...s.labour.map((l) => ({ name: l.task, qty: l.qty }))]).find((l) => what.test(l.name))?.qty;
+  // 12 steps of 10 + 7 + 1 = 18 in. = 18 ft up the stairs, 3 ft wide = 54 sq ft.
+  const c = run([stair('CPT-1')]);
+  check('carpet stairs: 54 sq ft, 18½ → 19 ft of roll', near(c.t.stairs[0].sf, 54) && c.t.stairs[0].linearFt === 19, JSON.stringify([c.t.stairs[0].sf, c.t.stairs[0].linearFt]));
+  check('…12 steps of work, no edges, pad and tack strip', line(c.e, /^Cover steps, carpet/) === 12 && line(c.e, /Stair edge/) === undefined && line(c.e, /pad/) === Math.ceil((54 / 9) * 1.05) && line(c.e, /Tack/) === (2 * 36) / 4);
+  check('four 3 ft flights come off a 12 ft roll side by side, five take two cuts', run([stair('CPT-1', { qty: 4 })]).t.stairs[0].linearFt === 19 && run([stair('CPT-1', { qty: 5 })]).t.stairs[0].linearFt === 38);
+  check('wider than the roll: two strips each', run([stair('CPT-1', { widthFt: 14 })]).t.stairs[0].linearFt === 38);
+  const p = run([stair('LVP-1')]);
+  check('plank stairs: 36 ft of edge, 54 sq ft + 10% in cartons of 20', line(p.e, /Stair edge/) === 36 && line(p.e, /LVP-1.*carton/) === 3 && line(p.e, /^Cover steps, plank/) === 12);
+  check('…and the flat-floor work doesn’t count them', line(p.e, /Install boxed/) === undefined);
+  const both = run([stair('LVP-1')], [room(200, 60)]);
+  check('with a room: cartons for both together', line(both.e, /LVP-1.*carton/) === Math.ceil((254 * 1.1) / 20) && near(line(both.e, /Install boxed/)!, 200));
+  check('no stairs: nothing changes', JSON.stringify(estimate(takeoff([{ pageNum: 1, items: [room(200, 60)] as never[], defaultHeightM: 8 * M, deduct: true }], codes, book), book).scopes.map((s) => s.id)) === JSON.stringify(['plank', 'base']));
+  check('a finish that’s gone: the first floor finish', takeoff([], codes, book, [{ ...stair('CPT-1'), code: 'gone' }]).stairs[0].code.code === codes[0].code);
+  check('no floor finishes left: none', takeoff([], codes.filter((x) => x.use === 'wall'), book, [stair('CPT-1')]).stairs.length === 0);
+}
+
 console.log(fails ? `\n${fails} FAILED` : '\nALL PASS');
 if (fails) process.exitCode = 1;

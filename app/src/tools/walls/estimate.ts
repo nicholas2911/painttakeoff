@@ -16,6 +16,8 @@
  *  - Rooms from Quick Area add board, finishing and insulation (from the
  *    inside of the room) but no framing: two rooms share a wall, so their
  *    perimeters would count it twice. Draw walls to get studs.
+ *  - A wall over the price book's height takes more time, all of it: its
+ *    framing, board, finishing and insulation are lines of their own.
  *  - Openings come off the wall they're placed on (every face), or are
  *    shared across the page's walls (one face). Each placed opening adds
  *    two jamb studs to a framed wall.
@@ -42,6 +44,10 @@ import {
 const FT_PER_M = 3.28084;
 const SF_PER_M2 = 10.7639;
 
+/** Usual height, high, very high. */
+export type Band = 0 | 1 | 2;
+type ByBand = [number, number, number];
+
 export interface WallTypeQty {
   type: WallType;
   runs: number;
@@ -61,6 +67,8 @@ export interface WallTypeQty {
   /** Plates (wood: 1 bottom + 2 top) or track (steel: top + bottom), ft. */
   plateFt: number;
   insulSF: number;
+  /** The same lengths and areas, by how high their walls are. */
+  high: { runFt: ByBand; faceSF: ByBand; insulSF: ByBand };
 }
 
 export interface CeilingTypeQty {
@@ -96,8 +104,14 @@ function segmentsFt(m: Measurement & { kind: 'length' }): number[] {
   return sum > 0 ? d.map((x) => (x / sum) * totalFt) : [totalFt];
 }
 
+function fitted(parts: ByBand, total: number): ByBand {
+  const over = parts.map((x) => Math.max(0, x)) as ByBand;
+  const sum = over.reduce((s, x) => s + x, 0);
+  return sum > 0 ? (over.map((x) => (x / sum) * total) as ByBand) : [total, 0, 0];
+}
+
 function blankWall(type: WallType): WallTypeQty {
-  return { type, runs: 0, rooms: 0, runFt: 0, grossSF: 0, openingsSF: 0, faceSF: 0, boardSF: 0, studs: {}, plateFt: 0, insulSF: 0 };
+  return { type, runs: 0, rooms: 0, runFt: 0, grossSF: 0, openingsSF: 0, faceSF: 0, boardSF: 0, studs: {}, plateFt: 0, insulSF: 0, high: { runFt: [0, 0, 0], faceSF: [0, 0, 0], insulSF: [0, 0, 0] } };
 }
 
 export function takeoff(pages: readonly ToolPage[], types: WallTypes, book: WallsPriceBook): Takeoff {
@@ -112,10 +126,18 @@ export function takeoff(pages: readonly ToolPage[], types: WallTypes, book: Wall
     (m.kind === 'length' ? (m.wallHeightM ?? defaultHeightM) : m.kind === 'area' ? m.wallHeightM : 0) * FT_PER_M +
     t.extraHeightIn / 12;
 
+  const bandOf = (h: number): Band => (h > book.high.topFt + 0.01 ? 2 : h > book.high.fromFt + 0.01 ? 1 : 0);
+
   for (const pg of pages) {
     const byId = new Map(pg.items.map((m) => [m.id, m]));
     /** This page's face area per wall type: unplaced openings are shared by it. */
-    const pageFace = new Map<string, number>();
+    const pageFace = new Map<string, { q: WallTypeQty; band: Band; face: number }>();
+    const share = (q: WallTypeQty, band: Band, face: number) => {
+      const k = `${q.type.id}|${band}`;
+      pageFace.set(k, { q, band, face: (pageFace.get(k)?.face ?? 0) + face });
+      q.grossSF += face;
+      q.high.faceSF[band] += face;
+    };
 
     for (const m of pg.items) {
       if (m.kind === 'length' && (m.purpose ?? 'wall') === 'wall') {
@@ -127,27 +149,27 @@ export function takeoff(pages: readonly ToolPage[], types: WallTypes, book: Wall
         const q = wallQ(t);
         const h = heightFt(m, t, pg.defaultHeightM);
         const L = m.totalMeters * FT_PER_M;
-        const face = L * h * wallSides(m);
+        const band = bandOf(h);
         q.runs++;
-        q.grossSF += face;
-        pageFace.set(t.id, (pageFace.get(t.id) ?? 0) + face);
+        share(q, band, L * h * wallSides(m));
         if (t.framing !== 'none') {
           q.runFt += L;
+          q.high.runFt[band] += L;
           const stock = stockLength(h);
           const n = segmentsFt(m).reduce((s, seg) => s + Math.ceil((seg * 12) / t.spacingIn - 1e-6) + 1, 0);
           q.studs[stock] = (q.studs[stock] ?? 0) + n;
           q.plateFt += L * (t.framing === 'wood' ? 3 : 2);
         }
-        if (t.insulation !== 'none') q.insulSF += L * h;
+        if (t.insulation !== 'none') q.high.insulSF[band] += L * h;
       } else if (m.kind === 'area') {
         const t = wallTypeFor(m, types.walls);
         if (t) {
           const q = wallQ(t);
-          const face = m.wallHeightM > 0 ? m.perimeterM * FT_PER_M * heightFt(m, t, pg.defaultHeightM) : 0;
+          const h = heightFt(m, t, pg.defaultHeightM);
+          const face = m.wallHeightM > 0 ? m.perimeterM * FT_PER_M * h : 0;
           if (face > 0) q.rooms++;
-          q.grossSF += face;
-          pageFace.set(t.id, (pageFace.get(t.id) ?? 0) + face);
-          if (t.insulation !== 'none') q.insulSF += face;
+          share(q, bandOf(h), face);
+          if (t.insulation !== 'none') q.high.insulSF[bandOf(h)] += face;
         } else unpricedWalls++;
         const ct = ceilingTypeFor(m, types.ceilings);
         if (ct) {
@@ -183,7 +205,7 @@ export function takeoff(pages: readonly ToolPage[], types: WallTypes, book: Wall
     }
 
     if (!pg.deduct) continue;
-    const pageTotal = [...pageFace.values()].reduce((s, x) => s + x, 0);
+    const pageTotal = [...pageFace.values()].reduce((s, x) => s + x.face, 0);
     for (const o of pg.items.filter((m): m is OpeningMeasurement => m.kind === 'opening')) {
       const sf = o.sfM2 * SF_PER_M2;
       if (sf < book.minDeductSF) continue;
@@ -195,14 +217,16 @@ export function takeoff(pages: readonly ToolPage[], types: WallTypes, book: Wall
         if (!t) continue;
         const q = wallQ(t);
         const faces = target.kind === 'length' ? wallSides(target) : 1;
+        const band = bandOf(heightFt(target, t, pg.defaultHeightM));
         q.openingsSF += sf * faces;
-        if (t.insulation !== 'none') q.insulSF -= sf;
+        q.high.faceSF[band] -= sf * faces;
+        if (t.insulation !== 'none') q.high.insulSF[band] -= sf;
       } else if (pageTotal > 0) {
-        for (const [id, face] of pageFace) {
-          const q = walls.get(id)!;
-          const share = sf * (face / pageTotal);
-          q.openingsSF += share;
-          if (q.type.insulation !== 'none') q.insulSF -= share;
+        for (const { q, band, face } of pageFace.values()) {
+          const part = sf * (face / pageTotal);
+          q.openingsSF += part;
+          q.high.faceSF[band] -= part;
+          if (q.type.insulation !== 'none') q.high.insulSF[band] -= part;
         }
       }
     }
@@ -211,7 +235,11 @@ export function takeoff(pages: readonly ToolPage[], types: WallTypes, book: Wall
   for (const q of walls.values()) {
     q.faceSF = Math.max(0, q.grossSF - q.openingsSF);
     q.boardSF = q.faceSF * q.type.layers;
-    q.insulSF = Math.max(0, q.insulSF);
+    q.insulSF = Math.max(0, q.high.insulSF.reduce((s, x) => s + x, 0));
+    // The bands add up to the whole, also when an opening is bigger than
+    // the wall it was put on.
+    q.high.faceSF = fitted(q.high.faceSF, q.faceSF);
+    q.high.insulSF = fitted(q.high.insulSF, q.insulSF);
   }
   // In the order of the project's types.
   const order = (id: string, list: { id: string }[]) => list.findIndex((t) => t.id === id);
@@ -292,6 +320,10 @@ const STUD_LABEL: Record<StudSize, string> = { '2x4': '2×4', '2x6': '2×6', '35
 
 export function estimate(t: Takeoff, book: WallsPriceBook): Estimate {
   const scopes: Scope[] = [];
+  /** One line for walls of the usual height, one for each kind of high. */
+  const wallLab = (task: string, qty: (q: WallTypeQty) => ByBand, unit: string, rate: number, of: readonly WallTypeQty[] = t.walls): LabourLine[] =>
+    ([[0, '', 0], [1, `, over ${book.high.fromFt} ft high`, book.high.extra], [2, `, over ${book.high.topFt} ft high`, book.high.topExtra]] as const).map(([band, words, extra]) =>
+      lab(task + words, of.reduce((s, q) => s + qty(q)[band], 0), unit, rate / (1 + extra), book.labourRate));
   const add = (id: ScopeId, name: string, qty: string, materials: MaterialLine[], labour: LabourLine[]) => {
     const m = materials.filter((l) => l.qty > 0);
     const l = labour.filter((x) => x.hours > 0);
@@ -341,8 +373,8 @@ export function estimate(t: Takeoff, book: WallsPriceBook): Estimate {
   });
   const studCount = studLines.reduce((s, l) => s + l.qty, 0);
   add('framing', 'Framing', `${whole(woodFt + steelFt)} ft of wall`, [...studLines, ...plateLines], [
-    lab('Frame wood walls', woodFt, 'ft', book.frameWoodFtHr, book.labourRate),
-    lab('Frame steel walls', steelFt, 'ft', book.frameSteelFtHr, book.labourRate),
+    ...wallLab('Frame wood walls', (q) => q.high.runFt, 'ft', book.frameWoodFtHr, t.walls.filter((q) => q.type.framing === 'wood')),
+    ...wallLab('Frame steel walls', (q) => q.high.runFt, 'ft', book.frameSteelFtHr, t.walls.filter((q) => q.type.framing === 'steel')),
   ]);
 
   // ---- board: sheets per board, screws, hanging ----
@@ -373,7 +405,7 @@ export function estimate(t: Takeoff, book: WallsPriceBook): Estimate {
     ...boardLines,
     mat(`Drywall screws, box of ${whole(book.screwBox)}`, up(screws / book.screwBox), 'boxes', book.screwBoxPrice),
   ], [
-    lab('Hang board on walls', wallBoardSF / 48, 'boards (4×12)', book.hangWallPerHr, book.labourRate),
+    ...wallLab('Hang board on walls', (q) => q.high.faceSF.map((sf) => (sf * q.type.layers) / 48) as ByBand, 'boards (4×12)', book.hangWallPerHr),
     lab('Hang board on ceilings', ceilingBoardSF / 48, 'boards (4×12)', book.hangCeilingPerHr, book.labourRate),
   ]);
 
@@ -389,7 +421,9 @@ export function estimate(t: Takeoff, book: WallsPriceBook): Estimate {
     if (level === 0 || sf <= 0) continue;
     finishedSF += sf;
     mudGal += (sf / 1000) * book.mudPer1000[level];
-    finishLabour.push(lab(`Tape and finish, Level ${level}`, sf, 'sq ft', book.finishSFHr[level], book.labourRate));
+    const ceilings = t.ceilings.reduce((s, c) => s + (c.type.kind === 'board' && c.type.finish === level ? c.areaSF : 0), 0);
+    const [usual, ...high] = wallLab(`Tape and finish, Level ${level}`, (q) => q.high.faceSF, 'sq ft', book.finishSFHr[level], t.walls.filter((q) => q.type.finish === level));
+    finishLabour.push(lab(usual.task, usual.qty + ceilings, 'sq ft', book.finishSFHr[level], book.labourRate), ...high);
   }
   const levels = [...byLevel.keys()].filter((l) => l > 0 && (byLevel.get(l) ?? 0) > 0);
   add('finishing', 'Taping and finishing', `${whole(finishedSF)} sq ft${levels.length ? `, Level ${levels.sort().join(' / ')}` : ''}`, [
@@ -408,7 +442,7 @@ export function estimate(t: Takeoff, book: WallsPriceBook): Estimate {
   add('insulation', 'Insulation', `${whole(thermal + sound)} sq ft`, [
     mat('Thermal batts', Math.round(thermal), 'sq ft', book.thermalPerSF),
     mat('Sound batts', Math.round(sound), 'sq ft', book.soundPerSF),
-  ], [lab('Install batts', thermal + sound, 'sq ft', book.insulateSFHr, book.labourRate)]);
+  ], wallLab('Install batts', (q) => q.high.insulSF, 'sq ft', book.insulateSFHr));
 
   // ---- acoustic ceilings: tile, mains, tees, wall angle, hangers ----
   const grid = { '2x2': { area: 0, edge: 0 }, '2x4': { area: 0, edge: 0 } };

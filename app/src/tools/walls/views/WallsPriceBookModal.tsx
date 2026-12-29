@@ -174,6 +174,11 @@ export default function WallsPriceBookModal(props: {
             ))}
             <Num label="Insulate (sq ft)" path="insulateSFHr" value={b.insulateSFHr} positive onChange={(insulateSFHr) => set({ insulateSFHr })} />
             <Num label="Grid and tile (sq ft)" path="gridSFHr" value={b.gridSFHr} positive onChange={(gridSFHr) => set({ gridSFHr })} />
+            <div className="pb-group-title">High walls</div>
+            <Num label="A high wall is over (ft)" path="high.fromFt" value={b.high.fromFt} positive onChange={(fromFt) => set({ high: { ...b.high, fromFt } })} />
+            <Pct label="…takes this much longer (%)" path="high.extra" value={b.high.extra} onChange={(extra) => set({ high: { ...b.high, extra } })} title="For the whole wall: framing, board, finishing and insulation" />
+            <Num label="A very high wall is over (ft)" path="high.topFt" value={b.high.topFt} positive onChange={(topFt) => set({ high: { ...b.high, topFt } })} />
+            <Pct label="…takes this much longer (%)" path="high.topExtra" value={b.high.topExtra} onChange={(topExtra) => set({ high: { ...b.high, topExtra } })} title="Instead of the first one, not on top of it" />
           </div>
         </div>
 

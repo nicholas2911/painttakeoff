@@ -42,4 +42,8 @@ export const GROUPS: readonly RateGroup[] = [
     ['insulateSFHr', 'Insulate (sq ft)', 'by'],
     ['gridSFHr', 'Grid and tile (sq ft)', 'by'],
   ]],
+  ['High walls: extra time', [
+    ['high.extra', 'Walls over 10 ft high (% more time)', 'pct'],
+    ['high.topExtra', 'Walls over 14 ft high (% more time)', 'pct'],
+  ]],
 ];

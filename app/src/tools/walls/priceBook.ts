@@ -72,6 +72,9 @@ export interface WallsPriceBook {
   finishSFHr: Record<FinishLevel, number>;
   insulateSFHr: number;
   gridSFHr: number;
+  /** Tall walls: a lift or a scaffold. A wall over `fromFt` takes `extra`
+   *  more time for all of it, one over `topFt` takes `topExtra`. */
+  high: { fromFt: number; extra: number; topFt: number; topExtra: number };
 }
 
 export const WALLS_DEFAULTS: WallsPriceBook = {
@@ -119,6 +122,7 @@ export const WALLS_DEFAULTS: WallsPriceBook = {
   finishSFHr: { 0: 0, 1: 300, 2: 200, 3: 150, 4: 100, 5: 60 },
   insulateSFHr: 150,
   gridSFHr: 50,
+  high: { fromFt: 10, extra: 0.25, topFt: 14, topExtra: 0.5 },
 };
 
 export const WALLS_BOOK_KEY = 'pt:v1:walls-pricebook';
@@ -143,6 +147,7 @@ export function loadWallsPriceBook(): WallsPriceBook {
         tilesPerCarton: { ...d.tilesPerCarton, ...p.tilesPerCarton },
         cartonPrice: { ...d.cartonPrice, ...p.cartonPrice },
         finishSFHr: { ...d.finishSFHr, ...p.finishSFHr },
+        high: { ...d.high, ...p.high },
       };
     }
   } catch {

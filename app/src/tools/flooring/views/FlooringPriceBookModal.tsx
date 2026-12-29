@@ -149,6 +149,7 @@ export default function FlooringPriceBookModal(props: {
               />,
             ])}
             <Num label="Transition strip, each" path="transitionPrice" value={b.transitionPrice} onChange={(transitionPrice) => set({ transitionPrice })} />
+            <Num label="Stair edge, per ft" title="Plank and tile stairs: the nosing along the front of each step" path="stairs.nosePerFt" value={b.stairs.nosePerFt} onChange={(nosePerFt) => set({ stairs: { ...b.stairs, nosePerFt } })} />
           </div>
 
           <div className="pb-group">
@@ -171,6 +172,8 @@ export default function FlooringPriceBookModal(props: {
               />
             ))}
             <Num label="Transitions (each)" positive path="transitionsPerHr" value={b.transitionsPerHr} onChange={(transitionsPerHr) => set({ transitionsPerHr })} />
+            <Num label="Stair steps, carpet or sheet vinyl" positive path="stairs.softPerHr" value={b.stairs.softPerHr} onChange={(softPerHr) => set({ stairs: { ...b.stairs, softPerHr } })} />
+            <Num label="Stair steps, plank or tile" positive path="stairs.hardPerHr" value={b.stairs.hardPerHr} onChange={(hardPerHr) => set({ stairs: { ...b.stairs, hardPerHr } })} />
           </div>
         </div>
 

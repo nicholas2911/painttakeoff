@@ -55,4 +55,9 @@ export const GROUPS: readonly RateGroup[] = [
     ['baseFtHr.tile', `${BASE_NAMES.tile} (ft)`, 'by'],
     ['transitionsPerHr', 'Transitions (each)', 'by'],
   ]],
+  ['Stairs', [
+    ['stairs.nosePerFt', 'Stair edge, per ft ($)'],
+    ['stairs.softPerHr', 'Steps in carpet or sheet vinyl, in an hour', 'by'],
+    ['stairs.hardPerHr', 'Steps in plank or tile, in an hour', 'by'],
+  ]],
 ];

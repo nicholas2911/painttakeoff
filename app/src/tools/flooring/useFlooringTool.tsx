@@ -4,12 +4,13 @@
  * measured pages (only what it prices); it gives back totals, its price,
  * its list bits and its windows.
  */
-import { useCallback, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { ToolHost, ToolSession } from '../types';
 import type { Measurement } from '../../measure/measureStore';
 import type { InvoiceLine } from '../../invoice/invoiceModel';
 import { formatArea, formatLength } from '../../measure/units';
 import { estimate, takeoff } from './estimate';
+import { loadStairs, saveStairs, type Stair } from './stairs';
 import { FLOORING_BOOK_KEY, FLOORING_DEFAULTS, loadFlooringPriceBook, saveFlooringPriceBook } from './priceBook';
 import {
   FLOOR_CODES_PREFIX,
@@ -43,11 +44,18 @@ export function useFlooringTool(host: ToolHost): ToolSession {
   const items = useJobItems({ kit: KIT, project: currentProject, prefix: FLOOR_CODES_PREFIX, load: loadJob, save: saveJob });
   const codes = items.job.codes;
   const setCodes = (c: FloorCode[]) => items.setJob({ codes: c });
+  const [stairs, setStairsState] = useState<Stair[]>([]);
+  const projectId = currentProject?.id;
+  useEffect(() => setStairsState(projectId ? loadStairs(projectId) : []), [projectId]);
+  const setStairs = (s: Stair[]) => {
+    setStairsState(s);
+    if (projectId) saveStairs(projectId, s);
+  };
   const [estimateOpen, setEstimateOpen] = useState(false);
   const [codesOpen, setCodesOpen] = useState(false);
   const [ratesOpen, setRatesOpen] = useState(false);
 
-  const jobTakeoff = useMemo(() => takeoff(quotePages, codes, book), [quotePages, codes, book]);
+  const jobTakeoff = useMemo(() => takeoff(quotePages, codes, book, stairs), [quotePages, codes, book, stairs]);
   const job = useMemo(() => estimate(jobTakeoff, book), [jobTakeoff, book]);
   const pageTakeoff = useMemo(
     () => takeoff([{ pageNum: 0, items: pageMeasurements, defaultHeightM, deduct }], codes, book),
@@ -78,7 +86,8 @@ export function useFlooringTool(host: ToolHost): ToolSession {
     return out;
   }, [quotePages]);
 
-  const jobBar = barParts(job);
+  const steps = jobTakeoff.stairs.reduce((s, x) => s + x.steps, 0);
+  const jobBar = [...barParts(job), ...(steps ? [`${steps.toLocaleString('en-CA')} stair step${steps === 1 ? '' : 's'}`] : [])];
   const prices = usePrices({
     name: 'Flooring & Tile', mainLabel: 'Estimate', groups: GROUPS, basics: ['labourRate', 'markup'], book: rates, items,
     run: (b, swap) => estimate(swap(jobTakeoff), b),
@@ -136,7 +145,7 @@ export function useFlooringTool(host: ToolHost): ToolSession {
           Floor finishes…
         </button>
       ))}
-      {codesOpen && <FloorCodesModal codes={codes} usage={usage} onChange={setCodes} onClose={() => setCodesOpen(false)} />}
+      {codesOpen && <FloorCodesModal codes={codes} usage={usage} stairs={stairs} onStairs={setStairs} onChange={setCodes} onClose={() => setCodesOpen(false)} />}
       {ratesOpen && (
         <FlooringPriceBookModal
           book={book}
@@ -157,7 +166,7 @@ export function useFlooringTool(host: ToolHost): ToolSession {
     pageBar: barParts(page),
     jobBar,
     jobPrice: prices.only(job.price),
-    priceFor: (p) => prices.only(estimate(takeoff(p, codes, book), book).price),
+    priceFor: (p) => prices.only(estimate(takeoff(p, codes, book, stairs), book).price),
     prices,
     buildInvoiceLines,
     rowExtra,

@@ -15,6 +15,10 @@ import { useEffect, useRef } from 'react';
  */
 const stack: number[] = [];
 let nextId = 1;
+/** Where a window just left the stack. One that replaces it in the same
+ *  render (an estimate turning into its list of missing prices) goes back in
+ *  that place, so it doesn't jump over a window open on top of it. */
+let gap = -1;
 
 export function useEscape(onEscape: () => void, active = true): void {
   const cb = useRef(onEscape);
@@ -22,7 +26,8 @@ export function useEscape(onEscape: () => void, active = true): void {
   useEffect(() => {
     if (!active) return;
     const id = nextId++;
-    stack.push(id);
+    stack.splice(gap >= 0 ? gap : stack.length, 0, id);
+    gap = -1;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.defaultPrevented) return;
       if (stack[stack.length - 1] !== id) return;
@@ -35,7 +40,10 @@ export function useEscape(onEscape: () => void, active = true): void {
     return () => {
       window.removeEventListener('keydown', onKey);
       const i = stack.indexOf(id);
-      if (i >= 0) stack.splice(i, 1);
+      if (i < 0) return;
+      stack.splice(i, 1);
+      gap = i;
+      queueMicrotask(() => (gap = -1));
     };
   }, [active]);
 }

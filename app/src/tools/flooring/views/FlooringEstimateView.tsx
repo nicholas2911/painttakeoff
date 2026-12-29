@@ -1,5 +1,6 @@
 import { rowsOnce, timesText } from '../../../areas';
 import { describeFloorCode, type Estimate, type Takeoff } from '../estimate';
+import RollPictures from './RollPicture';
 import EstimateDoc from '../../shared/EstimateDoc';
 import { whole } from '../../shared/lines';
 
@@ -108,6 +109,43 @@ export default function FlooringEstimateView(props: {
         </p>
       )}
 
+      <RollPictures areas={t.areas} pageLabelOf={props.pageLabelOf} />
+
+      {t.stairs.length > 0 && (
+        <>
+          <h3 className="prop-h">Stairs</h3>
+          <table className="inv-table we-table" aria-label="Stairs">
+            <thead>
+              <tr>
+                <th>Stairs</th>
+                <th>Finish</th>
+                <th className="inv-right">Steps</th>
+                <th>Each step</th>
+                <th>Off the roll</th>
+              </tr>
+            </thead>
+            <tbody>
+              {t.stairs.map(({ stair: s, code, steps, linearFt }) => (
+                <tr key={s.id}>
+                  <td>
+                    {s.name || 'Stairs'}
+                    {s.qty > 1 && <span className="we-dim"> × {s.qty} flights</span>}
+                  </td>
+                  <td>
+                    <strong>{code.code}</strong>
+                  </td>
+                  <td className="inv-right">{whole(steps)}</td>
+                  <td className="we-dim">
+                    {s.widthFt} ft wide, {s.runIn} in. deep, {s.riseIn} in. high
+                  </td>
+                  <td className="we-dim">{linearFt > 0 ? `${whole(linearFt)} ft of the ${code.rollFt} ft roll` : ''}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </>
+      )}
+
       <h3 className="prop-h">Finishes</h3>
       <table className="inv-table we-table" aria-label="Finishes">
         <thead>
@@ -126,7 +164,7 @@ export default function FlooringEstimateView(props: {
               </td>
               <td className="we-dim">{describeFloorCode(q.code)}</td>
               <td className="inv-right">{q.count}</td>
-              <td className="inv-right">{whole(q.floorSF + q.wallSF)} sq ft</td>
+              <td className="inv-right">{whole(q.floorSF + q.wallSF + q.stairSF)} sq ft</td>
             </tr>
           ))}
         </tbody>

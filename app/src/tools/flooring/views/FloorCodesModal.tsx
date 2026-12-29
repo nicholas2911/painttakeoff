@@ -1,5 +1,6 @@
 import NumberBox from '../../../components/NumberBox';
 import { PriceBox } from '../../shared/prices';
+import { newStair, type Stair } from '../stairs';
 import { useEscape } from '../../../useEscape';
 import {
   BASE_NAMES,
@@ -65,6 +66,8 @@ export default function FloorCodesModal(props: {
   codes: FloorCode[];
   /** How many measurements use each code id. */
   usage: Record<string, number>;
+  stairs: Stair[];
+  onStairs(s: Stair[]): void;
   onChange(c: FloorCode[]): void;
   onClose(): void;
 }) {
@@ -73,6 +76,19 @@ export default function FloorCodesModal(props: {
   const set = (id: string, patch: Partial<FloorCode>) =>
     props.onChange(codes.map((c) => (c.id === id ? tidyCode({ ...c, ...patch }) : c)));
   const used = (id: string) => usage[id] ?? 0;
+
+  const { stairs } = props;
+  const setStair = (id: string, patch: Partial<Stair>) => props.onStairs(stairs.map((s) => (s.id === id ? { ...s, ...patch } : s)));
+  const floors = codes.filter((c) => c.use === 'floor');
+  const num = (s: Stair, field: 'steps' | 'widthFt' | 'runIn' | 'riseIn' | 'qty', label: string, wholeOnly = false) => (
+    <NumberBox
+      aria-label={label}
+      value={s[field]}
+      format={(v) => String(Math.round(v * 100) / 100)}
+      accept={(x) => x > 0 && x <= 1000 && (!wholeOnly || Number.isInteger(x))}
+      onChange={(v) => setStair(s.id, { [field]: v })}
+    />
+  );
 
   const table = (use: 'floor' | 'wall') => {
     const list = codes.filter((c) => c.use === use);
@@ -223,6 +239,55 @@ export default function FloorCodesModal(props: {
         {table('wall')}
         <button className="tool" onClick={() => props.onChange([...codes, newFloorCode(codes, 'wall')])}>
           + Add wall tile
+        </button>
+
+        <div className="fc-sub">Stairs — count the steps on the plan and type them here</div>
+        {stairs.length > 0 && (
+          <table className="pc-table wt-table fc-table fc-stairs" aria-label="Stairs">
+            <thead>
+              <tr>
+                <th>Name</th>
+                <th>Finish</th>
+                <th title="Risers in one flight">Steps</th>
+                <th title="Side to side">Wide</th>
+                <th title="Front to back of one step">Deep</th>
+                <th title="How high one step is">High</th>
+                <th title="Flights exactly like this one">Flights</th>
+                <th aria-label="Delete" />
+              </tr>
+            </thead>
+            <tbody>
+              {stairs.map((s) => (
+                <tr key={s.id}>
+                  <td>
+                    <input aria-label="Stairs name" value={s.name} onChange={(e) => setStair(s.id, { name: e.target.value })} />
+                  </td>
+                  <td>
+                    <Pick label="Stairs finish" value={floors.some((c) => c.id === s.code) ? s.code : (floors[0]?.id ?? '')} options={floors.map((c) => [c.id, `${c.code} ${c.name}`] as const)} onChange={(code) => setStair(s.id, { code })} />
+                  </td>
+                  <td>{num(s, 'steps', 'Steps', true)}</td>
+                  <td>
+                    <div className="wt-inches">{num(s, 'widthFt', 'Stairs width')}<span>ft</span></div>
+                  </td>
+                  <td>
+                    <div className="wt-inches">{num(s, 'runIn', 'Step depth')}<span>in.</span></div>
+                  </td>
+                  <td>
+                    <div className="wt-inches">{num(s, 'riseIn', 'Step height')}<span>in.</span></div>
+                  </td>
+                  <td>{num(s, 'qty', 'Flights', true)}</td>
+                  <td>
+                    <button className="pc-delete" aria-label={`Delete ${s.name || 'stairs'}`} title="Delete" onClick={() => props.onStairs(stairs.filter((x) => x.id !== s.id))}>
+                      ×
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+        <button className="tool" disabled={!floors.length} onClick={() => props.onStairs([...stairs, newStair(stairs, (floors.find((c) => c.kind === 'carpet') ?? floors[0]).id)])}>
+          + Add stairs
         </button>
 
         <div className="modal-actions">
