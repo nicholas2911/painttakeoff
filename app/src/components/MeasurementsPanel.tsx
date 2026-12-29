@@ -155,6 +155,8 @@ interface PanelProps {
   showNamesOnPlan: boolean;
   onToggleShowNames(): void;
   onSetHeight(id: string, meters: number): void;
+  /** Several at once, as one step to undo. */
+  onSetHeights(ids: string[], meters: number): void;
   /** Trade tools' own bits: under each row, and above the list. */
   rowExtra?(m: Measurement): React.ReactNode;
   /** A count's colour, when the tool on screen gives it one. */
@@ -202,6 +204,18 @@ export default function MeasurementsPanel(props: PanelProps) {
 
   const effPage = pageChoice ?? props.currentPage;
   const multiPage = effPage !== props.currentPage;
+  /** The usual height was just changed: this page's walls and rooms still at
+   *  the old one are offered the new one. */
+  const [oldDefault, setOldDefault] = useState<{ m: number; page: number } | null>(null);
+  const atOldDefault =
+    oldDefault && oldDefault.page === props.currentPage && Math.abs(oldDefault.m - props.defaultHeightM) > 0.001
+      ? items.filter(
+          (m) =>
+            ((m.kind === 'area' && !m.wallsOff) || (m.kind === 'length' && (m.purpose ?? 'wall') === 'wall')) &&
+            m.wallHeightM !== undefined &&
+            Math.abs(m.wallHeightM - oldDefault.m) < 0.001,
+        )
+      : [];
   const shownPages =
     effPage === 'all'
       ? props.pages.filter((p) => p.items.length > 0)
@@ -456,9 +470,29 @@ export default function MeasurementsPanel(props: PanelProps) {
         <HeightInput
           meters={props.defaultHeightM}
           units={units}
-          onCommit={props.onDefaultHeightChange}
+          onCommit={(h) => {
+            if (Math.abs(h - props.defaultHeightM) > 0.001) setOldDefault({ m: props.defaultHeightM, page: props.currentPage });
+            props.onDefaultHeightChange(h);
+          }}
         />
       </div>
+      {atOldDefault.length > 0 && oldDefault && (
+        <div className="mp-copy mp-heights" role="status">
+          <span>
+            {atOldDefault.length === 1 ? 'One wall or room' : `${atOldDefault.length} walls and rooms`} on this page{' '}
+            {atOldDefault.length === 1 ? 'is' : 'are'} still {formatLength(oldDefault.m, units)}.
+          </span>
+          <button
+            className="tool"
+            onClick={() => {
+              props.onSetHeights(atOldDefault.map((m) => m.id), props.defaultHeightM);
+              setOldDefault(null);
+            }}
+          >
+            Make {atOldDefault.length === 1 ? 'it' : 'them'} {formatLength(props.defaultHeightM, units)}
+          </button>
+        </div>
+      )}
       {props.panelExtra}
       <label className="mp-names-toggle">
         <input

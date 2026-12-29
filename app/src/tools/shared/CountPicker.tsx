@@ -25,7 +25,7 @@ export default function CountPicker(props: {
       value={props.value}
       onChange={(e) => props.onPick(e.target.value || null)}
     >
-      <option value="">Pick a {what}…</option>
+      <option value="">Pick {/^[aeiou]/.test(what) ? 'an' : 'a'} {what}…</option>
       {props.groups.map(([id, name]) => {
         const list = props.items.filter((d) => d.group === id);
         return (

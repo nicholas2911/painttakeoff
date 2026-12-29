@@ -96,7 +96,7 @@ await page.keyboard.press('Escape');
 await page.keyboard.press('v');
 if (!(await page.locator('.measure-panel').count())) await page.getByRole('button', { name: /^Measurements/ }).first().click();
 await page.waitForSelector('.measure-panel');
-check('the job bar asks about the other count', /15 fixtures · 12 pipe types · 1 to link/.test(await text('.mp-codes')), await text('.mp-codes'));
+check('the job bar asks about the other count', /18 fixtures · 13 pipe types · 1 to link/.test(await text('.mp-codes')), await text('.mp-codes'));
 await tab('Electrical');
 check('Electrical asks about that one only, not the toilets', /· 1 to link/.test(await text('.mp-codes')), await text('.mp-codes'));
 await page.locator('.mp-row', { hasText: '× 3' }).first().locator('select.el-device').selectOption({ label: 'L — Ceiling light' });

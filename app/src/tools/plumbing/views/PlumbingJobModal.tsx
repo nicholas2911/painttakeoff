@@ -8,7 +8,7 @@ import type { Takeoff } from '../estimate';
 import { PLUMBING_CHOICES, type PlumbingChoice } from '../choices';
 import {
   CONDITIONS, GROUPS, newFixture, newPipe, newRiser, PIPE_USES, pipeFor, RUN_USE, WATER_LINES,
-  type Condition, type Fixture, type Insulate, type PipeType, type PlumbingJob, type Riser,
+  isDrainPipe, type Condition, type Fixture, type Insulate, type PipeType, type PlumbingJob, type Riser,
 } from '../job';
 
 const KINDS = PLUMBING_CHOICES.map((c) => [c.id, c.label] as const);
@@ -218,7 +218,7 @@ export default function PlumbingJobModal(props: {
           + Add pipe
         </button>
         <div className="fc-sub fit-by">
-            <label className="pb-field ex-pick" title="As a share of the pipe’s cost, or each elbow, tee and coupling on the plan">
+            <label className="pb-field ex-pick" title="As a share of the pipe’s cost, or each elbow, tee, wye and coupling on the plan">
               <span>Fittings</span>
               <Select
                 label="Fittings"
@@ -227,13 +227,24 @@ export default function PlumbingJobModal(props: {
                 onChange={(fittingsBy) => set({ fittingsBy })}
               />
             </label>
+            {byCount && (
+              <label className="pb-field ex-pick" title="A wye where one drain runs into another, a tee where a water, vent or gas line does">
+                <span>Where one line joins another</span>
+                <Select
+                  label="Where one line joins another"
+                  value={job.joins ? 'yes' : 'no'}
+                  options={[['yes', 'Count a wye or tee'], ['no', 'Don’t count it']] as const}
+                  onChange={(v) => set({ joins: v === 'yes' })}
+                />
+              </label>
+            )}
         </div>
         {byCount && (
           <>
             <p className="pl-help">
-              Counted from what’s traced: an elbow at every bend, an elbow and a tee where each fixture joins, two elbows on a riser, and a coupling where full lengths meet. Type more, or fewer (−2), for what the plan doesn’t show.
+              Counted from what’s traced: an elbow at every bend, an elbow and a tee where each fixture joins, two elbows on a riser, and a coupling where full lengths meet.{job.joins && ' A drain that ends on another drain adds a wye; a water, vent or gas line adds a tee.'} Type more, or fewer (−2), for what the plan doesn’t show.
             </p>
-            <FittingsTable rows={props.takeoff.pipes.filter((r) => r.ft > 0)} onChange={setPipe} />
+            <FittingsTable rows={props.takeoff.pipes.filter((r) => r.ft > 0)} onChange={setPipe} wyes={(p) => isDrainPipe(p)} />
           </>
         )}
 

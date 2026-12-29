@@ -106,6 +106,51 @@ const toFeet = m ? parseInt(m[1], 10) + eval(m[2].trim().replace(' ', '+')) / 12
 console.log('  second chain reads:', sub, '=', toFeet?.toFixed?.(2), 'ft');
 check('chain snapped to existing endpoint', Math.abs(toFeet - snappedFt) < 0.15 && Math.abs(toFeet - unsnappedFt) > 0.3);
 
+// --- 5. the same with Ctrl held: the point stays where it was clicked ---
+await page.getByRole('button', { name: /Measurements/ }).click();
+await page.keyboard.down('Control');
+await page.mouse.move(cx + 108, cy + 155);
+await page.mouse.click(cx + 108, cy + 155);
+await page.keyboard.up('Control');
+await page.mouse.dblclick(cx - 42, cy + 175);
+await page.waitForTimeout(300);
+await page.getByRole('button', { name: /Measurements/ }).click();
+const free = /(\d+)' ([\d/ ]+)"/.exec((await page.locator('.mp-row .mp-sub').nth(2).textContent()) ?? '');
+const freeFeet = free ? parseInt(free[1], 10) + eval(free[2].trim().replace(' ', '+')) / 12 : NaN;
+check('Ctrl+click doesn’t snap', Math.abs(freeFeet - pxToFt(Math.hypot(150, 20))) < 0.08 && Math.abs(freeFeet - pxToFt(Math.hypot(142, 25))) > 0.2, `${freeFeet.toFixed(2)} ft`);
+
+// --- 6. the usual ceiling height changed after tracing: offered to those walls ---
+const heights = () => page.locator('.mp-row .mp-height').evaluateAll((els) => els.map((e) => e.value));
+const tracedAt = await heights();
+await page.locator('.mp-row .mp-height').first().fill("10'");
+await page.keyboard.press('Enter');
+await page.locator('.mp-default-height .mp-height').fill("9'");
+await page.keyboard.press('Enter');
+await page.waitForTimeout(200);
+check('walls at the old height are pointed out, the 10 ft one isn’t', (await page.locator('.mp-heights').textContent())?.includes(`${tracedAt.length - 1} walls and rooms on this page are still 8' 0"`), await page.locator('.mp-heights').textContent());
+await page.locator('.mp-heights button').click();
+await page.waitForTimeout(200);
+check('one click changes them', (await heights()).join() === ["10' 0\"", ...tracedAt.slice(1).map(() => "9' 0\"")].join(), (await heights()).join());
+check('…and the offer goes', (await page.locator('.mp-heights').count()) === 0);
+await page.locator('.mp-header').click();
+await page.keyboard.press('Control+z');
+await page.waitForTimeout(200);
+check('Ctrl+Z puts them back in one step', (await heights()).slice(1).every((h) => h === "8' 0\""), (await heights()).join());
+
+// --- 7. Esc while setting the scale: drops the first click, then leaves ---
+await page.getByRole('button', { name: 'Set Scale' }).click();
+const bar = () => page.evaluate(() => document.body.innerText.match(/Setting the scale — click \d of 2/)?.[0] ?? '');
+check('Set Scale asks for the first click', (await bar()).includes('click 1'));
+await page.mouse.click(box.x + 400, box.y + 300);
+await page.waitForTimeout(200);
+check('…then the second', (await bar()).includes('click 2'));
+await page.keyboard.press('Escape');
+await page.waitForTimeout(200);
+check('Esc drops the first click', (await bar()).includes('click 1'));
+await page.keyboard.press('Escape');
+await page.waitForTimeout(200);
+check('Esc again leaves', (await bar()) === '');
+
 console.log('errors:', errors.length ? errors : 'none');
 await browser.close();
 process.exit(errors.length ? 1 : 0);

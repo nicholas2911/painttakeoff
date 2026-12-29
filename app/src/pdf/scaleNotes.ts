@@ -27,6 +27,11 @@ export interface ScaleSuggestion {
   /** The sheet itself says it's a half-size / reduced print: `ratio` is
    *  already doubled and `note` is the scale as written. */
   halfSizeStated?: boolean;
+  /** The sheet's other plan-size scales (wall sections beside a plan), so
+   *  the right one is a click away. `named`: the one offered sits under a
+   *  title that says it's a plan. */
+  others?: { ratio: number; note: string }[];
+  named?: boolean;
 }
 
 /** What the sheet says about its own scale. */
@@ -81,17 +86,32 @@ function fraction(s: string): number {
 /** Floor plans aren't drawn at detail scales; ignore 1-1/2" = 1'-0" etc. */
 const PLAN_MIN_RATIO = 16;
 
+/** Is this scale written with a plan's title: "GROUND FLOOR PLAN 1:50", or the
+ *  title just above it? Not a key plan, and not a sentence about plans. */
+function underPlanTitle(l: TextLine, lines: TextLine[]): boolean {
+  const title = (s: string) => s.length < 60 && /\bPLANS?\b/i.test(s) && !/\bKEY\s*PLAN/i.test(s);
+  return (
+    title(l.str) ||
+    lines.some((t) => {
+      const h = Math.max(t.h, l.h);
+      const up = l.y - t.y;
+      return t !== l && up > 0 && up <= 3 * h && Math.abs(t.x - l.x) <= 6 * h && title(t.str);
+    })
+  );
+}
+
 /**
  * Pick the sheet's plan scale from its text lines (page space, scale 1).
  * Pure, so it's unit-tested without a PDF.
  */
 export function scaleFromLines(lines: TextLine[], pageW: number, pageH: number): ScaleSuggestion | null {
-  const found: { ratio: number; note: string; paper?: string }[] = [];
+  const found: { ratio: number; note: string; paper?: string; named: boolean }[] = [];
   for (const l of lines) {
+    const named = underPlanTitle(l, lines);
     const imp = IMPERIAL.exec(l.str);
     if (imp) {
       const inchesPerFoot = fraction(imp[1]);
-      if (inchesPerFoot > 0 && inchesPerFoot <= 6) found.push({ ratio: 12 / inchesPerFoot, note: imp[0].trim() });
+      if (inchesPerFoot > 0 && inchesPerFoot <= 6) found.push({ ratio: 12 / inchesPerFoot, note: imp[0].trim(), named });
       continue;
     }
     const met = METRIC.exec(l.str);
@@ -99,7 +119,7 @@ export function scaleFromLines(lines: TextLine[], pageW: number, pageH: number):
       const ratio = parseInt(met[1], 10);
       if (ratio >= 10 && ratio <= 2500) {
         const paper = AT_PAPER.exec(l.str)?.[1]?.toUpperCase().replace(/\s+/, ' ');
-        found.push({ ratio, note: (paper ? `1:${ratio} @ ${paper}` : `1:${ratio}`), paper });
+        found.push({ ratio, note: (paper ? `1:${ratio} @ ${paper}` : `1:${ratio}`), paper, named });
       }
     }
   }
@@ -111,17 +131,18 @@ export function scaleFromLines(lines: TextLine[], pageW: number, pageH: number):
   const actual = paperOf(pageW, pageH);
   const matching = plan.filter((f) => f.paper && f.paper === actual);
   if (matching.length) plan = matching;
-  // The most common plan scale on the sheet (title blocks repeat it; details
-  // differ and are filtered or outvoted).
-  const tally = new Map<number, { n: number; f: (typeof plan)[number] }>();
+  // The scale under a plan's title, or else the most common one on the sheet
+  // (title blocks repeat it). Wall sections at 1/2" can outnumber the plan.
+  const tally = new Map<number, { n: number; plans: number; f: (typeof plan)[number] }>();
   for (const f of plan) {
     const t = tally.get(f.ratio);
     if (t) {
       t.n++;
+      if (f.named) t.plans++;
       if (!t.f.paper && f.paper) t.f = f;
-    } else tally.set(f.ratio, { n: 1, f });
+    } else tally.set(f.ratio, { n: 1, plans: f.named ? 1 : 0, f });
   }
-  const best = [...tally.values()].sort((a, b) => b.n - a.n || a.f.ratio - b.f.ratio)[0];
+  const [best, ...rest] = [...tally.values()].sort((a, b) => b.plans - a.plans || b.n - a.n || a.f.ratio - b.f.ratio);
   const out: ScaleSuggestion = { ratio: best.f.ratio, note: best.f.note, count: best.n };
   const noted = best.f.paper ? PAPERS.find(([name]) => name === best.f.paper) : undefined;
   if (noted && actual && noted[0] !== actual) {
@@ -130,12 +151,17 @@ export function scaleFromLines(lines: TextLine[], pageW: number, pageH: number):
     out.paper = { noted: noted[0], actual, notedRatio: best.f.ratio };
     return out;
   }
+  if (rest.length) {
+    out.others = rest.slice(0, 3).map((t) => ({ ratio: t.f.ratio, note: t.f.note }));
+    out.named = best.plans > 0 && rest.every((t) => !t.plans);
+  }
   // Imperial plan scales are written for full-size (24×36 / 30×42) sheets.
   const imperial = !best.f.paper && /["”″]|in\.?\s*=/i.test(best.f.note);
   if (imperial && lines.some((l) => HALF_SIZE.test(l.str))) {
     // The sheet says so itself: the real scale is double the note.
     out.ratio = best.f.ratio * 2;
     out.halfSizeStated = true;
+    out.others = out.others?.map((o) => ({ ...o, ratio: o.ratio * 2 }));
   } else if (imperial && actual && HALF_SIZE_PAPERS.has(actual)) {
     out.halfSize = best.f.ratio * 2;
   }

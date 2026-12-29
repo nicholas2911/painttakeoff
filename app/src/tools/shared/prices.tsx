@@ -8,7 +8,7 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState, type C
 import NumberBox from '../../components/NumberBox';
 import { useEscape } from '../../useEscape';
 import {
-  bookAsks, forgetItem, isItemPath, itemAsks, itemAt, loadMine, openItems, rememberItem, saveMine, saveMineItems, stillNeeded, withItemAt,
+  bookAsks, forgetItem, freshExamples, isItemPath, itemAsks, itemAt, loadMine, openItems, rememberItem, saveMine, saveMineItems, stillNeeded, withItemAt,
   boughtName, fieldAt, isBought, mineItemsOf, usualItems,
   type Ask, type ItemKit,
 } from './mine';
@@ -142,7 +142,9 @@ export function useBook<B extends object>(o: {
   const projectId = o.project?.id ?? null;
   const usual = () => {
     const book = o.load();
-    return { book, mine: loadMine(o.tool, o.key, book, o.defaults, bookAsks(o.groups, o.standard).map((a) => a.path)) };
+    const paths = bookAsks(o.groups, o.standard).map((a) => a.path);
+    const mine = loadMine(o.tool, o.key, book, o.defaults, paths);
+    return { book: freshExamples(book, mine, o.defaults, paths), mine };
   };
   const open = (): { book: B; mine: Set<string>; held: string | null } => {
     const h = projectId ? heldPrices(o.tool, projectId) : null;

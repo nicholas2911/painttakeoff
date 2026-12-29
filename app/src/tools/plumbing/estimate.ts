@@ -21,6 +21,8 @@
  *  - A cold run marked "Cold + hot" is two pipes of the same size.
  *  - Fittings are a share of the pipe's cost, or counted one by one when the
  *    job says so (shared/fittings.ts). Labour is by the foot either way.
+ *  - Counting them, a traced run that ends on another of its own kind adds a
+ *    wye to a drain, a tee to anything else (shared/joins.ts).
  *  - Under-slab pipe gets no hangers; it gets digging (when it's ours) and
  *    bedding.
  */
@@ -28,6 +30,7 @@ import type { ToolPage } from '../types';
 import { mat, per, priceScope, round2, totalScopes, up, whole, type LabourLine, type MaterialLine, type Scope as AnyScope, type Totals } from '../shared/lines';
 import { countedElsewhere } from '../shared/counts';
 import { addFits, bendsOf, fittingLines, jointsIn, noFits, type Fits } from '../shared/fittings';
+import { joinsOf, type Traced } from '../shared/joins';
 import type { PlumbingChoice } from './choices';
 import type { PlumbingPriceBook } from './priceBook';
 import {
@@ -119,6 +122,7 @@ export function takeoff(pages: readonly ToolPage[], job: PlumbingJob, defaultHei
   };
 
   for (const pg of pages) {
+    const traced: Traced<{ row: PipeRow; wye: boolean }>[] = [];
     const ceilingFt = pg.defaultHeightM * FT_PER_M;
     for (const m of pg.items) {
       if (m.kind === 'count') {
@@ -155,8 +159,15 @@ export function takeoff(pages: readonly ToolPage[], job: PlumbingJob, defaultHei
         if (pipe.avgFt !== null) continue;
         lay(row, k, plan);
         addFits(row.fits, bendsOf(m.points), 0, jointsIn(plan, pipe.stockFt));
+        const wye = k === 'drain' || k === 'underslab';
+        traced.push({ system: wye ? 'drain' : k, points: m.points, meters: m.totalMeters, on: { row, wye } });
       }
     }
+    if (job.joins)
+      for (const { row, wye } of joinsOf(traced)) {
+        if (wye) row.fits.wye = (row.fits.wye ?? 0) + 1;
+        else addFits(row.fits, 0, 1, 0);
+      }
   }
 
   const ceilingFt = (pages[0]?.defaultHeightM ?? defaultHeightM) * FT_PER_M;

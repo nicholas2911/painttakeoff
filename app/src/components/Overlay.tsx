@@ -171,8 +171,10 @@ export default function Overlay(props: OverlayProps) {
     });
 
   // ---------- snapping ----------
-  const snapTo = (p: PagePoint): PagePoint | null => {
-    if (!chainMode) return null;
+  /** Ctrl held: the point goes where it was clicked (a slab's edge just inside
+   *  the wall already traced). */
+  const snapTo = (p: PagePoint, e: React.PointerEvent): PagePoint | null => {
+    if (!chainMode || e.ctrlKey || e.metaKey) return null;
     const tol = SNAP_PX / view.zoom;
     let best: PagePoint | null = null;
     let bestD = tol;
@@ -624,7 +626,7 @@ export default function Overlay(props: OverlayProps) {
     if (mode === 'measure' || mode === 'calibrate' || mode === 'axisCheck' || mode === 'quickArea') {
       const p = toPage(pos.x, pos.y);
       setCursor(p);
-      setSnapped(snapTo(p));
+      setSnapped(snapTo(p, e));
     }
   };
 
@@ -709,7 +711,7 @@ export default function Overlay(props: OverlayProps) {
 
     if (mode === 'quickArea') {
       if (props.qaDrawing) {
-        const sp = snapTo(p);
+        const sp = snapTo(p, e);
         setChain([...chain, sp ?? p]);
       } else {
         props.onQuickAreaClick(p);
@@ -728,7 +730,7 @@ export default function Overlay(props: OverlayProps) {
         props.onDeleteMeasurement(del.id);
         return;
       }
-      const sp = snapTo(p);
+      const sp = snapTo(p, e);
       setChain([...chain, sp ?? p]);
       return;
     }

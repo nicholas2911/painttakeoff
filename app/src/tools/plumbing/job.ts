@@ -92,7 +92,11 @@ export interface PipeType extends FitPrices {
   /** Ft per hookup, instead of the lengths traced and the pipe added at
    *  each fixture; null = as traced. */
   avgFt: number | null;
+  /** $ for a wye; only drains take them. */
+  wye: number;
 }
+
+export const isDrainPipe = (p: object & { use?: unknown }): boolean => p.use === 'dwv' || p.use === 'buried';
 
 /** Vertical pipe a floor plan doesn't show: a stack, a water riser. */
 export interface Riser {
@@ -117,6 +121,9 @@ export interface PlumbingJob {
   pipes: PipeType[];
   risers: Riser[];
   fittingsBy: FittingsBy;
+  /** Counting them: a wye (drains) or a tee where one traced run joins
+   *  another. Off for jobs from before it was there. */
+  joins: boolean;
   /** The pipe a run uses until it has its own, by kind. */
   usual: Record<PlumbingChoice, string>;
   condition: Condition;
@@ -144,6 +151,7 @@ const fix = (
 export function starterFixtures(): Fixture[] {
   return [
     fix('wc', 'WC', 'Toilet', 'fixture', 280, 35, 1.25, 1.25, { water: 'cold', waterIn: 8, drain: D3, drainIn: 0, vent: D1 }),
+    fix('ur', 'UR', 'Urinal and flush valve', 'fixture', 600, 45, 1.5, 1.5, { water: 'cold', waterPipe: 'pl-p2', waterIn: 45, drain: D2, drainIn: 18, vent: D1 }),
     fix('lav', 'LAV', 'Bathroom sink and faucet', 'fixture', 220, 45, 1.25, 1.25, { water: 'both', waterIn: 21, drain: D1, drainIn: 18, vent: D1 }),
     fix('tub', 'TUB', 'Tub and shower', 'fixture', 750, 60, 2.5, 2, { water: 'both', waterIn: 40, drain: D1, drainIn: 0, vent: D1 }),
     fix('sh', 'SH', 'Shower', 'fixture', 650, 60, 2.5, 1.75, { water: 'both', waterIn: 48, drain: D2, drainIn: 0, vent: D1 }),
@@ -154,6 +162,8 @@ export function starterFixtures(): Fixture[] {
     fix('lt', 'LT', 'Laundry tub and faucet', 'fixture', 220, 45, 1, 1.25, { water: 'both', waterIn: 21, drain: D1, drainIn: 16, vent: D1 }),
     fix('hb', 'HB', 'Outdoor tap, frost-free', 'outlet', 45, 15, 0.5, 0.75, { water: 'cold', waterIn: 18 }),
     fix('fd', 'FD', 'Floor drain', 'outlet', 55, 20, 1, 0.25, { drain: 'pl-u1', drainIn: 0 }),
+    fix('sd', 'SD', 'Shower drain, in the floor', 'outlet', 55, 20, 1, 0.25, { drain: 'pl-u3', drainIn: 0 }),
+    fix('hd', 'HD', 'Hub drain', 'outlet', 40, 15, 1, 0.25, { drain: 'pl-u3', drainIn: 0 }),
     fix('co', 'CO', 'Cleanout', 'outlet', 20, 5, 0.5, 0.25, {}),
     fix('vtr', 'VTR', 'Vent through the roof', 'outlet', 30, 10, 0.75, 0.5, {}),
     fix('wh', 'WH', 'Water heater, gas', 'equipment', 1500, 150, 1.5, 3, { water: 'both', waterIn: 54, gas: '' }),
@@ -161,8 +171,8 @@ export function starterFixtures(): Fixture[] {
   ];
 }
 
-const pipe = (id: string, code: string, name: string, use: PipeUse, price: number, stockFt: number, fittings: number, ftHr: number, each: [number, number, number] = [0, 0, 0]): PipeType => ({
-  id: `pl-${id}`, code, name, use, price, stockFt, fittings, ftHr, avgFt: null, ...fitPrices(...each),
+const pipe = (id: string, code: string, name: string, use: PipeUse, price: number, stockFt: number, fittings: number, ftHr: number, each: [number, number, number, number?] = [0, 0, 0]): PipeType => ({
+  id: `pl-${id}`, code, name, use, price, stockFt, fittings, ftHr, avgFt: null, ...fitPrices(each[0], each[1], each[2]), wye: each[3] ?? 0,
 });
 
 export function starterPipes(): PipeType[] {
@@ -171,12 +181,13 @@ export function starterPipes(): PipeType[] {
     pipe('p2', 'P-2', '¾ in. PEX', 'water', 0.8, 0, 0.8, 38, [2.5, 3.5, 1.75]),
     pipe('p3', 'P-3', '1 in. PEX', 'water', 1.4, 0, 0.8, 30, [4.5, 6, 3]),
     pipe('p4', 'P-4', '¾ in. copper, type L', 'water', 6.5, 12, 0.5, 16, [2.75, 5, 1.75]),
-    pipe('d1', 'D-1', '1½ in. ABS', 'dwv', 2.2, 12, 1, 20, [3, 4.5, 1.75]),
-    pipe('d2', 'D-2', '2 in. ABS', 'dwv', 2.9, 12, 1, 18, [4, 6, 2.25]),
-    pipe('d3', 'D-3', '3 in. ABS', 'dwv', 5, 12, 0.9, 13, [8, 13, 5]),
-    pipe('d4', 'D-4', '4 in. ABS', 'dwv', 7.5, 12, 0.9, 10, [14, 22, 8]),
-    pipe('u1', 'U-1', '3 in. PVC, buried', 'buried', 4.5, 10, 0.6, 18, [8, 13, 5]),
-    pipe('u2', 'U-2', '4 in. PVC, buried', 'buried', 5.5, 10, 0.6, 15, [12, 19, 7]),
+    pipe('d1', 'D-1', '1½ in. ABS', 'dwv', 2.2, 12, 1, 20, [3, 4.5, 1.75, 5]),
+    pipe('d2', 'D-2', '2 in. ABS', 'dwv', 2.9, 12, 1, 18, [4, 6, 2.25, 7]),
+    pipe('d3', 'D-3', '3 in. ABS', 'dwv', 5, 12, 0.9, 13, [8, 13, 5, 15]),
+    pipe('d4', 'D-4', '4 in. ABS', 'dwv', 7.5, 12, 0.9, 10, [14, 22, 8, 25]),
+    pipe('u1', 'U-1', '3 in. PVC, buried', 'buried', 4.5, 10, 0.6, 18, [8, 13, 5, 15]),
+    pipe('u2', 'U-2', '4 in. PVC, buried', 'buried', 5.5, 10, 0.6, 15, [12, 19, 7, 22]),
+    pipe('u3', 'U-3', '2 in. PVC, buried', 'buried', 3, 10, 0.6, 22, [4, 6, 2.25, 7]),
     pipe('g1', 'G-1', '½ in. gas pipe', 'gas', 3, 0, 0.6, 14, [2.5, 3.5, 2]),
     pipe('g2', 'G-2', '¾ in. gas pipe', 'gas', 3.9, 0, 0.6, 12, [3.5, 4.5, 2.75]),
   ];
@@ -188,6 +199,7 @@ export function starterJob(): PlumbingJob {
     pipes: starterPipes(),
     risers: [],
     fittingsBy: 'share',
+    joins: true,
     usual: { coldwater: 'pl-p1', hotwater: 'pl-p1', drain: D3, vent: D1, underslab: 'pl-u2', gaspipe: 'pl-g1' },
     condition: 'normal',
     waterFrom: 'below',
@@ -228,7 +240,8 @@ export function parseJob(raw: string | null): PlumbingJob {
       ...d,
       ...v,
       fixtures: Array.isArray(v.fixtures) ? v.fixtures : d.fixtures,
-      pipes: Array.isArray(v.pipes) ? v.pipes.map((p) => withFitPrices(p, d.pipes)) : d.pipes,
+      joins: v.joins === true,
+      pipes: Array.isArray(v.pipes) ? v.pipes.map((p) => ({ ...withFitPrices(p, d.pipes), wye: p.wye ?? d.pipes.find((s) => s.id === p.id)?.wye ?? 0 })) : d.pipes,
       risers: Array.isArray(v.risers) ? v.risers : d.risers,
       usual: { ...d.usual, ...(v.usual ?? {}) },
     };

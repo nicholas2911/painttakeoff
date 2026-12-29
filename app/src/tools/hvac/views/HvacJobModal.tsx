@@ -322,12 +322,12 @@ export default function HvacJobModal(props: {
               <span>Fittings, on top of the straight duct (%)</span>
               {num('Duct fittings', job.fittings * 100, (v) => set({ fittings: v / 100 }), (x) => x <= 500)}
             </label>}
-            <label className="pb-field ex-pick" title="For higher pressure, or when the specification asks for it">
+            <label className="pb-field ex-pick" title="House duct is the thin kind used inside a house: 30 gauge up to 14 in. wide, 28 when wider. Heavier is for higher pressure, or when the specification asks for it">
               <span>Metal thickness</span>
               <Select
                 label="Metal thickness"
-                value={String(job.heavier) as '0' | '1' | '2'}
-                options={[['0', 'As in Rates'], ['1', 'One gauge heavier'], ['2', 'Two gauges heavier']] as const}
+                value={String(job.heavier) as '-1' | '0' | '1' | '2'}
+                options={[['0', 'As in Rates'], ['-1', 'House duct: 30 and 28 gauge'], ['1', 'One gauge heavier'], ['2', 'Two gauges heavier']] as const}
                 onChange={(v) => set({ heavier: Number(v) })}
               />
             </label>

@@ -56,6 +56,8 @@ check('rectangular: by its wider side', g(12, 8) === 26 && g(8, 12) === 26 && g(
 check('round: the published limits', g(6) === 26 && g(19) === 26 && g(20) === 24 && g(29) === 24 && g(39) === 22 && g(49) === 20 && g(50) === 18);
 check('30 gauge only when you allow it', gaugeFor([6], withRate(book, 'gauge.round.g30', 8)) === 30 && gaugeFor([9], withRate(book, 'gauge.round.g30', 8)) === 26);
 check('heavier by one or two, and no thicker than there is', gaugeFor([12, 8], book, 1) === 24 && gaugeFor([12, 8], book, 2) === 22 && gaugeFor([90, 8], book, 5) === 16);
+check('house duct: 30 gauge to 14 in. wide, then 28; round the same', gaugeFor([14, 8], book, -1) === 30 && gaugeFor([16, 8], book, -1) === 28 && gaugeFor([6], book, -1) === 30 && gaugeFor([16], book, -1) === 28);
+check('one gauge heavier than 30 is still 26', gaugeFor([6], withRate(book, 'gauge.round.g30', 8), 1) === 26);
 check('12 in. typed in millimetres is still 26 ga', gaugeFor(parseSize('304.8x200', 'mm')!, book) === 26);
 
 // ---------- 50 ft of 24 × 12 supply ----------
@@ -153,7 +155,17 @@ check('600 typed as inches is questioned', /600|that’s over 8 ft wide/.test(wa
 check('…not when it’s millimetres', !/over 8 ft/.test(warn([run('supplyduct', 9, { size: parseSize('600x300', 'mm') })], job({ sizeUnit: 'mm' }))));
 check('diffusers with no duct traced; no equipment', /No duct traced/.test(warn([count('SD', 2)])) && /No furnace, air handler/.test(warn([count('SD', 2)])));
 check('unlinked counts, no price, no hours, no pipe', /1 count \(5 symbols\) isn’t linked/.test(warn([count(null, 5)])) && /F has no price/.test(warn([count('F', 1)], editItem(job(), 'F', { price: 0 }))) && /F has no labour hours/.test(warn([count('F', 1)], editItem(job(), 'F', { hours: 0 }))) && /1 pipe run left out/.test(warn([run('lineset', 9)], job({ pipes: [] }))));
-check('a finished job has nothing to say', warn([count('F', 1), count('SR', 6), run('supplyduct', 40, s24), run('returnduct', 20, { size: [20, 8] })]) === '');
+const done = [count('F', 1), count('SR', 6), run('supplyduct', 40, s24), run('returnduct', 20, { size: [20, 8] })];
+check('a finished job has nothing to say', warn(done, job({ heavier: -1 })) === '', warn(done, job({ heavier: -1 })));
+check('a furnace with thick duct: is it a house?', /may be a house/.test(warn(done)) && !/may be a house/.test(warn(done.slice(1))) && !/may be a house/.test(warn(done, job({ heavier: 1 }))));
+check('house duct: the same metal is bought and hung, only thinner', (() => {
+  const cost = (heavier: number) => { const j = job({ heavier }); const t = take(done, j); return { t, e: estimate(t, j, book) }; };
+  const [thick, thin] = [cost(0), cost(-1)];
+  const lb = (x: typeof thick) => x.t.ducts.reduce((s, r) => s + r.lb, 0);
+  const sf = (x: typeof thick) => x.t.ducts.reduce((s, r) => s + r.sf, 0);
+  const bought = (x: typeof thick) => x.e.scopes.flatMap((s) => s.materials).filter((m) => /duct and fittings/.test(m.item)).reduce((s, m) => s + m.qty, 0);
+  return near(sf(thick), sf(thin)) && lb(thin) > sf(thin) * 0.656 && lb(thin) < sf(thin) * 0.781 + 0.01 && lb(thin) < lb(thick) && Math.abs(bought(thin) / bought(thick) - lb(thin) / lb(thick)) < 0.01;
+})());
 
 // ---------- saving, templates, rates, registry ----------
 check('broken saves fall back', parseJob('{').items.length === 20 && parseJob('null').pipes.length === 7 && sizeText(parseJob(JSON.stringify({ usualSize: { supplyduct: [0], returnduct: [30, 10] } })).usualSize.supplyduct, 'in') === '16 × 8' && parseJob(JSON.stringify({ usualSize: { returnduct: [30, 10] } })).usualSize.returnduct[0] === 30);

@@ -135,9 +135,9 @@ check('…a supplied hookup with no price is fine', !plumbingWarnings(takeoff([p
 const typed = { ...editFixture(stack, 'WC', { extra: 5, price: 400 }), permit: 200, other: 9 };
 const tpl = parseJob(jobForTemplate(JSON.stringify(typed)));
 check('a template keeps prices, not this building’s numbers', tpl.fixtures[0].price === 400 && tpl.fixtures[0].extra === 0 && tpl.permit === 0 && tpl.other === 0 && tpl.risers.length === 0);
-check('…and says what it holds', describeJob(JSON.stringify(typed)) === '15 plumbing fixtures and their pipe');
-check('damaged or partial saves are filled in', parseJob('{oops').fixtures.length === 15 && parseJob('null').pipes.length === 12 && parseJob('{"usual":{"drain":"pl-d2"}}').usual.vent === 'pl-d1');
-check('new ones get a free code', newFixture([...j0.fixtures, { ...j0.fixtures[0], code: 'F-17' }]).code === 'F-18' && newPipe(j0.pipes).code === 'P-13');
+check('…and says what it holds', describeJob(JSON.stringify(typed)) === '18 plumbing fixtures and their pipe');
+check('damaged or partial saves are filled in', parseJob('{oops').fixtures.length === 18 && parseJob('null').pipes.length === 13 && parseJob('{"usual":{"drain":"pl-d2"}}').usual.vent === 'pl-d1');
+check('new ones get a free code', newFixture([...j0.fixtures, { ...j0.fixtures[0], code: 'F-20' }]).code === 'F-21' && newPipe(j0.pipes).code === 'P-14');
 const leaves = (o: object, at = ''): string[] => Object.entries(o).flatMap(([k, v]) => (typeof v === 'number' ? [at + k] : leaves(v, `${at}${k}.`)));
 check('every rate can be edited', leaves(book).sort().join() === [...RATE_PATHS].sort().join());
 const store = new Map<string, string>();
@@ -237,6 +237,20 @@ check('500 random jobs match a one-pipe-at-a-time count', !bad, bad);
   check('cold + hot traced once: a bend is two elbows; PEX has no couplings', JSON.stringify(pipe(hot, 'P-1')!.fits) === JSON.stringify({ elbow: 2, tee: 0, coupling: 0 }));
   const avg = editPipe(cj, 'D-1', { avgFt: 15 });
   check('priced by the hookup: traced bends add none', JSON.stringify(pipe(takeoff([page([count('LAV', 1), items[1]])], { ...avg, risers: [] }), 'D-1')!.fits) === JSON.stringify({ elbow: 2, tee: 2, coupling: 2 }));
+  // A 60 ft main, one branch in from each side (one an inch short of it),
+  // a line that only crosses, and one that carries the main on.
+  const pt = (x: number, y: number) => [x, y] as [number, number];
+  const d2 = (kind: string, ft: number, ...c: [number, number][]) => bent(run(kind, ft, { pipe: kind === 'coldwater' ? 'pl-p1' : 'pl-u2' }), ...c);
+  const main = (kind: string) => [d2(kind, 60, pt(0, 0), pt(60, 0)), d2(kind, 10, pt(20, 10), pt(20, 0)), d2(kind, 10, pt(40, -10), pt(40, -0.08)), d2(kind, 20, pt(30, -10), pt(30, 10)), d2(kind, 15, pt(60, 0), pt(75, 0))];
+  const jj = job({ fittingsBy: 'count' });
+  check('drains: 2 branches are 2 wyes; crossing and carrying on are none', pipe(takeoff([page(main('underslab'))], jj), 'U-2')!.fits.wye === 2);
+  check('…water: 2 tees, no wyes', (() => { const f = pipe(takeoff([page(main('coldwater'))], jj), 'P-1')!.fits; return f.tee === 2 && !f.wye; })());
+  check('…a branch into another size is a wye on the bigger line it meets', (() => { const x = main('underslab'); x[1] = withPlumbing(x[1], { pipe: 'pl-u1' }); const got = takeoff([page(x)], jj); return pipe(got, 'U-2')!.fits.wye === 2 && !pipe(got, 'U-1')!.fits.wye; })());
+  check('…three ends meeting at a point are one wye', pipe(takeoff([page([d2('underslab', 10, pt(0, 0), pt(10, 0)), d2('underslab', 10, pt(10, 0), pt(20, 0)), d2('underslab', 10, pt(10, 0), pt(10, 10))])], jj), 'U-2')!.fits.wye === 1);
+  check('…a drain in the ceiling and one in the ground join; a vent and a drain don’t', (() => { const t2 = takeoff([page([d2('underslab', 60, pt(0, 0), pt(60, 0)), bent(run('drain', 10), pt(20, 10), pt(20, 0)), bent(run('vent', 10), pt(40, 10), pt(40, 0))])], jj); return pipe(t2, 'U-2')!.fits.wye === 1 && !pipe(t2, 'D-1')?.fits.wye; })());
+  const ej = estimate(takeoff([page(main('underslab'))], jj), jj, book);
+  check('…priced each, the labour not moved', line(ej, /U-2.*wyes/)!.cost === 44 && ej.labourCost === estimate(takeoff([page(main('underslab'))], { ...jj, joins: false }), { ...jj, joins: false }, book).labourCost);
+  check('a job saved before wyes: none counted, same price', (() => { const was = { ...jj, joins: undefined, pipes: jj.pipes.map(({ wye: _w, ...p }) => p) }; const o = parseJob(JSON.stringify(was)); const off = { ...jj, joins: false }; return o.joins === false && o.pipes.find((p) => p.code === 'U-2')!.wye === 22 && estimate(takeoff([page(main('underslab'))], o), o, book).price === estimate(takeoff([page(main('underslab'))], off), off, book).price; })());
   const old = JSON.stringify({ ...j0, fittingsBy: undefined, pipes: j0.pipes.map(({ elbow: _e, tee: _t, coupling: _c, more: _m, ...p }) => p) });
   const oldJob = parseJob(old);
   check('a job saved before this: by share, same price', oldJob.fittingsBy === 'share' && estimate(takeoff([page(items0)], oldJob), oldJob, book).price === e0.price);

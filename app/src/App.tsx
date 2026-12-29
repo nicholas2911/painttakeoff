@@ -1,5 +1,6 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { changedPlan, destroyPlan, drawSmall, loadProjectPlan, openPdfFile, planFrom, whyNotOpened, type LoadedPlan } from './pdf/pdfDocument';
+import { asPdfs, isPdf, isPicture, PictureError, PLAN_FILES } from './pdf/pictures';
 import { addPdfs, createProject, markFor, numberFiles, removePdf, swapPdf, type Picked } from './pdf/projectChanges';
 import { filesOf, nextFreePage, pagesOf, planSwap, type SwapPlan } from './pdf/planFiles';
 import { sheetOf } from './pdf/sheetNumbers';
@@ -865,7 +866,23 @@ export default function App() {
     [currentProject, applyChanged, showToast],
   );
 
-  /** PDFs from outside (dropped, or opened with the app). */
+  /** Photos and scans among them made into PDFs; null, and a word why, when
+   *  one won't open. */
+  const plansFrom = useCallback(
+    async (files: File[]): Promise<File[] | null> => {
+      if (!files.some((f) => isPicture(f) && !isPdf(f))) return files;
+      try {
+        const pdfs = await asPdfs(files);
+        showToast('A photo has no scale. Set it from a length written on the drawing. A photo taken straight above the sheet measures best.');
+        return pdfs;
+      } catch (err) {
+        showToast(err instanceof PictureError ? err.message : 'That photo wouldn’t open. Try another one, or a PDF.');
+        return null;
+      }
+    },
+    [showToast],
+  );
+  /** Plans from outside (dropped, or opened with the app). */
   const takePdfs = useCallback(
     (files: File[]) => {
       if (pending || pagesOpen || swap || loading) showToast('Finish this first, then add the PDF.');
@@ -877,9 +894,11 @@ export default function App() {
     [pending, pagesOpen, swap, loading, plan, currentProject, showNewProject, startProjectFlow, showToast],
   );
   /** PDFs from the file window, for whatever it was opened for. */
-  const pickedPdfs = (files: File[]) => {
+  const pickedPdfs = async (picked: File[]) => {
     const what = pickingFor.current;
     pickingFor.current = 'new';
+    const files = await plansFrom(picked);
+    if (!files) return;
     if (what === 'new') startProjectFlow(files);
     else if (what === 'add') void addToProject(files);
     else void startSwap(what.swap, files[0]);
@@ -1011,10 +1030,10 @@ export default function App() {
       setDragging(false);
       const files = Array.from(e.dataTransfer?.files ?? []);
       const backup = files.find((f) => f.name.toLowerCase().endsWith(PROJECT_EXT));
-      const pdfs = files.filter((f) => f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf'));
+      const plans = files.filter((f) => isPdf(f) || isPicture(f));
       if (backup) void importProjectFile(backup);
-      else if (pdfs.length) takePdfs(pdfs);
-      else if (files.length > 0) showToast('That’s not a PDF. Drop the plan file itself.');
+      else if (plans.length) void plansFrom(plans).then((pdfs) => pdfs && takePdfs(pdfs));
+      else if (files.length > 0) showToast('That’s not a plan. Drop a PDF, or a photo of the drawing.');
     };
     window.addEventListener('dragover', onDragOver);
     window.addEventListener('dragleave', onDragLeave);
@@ -1024,7 +1043,7 @@ export default function App() {
       window.removeEventListener('dragleave', onDragLeave);
       window.removeEventListener('drop', onDrop);
     };
-  }, [takePdfs, showToast, importProjectFile]);
+  }, [takePdfs, plansFrom, showToast, importProjectFile]);
 
   // ---------- scale management ----------
   const [scaleOfferReq, setScaleOfferReq] = useState<{ page: number; ppm: number; at: number } | null>(null);
@@ -1573,10 +1592,10 @@ export default function App() {
     );
   }, [activeMeasurements, persistActive, pageNum, scratchActive, showToast]);
 
-  const setMeasurementHeight = useCallback(
-    (id: string, meters: number) => {
+  const setMeasurementHeights = useCallback(
+    (ids: string[], meters: number) => {
       const items = (measurements[pageNum] ?? []).map((m) =>
-        m.id === id
+        ids.includes(m.id)
           ? m.kind === 'area'
             ? { ...m, wallHeightM: meters, wallAreaM2: m.perimeterM * meters }
             : { ...m, wallHeightM: meters }
@@ -3075,6 +3094,9 @@ export default function App() {
           }
           if (mode === 'pan' && flow.step === 'idle' && !selectedId && closeCardRef.current()) break;
           if (mode === 'note') changeMode('pan');
+          // Setting or checking the scale: Esc drops the first click, or
+          // with nothing clicked yet leaves it (as its bar says).
+          if ((mode === 'calibrate' || mode === 'axisCheck') && flow.step === 'idle' && !firstPointPlaced) changeMode('pan');
           if (flow.step === 'idle') {
             setSelectedId(null);
             resetInteraction();
@@ -3096,7 +3118,7 @@ export default function App() {
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('blur', onBlur);
     };
-  }, [pageNum, plan, scale, flow.step, mode, selectedId, liveMeasure, gotoPage, pageOffset, changeMode, resetInteraction, deleteActiveMeasurement, undoStep, redoStep, qa, qaValues, qaBusy, acceptQa, cancelQa, showToast, trade.keys, projects.length]);
+  }, [pageNum, plan, scale, flow.step, mode, selectedId, liveMeasure, firstPointPlaced, gotoPage, pageOffset, changeMode, resetInteraction, deleteActiveMeasurement, undoStep, redoStep, qa, qaValues, qaBusy, acceptQa, cancelQa, showToast, trade.keys, projects.length]);
 
   // ---------- overlay images for Quick Area ----------
   const getImage = useCallback((url: string): HTMLImageElement => {
@@ -3646,7 +3668,7 @@ export default function App() {
         <StepBar kind="info" title={forTrade('Measuring')}>
           This segment <strong>{liveMeasure.segmentMeters !== null ? formatLength(liveMeasure.segmentMeters, units) : '—'}</strong>
           {' · '}total so far <strong>{formatLength(liveMeasure.totalMeters, units)}</strong>.
-          Click to add a point (it snaps to other lines), double-click to finish, Ctrl+Z undoes a
+          Click to add a point (it snaps to other lines; hold Ctrl and it won’t), double-click to finish, Ctrl+Z undoes a
           point, Esc cancels.
         </StepBar>
       ) : (
@@ -3788,12 +3810,29 @@ export default function App() {
                 </>
               ) : (
                 <>
-                  This sheet says <strong>{scaleNote.note}</strong>.{' '}
+                  {scaleNote.others && !scaleNote.named ? (
+                    <>This sheet has drawings at <strong>different scales</strong>. Use the one written under yours: </>
+                  ) : scaleNote.others ? (
+                    <>
+                      The plan on this sheet says <strong>{scaleNote.note}</strong>. Other drawings on it are at another scale.{' '}
+                    </>
+                  ) : (
+                    <>
+                      This sheet says <strong>{scaleNote.note}</strong>.{' '}
+                    </>
+                  )}
                 </>
               )}
               <button className="tool go-button step-bar-action" data-tour="scale-read" onClick={() => applyScaleRatio(scaleNote.ratio)}>
-                Use 1:{scaleNote.ratio}
+                {scaleNote.others && !scaleNote.paper ? `${scaleNote.note} (1:${scaleNote.ratio})` : `Use 1:${scaleNote.ratio}`}
               </button>{' '}
+              {scaleNote.others?.map((o) => (
+                <Fragment key={o.ratio}>
+                  <button className="tool step-bar-action" onClick={() => applyScaleRatio(o.ratio)}>
+                    {o.note} (1:{o.ratio})
+                  </button>{' '}
+                </Fragment>
+              ))}
               {scaleNote.halfSize && (
                 <>
                   <button className="tool step-bar-action" onClick={() => applyScaleRatio(scaleNote.halfSize!)}>
@@ -3925,12 +3964,12 @@ export default function App() {
       <input
         ref={fileInputRef}
         type="file"
-        accept="application/pdf,.pdf"
+        accept={PLAN_FILES}
         multiple
         style={{ display: 'none' }}
         onChange={(e) => {
           const files = Array.from(e.target.files ?? []);
-          if (files.length) pickedPdfs(files);
+          if (files.length) void pickedPdfs(files);
           e.target.value = '';
         }}
       />
@@ -4243,7 +4282,8 @@ export default function App() {
             onRename={renameMeasurement}
             showNamesOnPlan={showNamesOnPlan}
             onToggleShowNames={() => setShowNamesOnPlan((v) => !v)}
-            onSetHeight={setMeasurementHeight}
+            onSetHeight={(id, h) => setMeasurementHeights([id], h)}
+            onSetHeights={setMeasurementHeights}
             rowExtra={(m) => (toolKnows(tradeTool, m) ? trade.rowExtra(m) : null)}
             countColor={countColor}
             sectionNote={trade.sectionNote}
@@ -4320,6 +4360,12 @@ export default function App() {
               onCountAs={(countAs) => sel && updateActiveCount(sel.id, { countAs })}
               onStricter={() => run && void runCount(run.box, run.step - 1, run.id)}
               onLooser={() => run && void runCount(run.box, run.step + 1, run.id)}
+              onOnlyBoxed={() => {
+                if (!run || !sel) return;
+                const mid = { x: run.box.x + run.box.w / 2, y: run.box.y + run.box.h / 2 };
+                const boxed = sel.points.reduce((a, b) => (pointDistance(b, mid) < pointDistance(a, mid) ? b : a));
+                persistActive(pageNum, activeMeasurements.map((m) => (m === sel ? { ...sel, points: [boxed] } : m)));
+              }}
               onDelete={() => {
                 if (!sel) return;
                 deleteActiveMeasurement(sel.id);

@@ -8,7 +8,9 @@
  * of tape and 10 gal of mud per 1,000 sq ft at Level 4); screws per sheet
  * from calculator sites (about 1 per sq ft on wood, 1.75 on steel); grid
  * yields from ceiling calculators. Prices and production rates are rough
- * Ontario figures for late 2026 — set your own.
+ * Ontario figures for late 2026 — set your own. Hanging and finishing sit
+ * between two published hours per sq ft of wall, hung and finished: 0.018
+ * (Craftsman) and 0.033 (U.S. Navy P-405).
  */
 import type { BoardId, FinishLevel, StudSize } from './wallTypes';
 
@@ -117,9 +119,9 @@ export const WALLS_DEFAULTS: WallsPriceBook = {
 
   frameWoodFtHr: 8,
   frameSteelFtHr: 10,
-  hangWallPerHr: 4,
-  hangCeilingPerHr: 3,
-  finishSFHr: { 0: 0, 1: 300, 2: 200, 3: 150, 4: 100, 5: 60 },
+  hangWallPerHr: 2.5,
+  hangCeilingPerHr: 1.7,
+  finishSFHr: { 0: 0, 1: 210, 2: 140, 3: 105, 4: 70, 5: 45 },
   insulateSFHr: 150,
   gridSFHr: 50,
   high: { fromFt: 10, extra: 0.25, topFt: 14, topExtra: 0.5 },

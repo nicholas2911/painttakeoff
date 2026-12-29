@@ -30,6 +30,15 @@ check('1:100 @ A1 on an unknown paper size → 1:100 as written', pick(['1:100 @
 check('"AT A1" counts like "@ A1"', pick(['1:100 AT A1'], A3)?.ratio === 200);
 check('note naming THIS paper beats repeated per-drawing labels', pick(['Scale 1:100', 'Scale 1:100', 'Scale 1:100', 'GROUND FLOOR PLAN - 1:200@A3'], A3)?.ratio === 200);
 check('no scale note → nothing', pick(['FLOOR PLAN', 'NOT TO SCALE']) === null);
+// A foundation plan with four 1/2" wall sections beside it (a real Ottawa sheet).
+const titled = (rows: [string, string][]) => scaleFromLines(rows.flatMap(([t, s], i) => [{ ...line(t, 100 + i * 200), h: 11 }, line(s, 114 + i * 200)]), ...ARCH_D);
+const mixedSheet = titled([['wall section', `1/2" = 1'-0"`], ['foundation plan', `1/4" = 1'-0"`], ['retaining wall section 2', `1/2" = 1'-0"`], ['Garage Section', `1/2" = 1'-0"`]]);
+check('the scale under the plan’s title beats sections that outnumber it', mixedSheet?.ratio === 48 && mixedSheet.named === true, JSON.stringify(mixedSheet));
+check('…and the sections’ scale is offered too', mixedSheet?.others?.length === 1 && mixedSheet.others[0].ratio === 24);
+const untitled = titled([['A', `1/2" = 1'-0"`], ['B', `1/4" = 1'-0"`]]);
+check('two scales and no plan title: says so', untitled?.others?.length === 1 && untitled.named === false);
+check('a key plan isn’t the plan', titled([['KEY PLAN', '1:500'], ['ground floor', '1:50'], ['second floor', '1:50']])?.ratio === 50);
+check('one scale on the sheet: nothing else offered', titled([['basement plan', `1/4" = 1'-0"`], ['roof', `1/4" = 1'-0"`]])?.others === undefined);
 const TABLOID = [1224, 792] as const;
 const half = pick([`1/4" = 1'-0"`], TABLOID);
 check('1/4" note on an 11×17 PDF: offers half-size 1:96 as well', half?.ratio === 48 && half?.halfSize === 96, JSON.stringify(half));

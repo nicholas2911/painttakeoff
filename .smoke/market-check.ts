@@ -77,6 +77,9 @@ for (const all of [true, false]) {
 const hv = hvJob.starterJob();
 show('HVAC', hvac.estimate(hvac.takeoff(house.hvacPages(byCode(hv.items)), hv, HVAC_DEFAULTS), hv, HVAC_DEFAULTS));
 
+const thin = { ...hv, heavier: -1 };
+show('HVAC, house duct', hvac.estimate(hvac.takeoff(house.hvacPages(byCode(hv.items)), thin, HVAC_DEFAULTS), thin, HVAC_DEFAULTS));
+
 const co = coJob.starterJob();
 const pour = (book: Any) => concrete.estimate(concrete.takeoff(house.concretePages(), co, book), co, book);
 show('Concrete & Masonry', pour(CONCRETE_DEFAULTS));
@@ -88,7 +91,7 @@ for (const f of [6.5, 10, 13, 16, 20]) {
   const w = e.scopes.find((s: Any) => /walls/i.test(s.name))!;
   console.log(`   wall forms ${f} sf/h: job ${$(e.price)}, wall $${(w.price / 146).toFixed(0)}/ft, $${(w.price / 1168).toFixed(1)}/sf`);
 }
-for (const [hang, ceil, fin] of [[4, 3, 100], [3, 2.25, 80], [2, 1.5, 60], [1.5, 1.2, 60]]) {
+for (const [hang, ceil, fin] of [[4, 3, 100], [2.5, 1.7, 100], [2.5, 1.7, 70], [2, 1.5, 60], [1.5, 1.2, 60]]) {
   const b = { ...WALLS_DEFAULTS, hangWallPerHr: hang, hangCeilingPerHr: ceil, finishSFHr: { ...WALLS_DEFAULTS.finishSFHr, 4: fin } };
   const e = walls.estimate(walls.takeoff(house.wallPages('wt-b', 'wt-a'), types, b), b);
   const d = e.scopes.filter((s: Any) => /board|finish/i.test(s.name)).reduce((s: number, x: Any) => s + x.price, 0);
@@ -103,7 +106,7 @@ const trades = [
   price('flooring', 'Flooring', flooring.estimate(flooring.takeoff(fp, codes, FLOORING_DEFAULTS), FLOORING_DEFAULTS).price), price('exterior', 'Exterior', exterior.estimate(exterior.takeoff(house.exteriorPages(), ex, EXTERIOR_DEFAULTS), ex, EXTERIOR_DEFAULTS).price),
   price('electrical', 'Electrical', electrical.estimate(electrical.takeoff(house.electricalPages(byCode(el.devices), byCode(el.wires)), el, ELECTRICAL_DEFAULTS, 2.44), el, ELECTRICAL_DEFAULTS).price),
   price('plumbing', 'Plumbing', plumbing.estimate(plumbing.takeoff(house.plumbingPages(byCode(all.fixtures), byCode(all.pipes), true), all, 2.44), all, PLUMBING_DEFAULTS).price),
-  price('hvac', 'HVAC', hvac.estimate(hvac.takeoff(house.hvacPages(byCode(hv.items)), hv, HVAC_DEFAULTS), hv, HVAC_DEFAULTS).price), price('concrete', 'Concrete', pour(CONCRETE_DEFAULTS).price),
+  price('hvac', 'HVAC', hvac.estimate(hvac.takeoff(house.hvacPages(byCode(hv.items)), thin, HVAC_DEFAULTS), thin, HVAC_DEFAULTS).price), price('concrete', 'Concrete', pour(CONCRETE_DEFAULTS).price),
 ];
 const bid = starterBid(trades.map((t) => t.id));
 bid.weeks = 24;

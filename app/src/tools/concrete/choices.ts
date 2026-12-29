@@ -30,7 +30,7 @@ export const CONCRETE_CHOICES = [
     shape: 'ceiling',
     group: 'concrete',
     color: { light: '#4338ca', dark: '#a5b4fc' },
-    hint: 'Click the corners of the slab, double-click to close it — or Alt+drag a quick box. Trace a thickened edge as a Footing too.',
+    hint: 'Click the corners of the slab, double-click to close it — or Alt+drag a quick box. Hold Ctrl so a click just inside a traced wall doesn’t jump onto it. Trace a thickened edge as a Footing too.',
   },
   {
     id: 'masonwall',

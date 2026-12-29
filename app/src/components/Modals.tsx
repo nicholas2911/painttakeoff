@@ -419,6 +419,7 @@ export function ShortcutsModal(props: { onClose(): void }) {
         ['Shift + N', 'Notes and highlights: click to write, drag to highlight'],
         ['Click, click…', 'Add points when measuring'],
         ['Double-click or Enter', 'Finish a measurement'],
+        ['Ctrl + click', 'Place a point without snapping to other lines'],
         ['Enter (Quick Area)', 'Keep the room you just filled · Esc throws it away'],
         ['Esc', 'Cancel whatever you’re doing · close the window on top'],
       ],

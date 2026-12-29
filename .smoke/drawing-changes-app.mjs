@@ -52,7 +52,7 @@ page.setDefaultTimeout(8000);
 await page.goto(process.env.PT_URL ?? 'http://localhost:5199/', { waitUntil: 'networkidle' });
 await page.locator('.big-open-button').click();
 const pick = async (click, file) => { const [fc] = await Promise.all([page.waitForEvent('filechooser'), click()]); await fc.setFiles([file]); };
-await pick(() => page.getByRole('button', { name: 'Pick the plan PDF' }).click(), pdf('House.pdf', OLD));
+await pick(() => page.getByRole('button', { name: 'Pick the plan (PDF or photo)' }).click(), pdf('House.pdf', OLD));
 await page.getByRole('button', { name: 'Create project' }).click();
 await page.locator('.picker-footer .go-button').click();
 await page.locator('.toolbar').waitFor();

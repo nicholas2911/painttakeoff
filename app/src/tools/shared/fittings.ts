@@ -13,8 +13,11 @@ export interface Fits {
   elbow: number;
   tee: number;
   coupling: number;
+  /** Drains only: where one runs into another. */
+  wye?: number;
 }
 export const FITS = [['elbow', 'Elbows', 'elbow'], ['tee', 'Tees', 'tee'], ['coupling', 'Couplings', 'coupling']] as const;
+export const FITS_WYE = [...FITS, ['wye', 'Wyes', 'wye']] as const;
 export const noFits = (): Fits => ({ elbow: 0, tee: 0, coupling: 0 });
 
 /** What a pipe type carries for it: $ each, and how many more or fewer
@@ -61,11 +64,12 @@ export const fitsOf = (counted: Fits, more: Fits): Fits => ({
   elbow: Math.max(0, counted.elbow + more.elbow),
   tee: Math.max(0, counted.tee + more.tee),
   coupling: Math.max(0, counted.coupling + more.coupling),
+  wye: Math.max(0, (counted.wye ?? 0) + (more.wye ?? 0)),
 });
 
 export function fittingLines(name: string, pipe: FitPrices, counted: Fits): MaterialLine[] {
   const n = fitsOf(counted, pipe.more);
-  return FITS.map(([k, many]) => mat(`${name}: ${many.toLowerCase()}`, n[k], 'pcs', pipe[k]));
+  return FITS_WYE.map(([k, many]) => mat(`${name}: ${many.toLowerCase()}`, n[k] ?? 0, 'pcs', pipe[k] ?? 0));
 }
 
 /** What to ask about each pipe, next to its price. */

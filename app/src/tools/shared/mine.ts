@@ -43,7 +43,7 @@ export function boughtName(a: Ask): { name: string; unit: string } {
 export interface ItemSpec {
   list: string;
   title: string;
-  fields: readonly (readonly [field: string, label: string | ((x: Record<string, unknown>) => string), kind?: 'pct' | 'by'])[];
+  fields: readonly (readonly [field: string, label: string | ((x: Record<string, unknown>) => string), kind?: 'pct' | 'by', when?: (x: Record<string, unknown>) => boolean])[];
   /** A new, untouched one: what it starts with is ours too. */
   blank(): object;
 }
@@ -60,7 +60,7 @@ export function bookAsks(groups: readonly RateGroup[], standard: readonly string
 export function itemAsks(job: object, specs: readonly ItemSpec[]): Ask[] {
   return specs.flatMap((s) =>
     rowsOf(job, s.list).flatMap((r) =>
-      s.fields.map(([field, label, kind]): Ask => ({
+      s.fields.filter(([, , , when]) => !when || when(r)).map(([field, label, kind]): Ask => ({
         path: `${s.list}/${r.id}/${field}`,
         label: typeof label === 'string' ? label : label(r),
         group: s.title,
@@ -181,12 +181,25 @@ const usualKey = (tool: string) => `pt:v1:usualitems:${tool}`;
 
 export const saveMine = (tool: string, mine: ReadonlySet<string>): void => write(mineKey(tool), [...mine]);
 
+/** Examples we have since changed: in an old book they are ours, not a
+ *  number the user typed. */
+const OLD_EXAMPLES: Record<string, Record<string, number>> = {
+  walls: { hangWallPerHr: 4, hangCeilingPerHr: 3, 'finishSFHr.1': 300, 'finishSFHr.2': 200, 'finishSFHr.3': 150, 'finishSFHr.4': 100, 'finishSFHr.5': 60 },
+  concrete: { 'formSfHr.wall': 6.5 },
+};
+
+/** The book with today's example wherever the user has no number of their
+ *  own, so better examples reach people who already have the app. */
+export function freshExamples<B extends object>(book: B, mine: ReadonlySet<string>, defaults: B, paths: readonly string[]): B {
+  return paths.reduce((b, p) => (mine.has(p) || rateAt(b, p) === rateAt(defaults, p) ? b : withRate(b, p, rateAt(defaults, p))), book);
+}
+
 /** The user's own rates. A book from before this list existed: the numbers
  *  that aren't ours any more are theirs, the rest get asked about. */
 export function loadMine(tool: string, bookKey: string, book: object, defaults: object, paths: readonly string[]): Set<string> {
   const saved = read<unknown>(mineKey(tool));
   if (Array.isArray(saved)) return new Set(listOf(saved));
-  const mine = new Set(paths.filter((p) => rateAt(book, p) !== rateAt(defaults, p)));
+  const mine = new Set(paths.filter((p) => rateAt(book, p) !== rateAt(defaults, p) && rateAt(book, p) !== OLD_EXAMPLES[tool]?.[p]));
   try {
     if (localStorage.getItem(bookKey) !== null) saveMine(tool, mine);
   } catch {

@@ -121,7 +121,7 @@ export default function PlumbingEstimateView(props: {
             </tbody>
           </table>
           {job.fittingsBy === 'count' && (
-            <p className="we-note">Elbows, tees and couplings are counted from the runs traced, not from a shop drawing: check them before ordering.</p>
+            <p className="we-note">Elbows, tees, wyes and couplings are counted from the runs traced, not from a shop drawing: check them before ordering.</p>
           )}
           <p className="we-note">Pipe sizes are the ones picked for this job. Check them, the slopes and the venting against the plumbing code.</p>
         </>

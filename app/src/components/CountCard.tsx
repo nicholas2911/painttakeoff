@@ -56,6 +56,8 @@ export default function CountCard(props: {
   onCountAs(as: CountAs): void;
   onStricter(): void;
   onLooser(): void;
+  /** Drop every match but the boxed one. */
+  onOnlyBoxed(): void;
   onDelete(): void;
   onDone(): void;
 }) {
@@ -119,6 +121,11 @@ export default function CountCard(props: {
             Looser
           </button>
         </div>
+      )}
+      {props.canRetune && c.points.length > 1 && (
+        <button className="tool count-sheets" onClick={props.onOnlyBoxed} disabled={props.busy} title="Take off every match but the one you boxed. Then click the others yourself.">
+          Too many wrong ones? Keep just the one I boxed
+        </button>
       )}
       {props.alike.length > 0 && (
         <div className="count-alikes">

@@ -369,9 +369,9 @@ export function computeQuote(
   const labourShare = interiorPrice > 0 ? totalLabourCost / interiorPrice : null;
 
   const warnings: string[] = [];
-  if (pricePerFloorSF !== null && (pricePerFloorSF < 2 || pricePerFloorSF > 6)) {
+  if (pricePerFloorSF !== null && (pricePerFloorSF < 2 || pricePerFloorSF > 11)) {
     warnings.push(
-      `This works out to $${pricePerFloorSF.toFixed(2)} per sq ft of floor area — the usual Ontario band is $2–6. Check the scale and ceiling heights on this one.`,
+      `This works out to $${pricePerFloorSF.toFixed(2)} per sq ft of floor area — the usual Ontario band is $2 (a light repaint) to $11 (a whole new house). Check the scale and ceiling heights on this one.`,
     );
   }
   // Labour share isn't a meaningful signal when walls are priced as a flat

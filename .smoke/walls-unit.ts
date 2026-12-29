@@ -17,7 +17,9 @@ const check = (name: string, ok: boolean, d = '') => {
 const near = (a: number, b: number, tol = 0.01) => Math.abs(a - b) <= tol;
 const M = 0.3048; // m per ft
 const M2 = 0.09290304; // m² per sq ft
-const book = structuredClone(WALLS_DEFAULTS);
+// The hours below are worked by hand at these speeds.
+const book = { ...structuredClone(WALLS_DEFAULTS), hangWallPerHr: 4, hangCeilingPerHr: 3 };
+book.finishSFHr[4] = 100;
 const types = starterTypes(); // A wood 2×4, B wood 2×6 thermal, C steel 3⅝ sound; GYP-1 board, ACT-1 2×4 grid
 
 let n = 0;

@@ -134,7 +134,7 @@ export interface HvacJob {
   fittings: number;
   /** Counting: more or fewer than the plan shows, by ductKey. */
   ductMore: Record<string, DuctFits>;
-  /** Gauges heavier than the rates' table says. */
+  /** Gauges heavier than the rates' table says; -1 = house duct. */
   heavier: number;
   /** Duct is bought ready-made, or made in our own shop. */
   make: 'buy' | 'shop';

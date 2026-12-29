@@ -75,7 +75,10 @@ await page.locator('.unit-toggle button', { hasText: 'ft & in' }).click();
 // differently (e.g. a shorter scale badge once the plan's dimensions confirm
 // the scale), so map them onto wherever the sheet is drawn now.
 const REF_BOX = { x: 228.75, y: 214, width: 1042.5, height: 695 };
-const box = await page.locator('.viewer canvas').first().boundingBox();
+let box;
+/** The sheet moves when a bar above it opens or closes: look again before clicking. */
+const look = async () => { box = await page.locator('.viewer canvas').first().boundingBox(); };
+await look();
 const at = ([x, y]) => [box.x + ((x - REF_BOX.x) / REF_BOX.width) * box.width, box.y + ((y - REF_BOX.y) / REF_BOX.height) * box.height];
 
 // ---- ground truth traces with the Ceiling tool ----
@@ -105,6 +108,7 @@ await page.getByRole('button', { name: 'Quick Area' }).click();
 await page.waitForTimeout(500);
 
 for (const room of ROOMS) {
+  await look();
   await page.mouse.click(...at(room.click));
   await page.waitForSelector('.qa-card', { timeout: 40000 });
   const fill = parseFloat(await page.locator('.qa-row').nth(1).locator('input').inputValue());

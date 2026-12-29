@@ -132,6 +132,13 @@ check('Stricter keeps the exact copies', nStrict === 6, `${nStrict}`);
 await page.getByRole('button', { name: 'Looser' }).click();
 const nBack = await total();
 check('Looser re-runs back to the default', nBack === 6, `${nBack}`);
+await page.getByRole('button', { name: /Keep just the one I boxed/ }).click();
+check('…or keep only the boxed one', (await total()) === 1);
+check('……and the button goes', (await page.getByRole('button', { name: /Keep just the one/ }).count()) === 0);
+await page.getByRole('button', { name: 'Looser' }).click();
+await total();
+await page.getByRole('button', { name: 'Stricter' }).click();
+check('……and searching again finds them all', (await total()) === 6);
 
 // Name it, count as doors.
 await page.getByLabel('Count name').fill('Door tags');

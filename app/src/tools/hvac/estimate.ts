@@ -37,15 +37,21 @@ const FT_PER_M = 1 / 0.3048; // exact
 
 /** Galvanized steel, lb per sq ft, thinnest first. */
 export const GAUGES = [
-  [30, 0.656], [26, 0.906], [24, 1.156], [22, 1.406], [20, 1.656], [18, 2.156], [16, 2.656],
+  [30, 0.656], [28, 0.781], [26, 0.906], [24, 1.156], [22, 1.406], [20, 1.656], [18, 2.156], [16, 2.656],
 ] as const;
 export type Gauge = (typeof GAUGES)[number][0];
 export const lbPerSF = (g: Gauge): number => GAUGES.find(([x]) => x === g)![1];
-const STEPS: readonly Gauge[] = GAUGES.map(([g]) => g);
+/** What "one gauge heavier" steps through: 28 is only for houses. */
+const STEPS: readonly Gauge[] = GAUGES.map(([g]) => g).filter((g) => g !== 28);
 
-/** What a duct this size is made of. */
+/** Inside a house the code asks for less metal: 0.33 mm (about 30 gauge) up
+ *  to 350 mm wide, 0.41 mm (about 28) when wider. NBC/OBC 9.33.6.5. */
+const HOUSE_30 = 14;
+
+/** What a duct this size is made of; `heavier` -1 = house duct. */
 export function gaugeFor(size: Size, book: HvacPriceBook, heavier = 0): Gauge {
   const wide = widest(size) - 1e-6;
+  if (heavier < 0) return wide <= HOUSE_30 ? 30 : 28;
   const { rect, round } = book.gauge;
   const limits: readonly (readonly [Gauge, number])[] = size.length === 1
     ? [[30, round.g30], [26, round.g26], [24, round.g24], [22, round.g22], [20, round.g20]]
@@ -292,7 +298,7 @@ function withFittings(r: DuctRow, job: HvacJob, book: HvacPriceBook): { sf: numb
 export function metalOf(t: Takeoff, job: HvacJob, book: HvacPriceBook): MetalRow[] {
   const out: MetalRow[] = [];
   for (const shape of ['rect', 'round'] as const)
-    for (const gauge of STEPS) {
+    for (const [gauge] of GAUGES) {
       const rows = t.ducts.filter((r) => r.gauge === gauge && (r.size.length === 1) === (shape === 'round'));
       if (!rows.length) continue;
       const lb = sum(rows, (r) => withFittings(r, job, book).lb);
@@ -412,6 +418,9 @@ export function hvacWarnings(t: Takeoff, job: HvacJob): string[] {
   // 24x12 typed as inches, on a job set to millimetres.
   const tiny = [...t.ducts.map((r) => r.size), ...t.flex.map((r) => [r.dia] as Size)].filter((s) => Math.min(...s) < 2.5);
   if (tiny.length) out.push(`${tiny.map((s) => sizeWithUnit(s, job.sizeUnit)).join(', ')}: that’s under 3 in. If the drawings are in inches, say so in This job…, then type the size again.`);
+
+  if (job.heavier === 0 && t.ducts.length && t.items.some((r) => /furnace/i.test(r.item.name)))
+    out.push('There’s a furnace on this job, so it may be a house. House duct is thinner and costs less: if it is one, pick “House duct” for Metal thickness in This job…');
 
   const noPrice = [
     ...t.items.filter((r) => r.item.price <= 0 && !r.item.supplied).map((r) => r.item.code),

@@ -95,7 +95,7 @@ export const CONCRETE_DEFAULTS: ConcretePriceBook = {
   pumpVisit: 900,
 
   form: 1.5,
-  formSfHr: { footing: 6, wall: 6.5, pad: 4.5 },
+  formSfHr: { footing: 6, wall: 13, pad: 4.5 },
   tube: 0.8,
   tubeFtHr: 8,
 
