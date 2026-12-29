@@ -24,6 +24,7 @@ page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
 
 await page.goto(APP, { waitUntil: 'networkidle' });
 await page.evaluate(() => localStorage.clear());
+await page.reload({ waitUntil: 'networkidle' });
 await openPdf(page, PDF);
 await page.waitForTimeout(500);
 

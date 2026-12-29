@@ -88,7 +88,7 @@ interface OverlayProps {
   /** Count mode: a plain click (add / remove a symbol on the active count). */
   onCountClick?(p: PagePoint, tolPage: number): void;
   /** Drawings on this sheet at their own scale (stored page space). */
-  scaleAreas?: { id: string; x: number; y: number; w: number; h: number; label: string }[];
+  scaleAreas?: { id: string; x: number; y: number; w: number; h: number; label: string; color?: string }[];
   /** Scale at a point (a drawing box's, else the page's). */
   pointsPerMeterAt?(p: PagePoint): number | null;
   /** scaleArea mode: a box dragged around a drawing. */
@@ -308,7 +308,7 @@ export default function Overlay(props: OverlayProps) {
         { x: a.x + a.w, y: a.y + a.h },
         { x: a.x, y: a.y + a.h },
       ];
-      const col = props.dark ? '#c9a2ff' : '#7a3fc4';
+      const col = a.color ?? (props.dark ? '#c9a2ff' : '#7a3fc4');
       ctx.strokeStyle = col;
       ctx.lineWidth = 1.5;
       ctx.setLineDash([8, 5]);

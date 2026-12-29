@@ -75,6 +75,8 @@ interface ToolbarProps {
   onSaveTemplate?(): void;
   onMarkedPlan(): void;
   onAreas(): void;
+  /** Null when no PDF here took over from an older one. */
+  onChanges: (() => void) | null;
   /** Custom label for the current page ("" = default "Page N"). */
   pageCustomLabel: string;
   onRenamePage(): void;
@@ -292,6 +294,17 @@ export default function Toolbar(props: ToolbarProps) {
               >
                 Floors and units…
               </button>
+              {props.onChanges && (
+                <button
+                  onClick={() => {
+                    setMoreOpen(false);
+                    props.onChanges?.();
+                  }}
+                  title="What’s different in the newer drawings"
+                >
+                  What changed…
+                </button>
+              )}
               {props.onBackup && (
                 <button
                   onClick={() => {

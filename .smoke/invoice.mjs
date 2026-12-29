@@ -63,6 +63,7 @@ await page.evaluate((seed) => {
 });
 
 // create the project through the flow
+await page.reload({ waitUntil: 'networkidle' });
 await page.setInputFiles('input[type=file]', PDF);
 await page.waitForSelector('.modal .np-input.big');
 await page.fill('.np-input.big', 'Summerville Pines');

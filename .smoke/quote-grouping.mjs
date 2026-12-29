@@ -110,6 +110,7 @@ await page.evaluate((s) => {
 }, seed);
 
 // create the project through the flow
+await page.reload({ waitUntil: 'networkidle' });
 await page.setInputFiles('input[type=file]', PDF);
 await page.waitForSelector('.modal .np-input.big');
 await page.fill('.np-input.big', 'Breakdown Test');
@@ -227,6 +228,7 @@ const page2 = await ctx2.newPage();
 page2.on('pageerror', (e) => errors.push(`pageerror(tip): ${e.message}`));
 await page2.goto(APP, { waitUntil: 'networkidle' });
 await page2.evaluate(() => localStorage.clear());
+await page2.reload({ waitUntil: 'networkidle' });
 await page2.setInputFiles('input[type=file]', PDF);
 await page2.waitForSelector('.modal .np-input.big');
 await page2.getByRole('button', { name: 'Create project' }).click();

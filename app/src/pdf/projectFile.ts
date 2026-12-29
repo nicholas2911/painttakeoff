@@ -48,7 +48,8 @@ function fromBase64(b64: string): ArrayBuffer {
 const MOST_BYTES = 350 * 1024 * 1024;
 
 export async function exportProject(p: ProjectMeta): Promise<Blob> {
-  const files = filesOf(p);
+  // Without the old versions: they are only there to compare with.
+  const files = filesOf(p).map(({ was: _was, ...f }) => f);
   const pdfs: ArrayBuffer[] = [];
   for (const f of files) {
     const bytes = await loadPdfBytes(f.key);

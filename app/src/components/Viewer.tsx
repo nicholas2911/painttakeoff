@@ -96,7 +96,7 @@ interface ViewerProps {
   countColor?(m: Measurement): string | undefined;
   onCountBox?(a: PagePoint, b: PagePoint): void;
   onCountClick?(p: PagePoint, tolPage: number): void;
-  scaleAreas?: { id: string; x: number; y: number; w: number; h: number; label: string }[];
+  scaleAreas?: { id: string; x: number; y: number; w: number; h: number; label: string; color?: string }[];
   pointsPerMeterAt?(p: PagePoint): number | null;
   onScaleAreaBox?(a: PagePoint, b: PagePoint): void;
   resetSignal: number;

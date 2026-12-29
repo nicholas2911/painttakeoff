@@ -10,7 +10,7 @@
 
 import type { BidInfo } from '../bids';
 import type { Province } from '../invoice/business';
-import { filesOf, type PlanFile } from './planFiles';
+import { keysOf, type PlanFile } from './planFiles';
 
 export interface ProjectMeta {
   id: string;
@@ -268,7 +268,7 @@ export function deleteProject(id: string): void {
   const project = loadProjects().find((p) => p.id === id);
   const remaining = loadProjects().filter((p) => p.id !== id);
   saveProjects(remaining);
-  for (const key of project ? filesOf(project).map((f) => f.key) : [id]) void deletePdfBytes(key).catch(() => {});
+  for (const key of project ? keysOf(project) : [id]) void deletePdfBytes(key).catch(() => {});
   void deleteThumb(id).catch(() => {});
   if (!project) return;
   // Per-page data is keyed by PDF fingerprint, so a second project made from

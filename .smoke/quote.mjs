@@ -87,6 +87,7 @@ await page.evaluate((seed) => {
   localStorage.clear();
   for (const [k, v] of Object.entries(seed)) localStorage.setItem(k, JSON.stringify(v));
 }, seed);
+await page.reload({ waitUntil: 'networkidle' });
 await openPdf(page, PDF);
 await page.fill('.page-input', '5');
 await page.locator('.page-input').blur();

@@ -3,7 +3,7 @@
  * nothing: the new PDFs are saved first, then the project list, and only
  * then is anything old let go. Stopped part-way, the project is as it was.
  */
-import { allPages, applySwap, filesOf, inOrder, locate, nextFreePage, type PlanFile, type SwapPlan } from './planFiles';
+import { allPages, applySwap, filesOf, inOrder, keysOf, locate, nextFreePage, toRuns, type PlanFile, type SwapPlan } from './planFiles';
 import type { OpenPdf } from './pdfDocument';
 import { deletePageData, deletePdfBytes, deleteThumb, loadProjects, newId, ownRows, savePdfBytes, saveProjects, type ProjectMeta } from './projectStore';
 
@@ -87,7 +87,8 @@ async function change(project: ProjectMeta, now: { files: PlanFile[]; pages: num
   }
   rows.dropOld();
   deletePageData(rows.fingerprint, gone);
-  for (const f of filesOf(project)) if (!now.files.some((x) => x.key === f.key)) await deletePdfBytes(f.key).catch(() => {});
+  const kept = keysOf(updated);
+  for (const key of keysOf(project)) if (!kept.includes(key)) await deletePdfBytes(key).catch(() => {});
   // The card shows the first page: draw it again if that is another one now.
   const cover = (p: ProjectMeta) => {
     const at = locate(filesOf(p), (p.pages[0] ?? 0) + 1);
@@ -108,11 +109,20 @@ export function addPdfs(project: ProjectMeta, picked: Picked[], files: PlanFile[
   );
 }
 
-/** Put a newer version of one PDF in its place. */
+/** Put a newer version of one PDF in its place. The old one is kept, to show
+ *  what changed; the one before that is let go. */
 export async function swapPdf(project: ProjectMeta, oldKey: string, picked: Picked, plan: SwapPlan): Promise<{ project: ProjectMeta; key: string }> {
   const key = `${project.id}:${newId()}`;
   const now = applySwap(filesOf(project), oldKey, { key, name: picked.file.name }, plan, nextFreePage(project));
-  const updated = await change(project, { files: now.files, pages: [...project.pages, ...now.added.map((n) => n - 1)], nextPage: now.nextPage }, [{ key, picked }], []);
+  const old = filesOf(project).find((f) => f.key === oldKey)!;
+  const both = plan.takes.flatMap((page): [number, number][] => (page === null ? [] : [[page, locate([old], page)!.at]]));
+  const files = now.files.map((f): PlanFile => {
+    if (f.key === key) return both.length ? { ...f, was: { key: oldKey, name: old.name, runs: toRuns(both) } } : f;
+    if (f.key !== oldKey) return f;
+    const { was: _older, ...rest } = f;
+    return rest;
+  });
+  const updated = await change(project, { files, pages: [...project.pages, ...now.added.map((n) => n - 1)], nextPage: now.nextPage }, [{ key, picked }], []);
   return { project: updated, key };
 }
 

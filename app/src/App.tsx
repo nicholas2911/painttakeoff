@@ -111,6 +111,9 @@ import OpeningPopover from './components/OpeningPopover';
 import { sentBid, unsentBid, type BidInfo } from './bids';
 import { holdPrices, releasePrices } from './tools/shared/held';
 import { areaPrices, loadAreas, NO_AREAS, partsOf, repeated, saveAreas, timesOf, type AreaPrices, type Areas } from './areas';
+import ChangesCard from './components/ChangesCard';
+import { movedBy, touches } from './pdf/planChanges';
+import { useDrawingChanges } from './pdf/useDrawingChanges';
 import AreasModal from './components/AreasModal';
 import UnitBoxCard from './components/UnitBoxCard';
 import SupplierPrices from './components/SupplierPrices';
@@ -818,6 +821,9 @@ export default function App() {
     },
     [plan, currentProject, openPicked],
   );
+  /** The swapped-in PDF whose changes are on screen. */
+  const [changesOf, setChangesOf] = useState<string | null>(null);
+  const changes = useDrawingChanges({ projectId: currentProject?.id ?? null, plan, fileKey: changesOf, pageNum });
   const confirmSwap = useCallback(async () => {
     if (!swap || !currentProject) return;
     setLoading(true);
@@ -825,6 +831,7 @@ export default function App() {
       const done = await swapPdf(currentProject, swap.key, swap.picked, swap.plan);
       applyChanged(done.project, [{ key: done.key, pdf: swap.picked.pdf }]);
       setSwap(null);
+      if (swap.plan.takes.some((n) => n !== null)) setChangesOf(done.key);
       showToast(`Now on ${swap.picked.file.name}.`);
     } catch (err) {
       console.error(err);
@@ -1825,17 +1832,12 @@ export default function App() {
   const [measureMenu, setMeasureMenu] = useState<{ id: string; x: number; y: number } | null>(null);
   useEffect(() => setMeasureMenu(null), [pageNum, plan]);
 
-  /** Centre the view on a measurement and zoom so it fills the screen. */
-  const zoomToMeasurement = useCallback(
-    async (m: Measurement) => {
+  /** Centre the view on some points and zoom so they fill the screen. */
+  const zoomToPoints = useCallback(
+    (pts: PagePoint[], least = 80) => {
       const ps = viewerRef.current?.pageSize();
       const el = document.querySelector('.viewer') as HTMLElement | null;
       if (!ps || !el) return;
-      let pts: PagePoint[] = [];
-      if (m.kind === 'opening') pts = [m.point];
-      else if (m.kind === 'area') {
-        if (m.maskDataUrl && m.maskRect) pts = await maskBounds(m.maskDataUrl, m.maskRect);
-      } else pts = m.points;
       if (pts.length === 0) return;
       const rot = pageRotation(pagePropsMap, pageNum);
       const fwd = (p: PagePoint): PagePoint =>
@@ -1851,17 +1853,29 @@ export default function App() {
       const x1 = Math.max(...q.map((p) => p.x));
       const y0 = Math.min(...q.map((p) => p.y));
       const y1 = Math.max(...q.map((p) => p.y));
-      const bw = Math.max(x1 - x0, 80);
-      const bh = Math.max(y1 - y0, 80);
+      const bw = Math.max(x1 - x0, least);
+      const bh = Math.max(y1 - y0, least);
       const zoom = Math.min(4, Math.max(0.05, Math.min(el.clientWidth / (bw * 1.4), el.clientHeight / (bh * 1.4))));
       setView({
         zoom,
         panX: el.clientWidth / 2 - ((x0 + x1) / 2) * zoom,
         panY: el.clientHeight / 2 - ((y0 + y1) / 2) * zoom,
       });
-      setSelectedId(m.id);
     },
     [pagePropsMap, pageNum],
+  );
+  const zoomToMeasurement = useCallback(
+    async (m: Measurement) => {
+      let pts: PagePoint[] = [];
+      if (m.kind === 'opening') pts = [m.point];
+      else if (m.kind === 'area') {
+        if (m.maskDataUrl && m.maskRect) pts = await maskBounds(m.maskDataUrl, m.maskRect);
+      } else pts = m.points;
+      if (pts.length === 0) return;
+      zoomToPoints(pts);
+      setSelectedId(m.id);
+    },
+    [zoomToPoints],
   );
 
   const setCountAs = useCallback(
@@ -2490,13 +2504,29 @@ export default function App() {
   addUnitBoxRef.current = (r) =>
     setAreas((a) => ({ ...a, units: a.units.map((u) => (u.id === boxingUnit ? { ...u, boxes: [...u.boxes, { ...r, id: newId(), page: pageNum }] } : u)) }));
   const inUnit = (id: string) => parts.reduce((s, p) => s + (p.unit?.id === id ? p.page.items.length : 0), 0);
-  /** Unit boxes on this sheet, drawn like the scale ones. */
+  /** Move what's on this sheet along with its drawing, or back. */
+  const moveWithDrawing = (back: boolean) => {
+    const c = changes.sheets[pageNum];
+    if (!c) return;
+    const [dx, dy] = back ? [-c.dx, -c.dy] : [c.dx, c.dy];
+    const shift = <B extends { x: number; y: number }>(b: B): B => ({ ...b, x: b.x + dx, y: b.y + dy });
+    persistMeasurements(pageNum, (measurementsRef.current[pageNum] ?? []).map((m) => movedBy(m, dx, dy)));
+    if (scale?.areas?.length) setPageScale({ ...scale, areas: scale.areas.map(shift) });
+    if (areas.units.some((u) => u.boxes.some((b) => b.page === pageNum)))
+      setAreas((a) => ({ ...a, spots: {}, units: a.units.map((u) => ({ ...u, boxes: u.boxes.map((b) => (b.page === pageNum ? shift(b) : b)) })) }));
+    changes.put(pageNum, { ...c, moved: !back });
+  };
+  const spotsHere = changes.was ? changes.sheets[pageNum] : undefined;
+  /** Unit boxes on this sheet, drawn like the scale ones, and what changed. */
   const planBoxes = useMemo(
     () => [
       ...(scale?.areas ?? []),
       ...areas.units.flatMap((u) => u.boxes.filter((b) => b.page === pageNum).map((b) => ({ ...b, label: u.times === 1 ? u.name : `${u.name} × ${u.times}` }))),
+      ...(spotsHere?.all ? [] : (spotsHere?.spots ?? []))
+        .map((s, i) => ({ id: `change-${i}`, x: s.x, y: s.y, w: s.w, h: s.h, label: String(i + 1), color: '#b45309' }))
+        .filter((_, i) => !spotsHere?.seen.includes(i)),
     ],
-    [scale, areas, pageNum],
+    [scale, areas, pageNum, spotsHere],
   );
   // Where each room is, for the units: its shape is a picture.
   useEffect(() => {
@@ -3371,6 +3401,7 @@ export default function App() {
         }
       }
     };
+    if (changes.picture) list.push({ id: 'changes', ...changes.picture });
     pushRooms(pageMeasurements, 1);
     // The scratch overlay's own accepted Quick Area rooms, dimmed like its
     // other measurements — never counted, just visible while it's active.
@@ -3397,7 +3428,7 @@ export default function App() {
       }
     }
     return list;
-  }, [pageMeasurements, scratchActive, pageScratch, scratchOpacity, qa, theme, getImage, qaComposite]);
+  }, [pageMeasurements, scratchActive, pageScratch, scratchOpacity, qa, theme, getImage, qaComposite, changes.picture]);
 
   // The active tool's choices, one row per group (Paint: inside, then
   // Outside).
@@ -3823,6 +3854,10 @@ export default function App() {
         onOpenHistory={() => setHistoryOpen(true)}
         onMarkedPlan={() => setMarkedOpen(true)}
         onAreas={() => setAreasOpen(true)}
+        onChanges={(() => {
+          const f = plan?.files.find((x) => x.was);
+          return f ? () => setChangesOf(f.key) : null;
+        })()}
         onBackup={currentProject ? () => void backupProject(currentProject) : undefined}
         onSaveTemplate={currentProject ? () => setTemplateOpen(true) : undefined}
       />
@@ -3930,6 +3965,32 @@ export default function App() {
           finishSignal={finishSignal}
           chainUndoSignal={chainUndoSignal}
         />
+        {plan && changes.file && changes.was && (
+          <ChangesCard
+            newName={changes.file.name}
+            oldName={changes.was.name}
+            pages={changes.pages}
+            sheets={changes.sheets}
+            left={changes.left}
+            failed={changes.failed}
+            page={pageNum}
+            labelOf={pageLabelOf}
+            measuredAt={(s) => pageMeasurements.filter((m) => touches(m, s)).map((m) => m.label)}
+            measured={pageMeasurements.length}
+            onSheet={gotoPageDirect}
+            onSpot={(i) => {
+              const s = changes.sheets[pageNum]?.spots[i];
+              // With room around it, to see where on the plan it is.
+              if (s) zoomToPoints([{ x: s.x, y: s.y }, { x: s.x + s.w, y: s.y + s.h }], 260);
+            }}
+            onSeen={(i, on) => {
+              const c = changes.sheets[pageNum];
+              if (c) changes.put(pageNum, { ...c, seen: on ? [...c.seen, i] : c.seen.filter((x) => x !== i) });
+            }}
+            onMove={moveWithDrawing}
+            onClose={() => setChangesOf(null)}
+          />
+        )}
         {scratchActive && (
           <OverlayBar opacity={scratchOpacity} onOpacity={changeScratchOpacity} onExit={toggleScratch} />
         )}
@@ -4437,6 +4498,10 @@ export default function App() {
           onSwap={(key) => {
             setPlansOpen(false);
             pickPdfs({ swap: key });
+          }}
+          onChanges={(key) => {
+            setPlansOpen(false);
+            setChangesOf(key);
           }}
           onRemove={(key) => void takeOutPdf(key)}
           onNewProject={() => {

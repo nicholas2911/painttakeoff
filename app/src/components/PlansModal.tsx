@@ -10,6 +10,7 @@ export default function PlansModal(props: {
   countOn(pages: number[]): number;
   onAdd(): void;
   onSwap(key: string): void;
+  onChanges(key: string): void;
   onRemove(key: string): void;
   onNewProject(): void;
   onClose(): void;
@@ -45,6 +46,11 @@ export default function PlansModal(props: {
                 </div>
               ) : (
                 <div className="plans-do">
+                  {f.was && (
+                    <button className="tool" onClick={() => props.onChanges(f.key)} title={`Against ${f.was.name}`}>
+                      What changed…
+                    </button>
+                  )}
                   <button className="tool" onClick={() => props.onSwap(f.key)} title="The architect sent a new version: keep your scales and measurements">
                     Swap for a newer version
                   </button>
@@ -152,7 +158,7 @@ export function SwapModal(props: { oldName: string; newName: string; plan: SwapP
         )}
         {resized.length > 0 && <li className="swap-warn">Another page size, so set the scale again on: {list(resized)}.</li>}
       </ul>
-      <p className="modal-text">Look over what moved on the drawings: measurements stay where you drew them.</p>
+      <p className="modal-text">Measurements stay where you drew them. Next you’ll see what changed on the drawings, and which of your measurements are there.</p>
       <div className="modal-actions">
         <button className="tool" onClick={props.onClose}>
           Cancel

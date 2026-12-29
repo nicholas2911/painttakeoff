@@ -2883,6 +2883,97 @@ body {
 .supplier-open {
   margin: 0 0 12px;
 }
+.changes-card {
+  right: auto;
+  left: 10px;
+  width: 340px;
+  max-height: min(620px, calc(100% - 20px));
+}
+.changes-card p {
+  margin: 0;
+}
+.ch-gone {
+  color: #c62828;
+  font-weight: 600;
+}
+.ch-new {
+  color: #0a5bc4;
+  font-weight: 600;
+}
+.ch-sheets,
+.ch-spots {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.ch-sheet {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  padding: 7px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.ch-sheet:hover,
+.ch-spots button:hover {
+  background: var(--accent-soft);
+}
+.ch-sheet.on {
+  background: var(--accent-soft);
+  font-weight: 600;
+}
+.ch-moved {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  margin: 6px 0;
+  padding: 8px;
+  border-radius: 6px;
+  background: var(--warn-soft);
+  font-size: 13px;
+}
+.ch-spots {
+  margin: 4px 0 8px;
+}
+.ch-spots li {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+.ch-spots li > input {
+  margin-top: 9px;
+}
+.ch-spots li.seen {
+  opacity: 0.55;
+}
+.ch-spots button {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 6px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.ch-measured {
+  color: var(--warn);
+  font-weight: 600;
+}
 .areas-modal {
   width: min(860px, 96vw);
   max-width: none;

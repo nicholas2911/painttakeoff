@@ -14,6 +14,9 @@ export interface PlanFile {
   /** The PDF's own file name. */
   name: string;
   runs: PageRun[];
+  /** The version it took over from, for what changed: the project pages both
+   *  have, and where they are in the old PDF. */
+  was?: { key: string; name: string; runs: PageRun[] };
 }
 
 export interface HasFiles {
@@ -29,6 +32,11 @@ export function filesOf(p: HasFiles): PlanFile[] {
   return p.files?.length ? p.files : [{ key: p.id, name: `${p.name}.pdf`, runs: [[1, 1, p.numPages]] }];
 }
 
+/** Where all its bytes are kept, old versions too. */
+export function keysOf(p: HasFiles): string[] {
+  return [...new Set(filesOf(p).flatMap((f) => (f.was ? [f.key, f.was.key] : [f.key])))];
+}
+
 /** The project page numbers of one PDF, in the PDF's own order. */
 export function pagesOf(f: PlanFile): number[] {
   const at: [number, number][] = [];
@@ -42,7 +50,7 @@ export function allPages(files: PlanFile[]): number[] {
 }
 
 /** Where a project page is: which PDF, and which of its pages. */
-export function locate(files: PlanFile[], page: number): { file: PlanFile; at: number } | null {
+export function locate<F extends Pick<PlanFile, 'runs'>>(files: readonly F[], page: number): { file: F; at: number } | null {
   for (const file of files) for (const [first, from, count] of file.runs) if (page >= first && page < first + count) return { file, at: from + page - first };
   return null;
 }
