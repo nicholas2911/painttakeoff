@@ -1,6 +1,5 @@
-import EstimateDoc, { Warn } from '../../shared/EstimateDoc';
+import EstimateDoc, { Warn, type Copy } from '../../shared/EstimateDoc';
 import { whole } from '../../shared/lines';
-import type { BusinessProfile } from '../../../invoice/business';
 import { concreteWarnings, mixOf, volume, type Estimate, type Takeoff } from '../estimate';
 import type { ConcreteJob } from '../job';
 
@@ -12,7 +11,6 @@ const inch = (x: number) => String(Math.round(x * 100) / 100);
  * brick, then the supplier's list and the hours.
  */
 export default function ConcreteEstimateView(props: {
-  business: BusinessProfile;
   projectName: string;
   client: string;
   job: ConcreteJob;
@@ -21,7 +19,7 @@ export default function ConcreteEstimateView(props: {
   pageLabelOf(n: number): string;
   onOpenJob(): void;
   onOpenRates(): void;
-  onSavePdf(): void;
+  onSavePdf(copy: Copy): void;
   onCreateInvoice(): void;
   onClose(): void;
 }) {
@@ -42,6 +40,7 @@ export default function ConcreteEstimateView(props: {
     ...t.walls.map((r) => ({ r, size: `${inch(r.type.thickIn)} in.`, qty: `${ft(r.ft)}, ${sf(r.netSF)}` })),
     ...t.slabs.map((r) => ({ r, size: `${inch(r.type.thickIn)} in.`, qty: sf(r.netSF) })),
   ];
+  const hasWork = poured.length > 0 || t.units.length > 0;
 
   return (
     <EstimateDoc
@@ -50,17 +49,20 @@ export default function ConcreteEstimateView(props: {
       toolId="concrete"
       scopes={e.scopes}
       totals={e}
-      notes={
+      warnings={
         <>
           {concreteWarnings(t, job).map((w) => (
             <Warn key={w}>{w}</Warn>
           ))}
-          {(poured.length > 0 || t.units.length > 0) && (
-            <p className="we-note">Digging, backfill and hauling aren’t in this price{job.other > 0 ? ' unless they’re in Other costs' : ''}.</p>
+          {hasWork && job.other > 0 && (
+            <Warn>Digging, backfill and hauling aren’t in this price unless they’re in Other costs. Tell the client which.</Warn>
           )}
-          {!job.lintels && t.units.some((r) => r.openings > 0) && <p className="we-note">Steel lintels are supplied and set by others.</p>}
         </>
       }
+      notes={[
+        ...(hasWork && job.other <= 0 ? ['Digging, backfill and hauling aren’t in this price.'] : []),
+        ...(!job.lintels && t.units.some((r) => r.openings > 0) ? ['Steel lintels are supplied and set by others.'] : []),
+      ]}
       emptyText="Nothing to price yet. Pick Footing, Concrete wall, Slab or a masonry choice and trace it with Measure; count pads and piers with Count."
       labourNote={job.condition === 'normal' ? undefined : 'Rates per hour are already slowed for this job’s working conditions.'}
     >

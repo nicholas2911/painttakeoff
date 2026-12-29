@@ -33,7 +33,7 @@ const SF_PER_M2 = 10.7639;
 const whole = (x: number) => Math.round(x).toLocaleString('en-CA');
 
 export function useWallsTool(host: ToolHost): ToolSession {
-  const { plan, currentProject, quotePages, pageMeasurements, defaultHeightM, deduct, units, business, saveDocPdf, editMeasurement } =
+  const { plan, currentProject, quotePages, pageMeasurements, defaultHeightM, deduct, units, saveDocPdf, editMeasurement } =
     host;
   const rates = useBook({
     tool: 'walls', key: WALLS_BOOK_KEY, load: loadWallsPriceBook, save: saveWallsPriceBook, defaults: WALLS_DEFAULTS, groups: GROUPS,
@@ -142,14 +142,15 @@ export function useWallsTool(host: ToolHost): ToolSession {
     <>
       {prices.gate(estimateOpen, closeEstimate, () => (
         <WallsEstimateView
-          business={business}
           projectName={currentProject?.name ?? plan?.name ?? 'project'}
           client={currentProject?.company ?? ''}
           takeoff={jobTakeoff}
           estimate={job}
           onOpenTypes={() => setTypesOpen(true)}
           onOpenRates={openRates}
-          onSavePdf={() => void saveDocPdf('walls-estimate', 'Estimate')}
+          onSavePdf={(copy) =>
+            void (copy === 'client' ? saveDocPdf('walls-estimate', 'Client copy') : saveDocPdf('walls-my-costs', 'Your copy'))
+          }
           onCreateInvoice={() => {
             setEstimateOpen(false);
             host.onCreateInvoice();

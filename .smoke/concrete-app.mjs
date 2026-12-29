@@ -7,6 +7,7 @@
  *    bid; other trades' prices don't move
  *  - eight tabs fit, restart, project card
  *   node concrete-app.mjs [--shots] */
+import { checkClientCopy } from './client-copy.mjs';
 import os from 'node:os';
 import path from 'node:path';
 import { chromium } from './browser.mjs';
@@ -251,6 +252,7 @@ const p3 = await price();
 check('Rates… saves for every job and raises the price', (await page.evaluate(() => JSON.parse(localStorage.getItem('pt:v1:concrete-pricebook')).labourRate)) === 95 && p3 > p2, `${p2} → ${p3}`);
 
 // ---------- invoice, the GC's bid ----------
+await checkClientCopy({ page, est, trade: 'Concrete & Masonry', id: 'concrete', check });
 await est.getByRole('button', { name: 'Create invoice' }).click();
 await page.waitForSelector('.invoice-modal', { timeout: 3000 }).catch(() => {});
 const inv = await text('.invoice-modal');

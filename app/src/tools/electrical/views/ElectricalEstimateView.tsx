@@ -1,6 +1,5 @@
-import EstimateDoc, { Warn } from '../../shared/EstimateDoc';
+import EstimateDoc, { Warn, type Copy } from '../../shared/EstimateDoc';
 import { whole } from '../../shared/lines';
-import type { BusinessProfile } from '../../../invoice/business';
 import { electricalWarnings, type Estimate, type Takeoff } from '../estimate';
 import { systemName, type ElectricalJob } from '../job';
 
@@ -10,7 +9,6 @@ import { systemName, type ElectricalJob } from '../job';
  * supplier's list and the hours.
  */
 export default function ElectricalEstimateView(props: {
-  business: BusinessProfile;
   projectName: string;
   client: string;
   job: ElectricalJob;
@@ -19,7 +17,7 @@ export default function ElectricalEstimateView(props: {
   pageLabelOf(n: number): string;
   onOpenJob(): void;
   onOpenRates(): void;
-  onSavePdf(): void;
+  onSavePdf(copy: Copy): void;
   onCreateInvoice(): void;
   onClose(): void;
 }) {
@@ -34,14 +32,16 @@ export default function ElectricalEstimateView(props: {
       toolId="electrical"
       scopes={e.scopes}
       totals={e}
-      notes={
+      warnings={
         <>
           {electricalWarnings(t, job).map((w) => (
             <Warn key={w}>{w}</Warn>
           ))}
-          {others.length > 0 && <p className="we-note">Supplied by others, installed by us: {others.join(', ')}.</p>}
         </>
       }
+      notes={[
+        ...(others.length > 0 ? [`Supplied by others, installed by us: ${others.join(', ')}.`] : []),
+      ]}
       emptyText="Nothing to price yet. Use Count to box one symbol, link it to a device in the Measurements list, then trace the wiring with Measure."
       labourNote={job.condition === 'normal' ? undefined : 'Rates per hour are already slowed for this job’s working conditions.'}
     >

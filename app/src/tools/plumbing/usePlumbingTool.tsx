@@ -22,7 +22,7 @@ import PlumbingEstimateView from './views/PlumbingEstimateView';
 const FT_PER_M = 1 / 0.3048; // exact
 
 export function usePlumbingTool(host: ToolHost): ToolSession {
-  const { plan, currentProject, quotePages, pageMeasurements, defaultHeightM, deduct, units, business, saveDocPdf, editMeasurement } = host;
+  const { plan, currentProject, quotePages, pageMeasurements, defaultHeightM, deduct, units, saveDocPdf, editMeasurement } = host;
   const rates = useBook({
     tool: 'plumbing', key: PLUMBING_BOOK_KEY, load: loadPlumbingPriceBook, save: savePlumbingPriceBook, defaults: PLUMBING_DEFAULTS, groups: GROUPS, standard: STANDARD,
   });
@@ -116,7 +116,6 @@ export function usePlumbingTool(host: ToolHost): ToolSession {
     <>
       {prices.gate(estimateOpen, closeEstimate, () => (
         <PlumbingEstimateView
-          business={business}
           projectName={currentProject?.name ?? plan?.name ?? 'project'}
           client={currentProject?.company ?? ''}
           job={jobInfo}
@@ -125,7 +124,9 @@ export function usePlumbingTool(host: ToolHost): ToolSession {
           pageLabelOf={host.pageLabelOf}
           onOpenJob={() => setJobOpen({ focusId: null })}
           onOpenRates={openRates}
-          onSavePdf={() => void saveDocPdf('plumbing-estimate', 'Estimate')}
+          onSavePdf={(copy) =>
+            void (copy === 'client' ? saveDocPdf('plumbing-estimate', 'Client copy') : saveDocPdf('plumbing-my-costs', 'Your copy'))
+          }
           onCreateInvoice={() => {
             setEstimateOpen(false);
             host.onCreateInvoice();

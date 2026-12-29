@@ -132,5 +132,11 @@
   "0.14.1": [
     "New testers now get a welcome email with the download link as soon as they’re invited.",
     "Fixed: clicking a third time while setting the scale could leave an orange mark on the plan."
+  ],
+  "0.14.2": [
+    "Estimates now have a client copy: the work, the price and the tax, with none of your costs, hours or markup. Open the estimate and click Client copy…. For every trade except Paint and General Contractor, which already had their own.",
+    "The estimate with your costs now says “My copy” at the top, on paper too, so it doesn’t get sent by mistake.",
+    "Put your logo on your paperwork: invoices, proposals, bids, estimates and work orders. Click “Add your logo” at the top of any of them.",
+    "Your business name, address and phone can now be changed from the top of any page, in every trade."
   ]
 }

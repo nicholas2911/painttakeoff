@@ -6,6 +6,7 @@
  *  - the estimate, wall types and rates windows; Esc closes the top one
  *  - the invoice from the estimate; shortcuts list; Home; tab kept on restart
  *   node walls-app.mjs [--shots] */
+import { checkClientCopy } from './client-copy.mjs';
 import { chromium } from './browser.mjs';
 import { getDocument } from '../app/node_modules/pdfjs-dist/legacy/build/pdf.mjs';
 import { reopenProject, skipDoubleCheck } from './helpers.mjs';
@@ -177,6 +178,7 @@ await page.waitForTimeout(200);
 const estPrice2 = money((await page.locator('[data-testid=walls-price]').textContent()) ?? '');
 check('a higher labour rate raises the estimate', estPrice2 > estPrice, `${estPrice} → ${estPrice2}`);
 
+await checkClientCopy({ page, est, trade: 'Walls & Ceilings', id: 'walls', check });
 await est.getByRole('button', { name: 'Create invoice' }).click();
 await page.waitForSelector('.invoice-modal', { timeout: 3000 }).catch(() => {});
 const inv = ((await page.locator('.invoice-modal').first().textContent()) ?? '').replace(/\s+/g, ' ');

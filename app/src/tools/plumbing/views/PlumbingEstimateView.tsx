@@ -1,6 +1,5 @@
-import EstimateDoc, { Warn } from '../../shared/EstimateDoc';
+import EstimateDoc, { Warn, type Copy } from '../../shared/EstimateDoc';
 import { whole } from '../../shared/lines';
-import type { BusinessProfile } from '../../../invoice/business';
 import { plumbingWarnings, type Estimate, type Takeoff } from '../estimate';
 import { groupName, type PlumbingJob } from '../job';
 
@@ -10,7 +9,6 @@ import { groupName, type PlumbingJob } from '../job';
  * supplier's list and the hours.
  */
 export default function PlumbingEstimateView(props: {
-  business: BusinessProfile;
   projectName: string;
   client: string;
   job: PlumbingJob;
@@ -19,7 +17,7 @@ export default function PlumbingEstimateView(props: {
   pageLabelOf(n: number): string;
   onOpenJob(): void;
   onOpenRates(): void;
-  onSavePdf(): void;
+  onSavePdf(copy: Copy): void;
   onCreateInvoice(): void;
   onClose(): void;
 }) {
@@ -36,15 +34,17 @@ export default function PlumbingEstimateView(props: {
       toolId="plumbing"
       scopes={e.scopes}
       totals={e}
-      notes={
+      warnings={
         <>
           {plumbingWarnings(t, job).map((w) => (
             <Warn key={w}>{w}</Warn>
           ))}
-          {others.length > 0 && <p className="we-note">Supplied by others, installed by us: {others.join(', ')}.</p>}
-          {byOthers && <p className="we-note">Digging and backfill for the under-slab drains is by others.</p>}
         </>
       }
+      notes={[
+        ...(others.length > 0 ? [`Supplied by others, installed by us: ${others.join(', ')}.`] : []),
+        ...(byOthers ? ['Digging and backfill for the under-slab drains is by others.'] : []),
+      ]}
       emptyText="Nothing to price yet. Use Count to box one symbol, link it to a fixture in the Measurements list, then trace the pipe with Measure."
       labourNote={job.condition === 'normal' ? undefined : 'Rates per hour are already slowed for this job’s working conditions.'}
     >

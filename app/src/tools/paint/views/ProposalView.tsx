@@ -1,8 +1,9 @@
+import Letterhead from '../../../components/Letterhead';
 import NumberBox from '../../../components/NumberBox';
 import { useEscape } from '../../../useEscape';
 import { EditableText } from '../../../components/InvoiceView';
 import { fmtMoney } from '../quote';
-import { taxNumberLines, type BusinessProfile, type Province } from '../../../invoice/business';
+import { type Province } from '../../../invoice/business';
 import JobProvince from '../../../components/JobProvince';
 import type { ProposalDraft, UnitPrice } from '../proposal';
 
@@ -33,7 +34,6 @@ function EditableBlock(props: { value: string; className?: string; label: string
  * block. Prints to PDF like the invoice.
  */
 export default function ProposalView(props: {
-  business: BusinessProfile;
   client: string;
   projectName: string;
   scope: string[];
@@ -51,8 +51,6 @@ export default function ProposalView(props: {
 }) {
   const d = props.draft;
   const set = (patch: Partial<ProposalDraft>) => props.onChange({ ...d, ...patch });
-  const b = props.business;
-  const today = new Date().toLocaleDateString('en-CA', { year: 'numeric', month: 'long', day: 'numeric' });
 
   useEscape(props.onClose);
 
@@ -67,28 +65,7 @@ export default function ProposalView(props: {
     <div className="modal-backdrop invoice-backdrop">
       <div className="modal invoice-modal proposal-modal">
         <div className="invoice-doc proposal-doc">
-          <div className="inv-header">
-            <div className="inv-logo-slot">your logo</div>
-            <div className="inv-from">
-              <div className="inv-company">{b.name || 'Your business name (Price Book)'}</div>
-              {b.address && <div className="inv-from-line">{b.address}</div>}
-              {(b.phone || b.email) && (
-                <div className="inv-from-line">{[b.phone, b.email].filter(Boolean).join(' · ')}</div>
-              )}
-              {taxNumberLines(b).map((x) => (
-                <div className="inv-from-line" key={x}>
-                  {x}
-                </div>
-              ))}
-            </div>
-            <div className="inv-meta">
-              <div className="inv-title">PROPOSAL</div>
-              <div className="inv-meta-row">
-                <span>Date</span>
-                <span>{today}</span>
-              </div>
-            </div>
-          </div>
+          <Letterhead title="PROPOSAL" />
 
           <div className="inv-billto">
             <div>

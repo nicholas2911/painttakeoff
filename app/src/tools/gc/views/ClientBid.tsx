@@ -1,6 +1,7 @@
+import Letterhead from '../../../components/Letterhead';
 import { fmtMoney } from '../../../money';
 import { useEscape } from '../../../useEscape';
-import { taxNumberLines, taxRowsFor, type BusinessProfile, type Province } from '../../../invoice/business';
+import { taxRowsFor, type Province } from '../../../invoice/business';
 import { ratePct, taxOn } from '../../../invoice/invoiceModel';
 import JobProvince from '../../../components/JobProvince';
 import type { TradePrice } from '../../types';
@@ -33,7 +34,6 @@ function Words(props: { value: string; label: string; className?: string; onChan
  * markup, no sub names. Prints to PDF.
  */
 export default function ClientBid(props: {
-  business: BusinessProfile;
   province: Province;
   onProvince(p: Province): void;
   projectName: string;
@@ -45,10 +45,9 @@ export default function ClientBid(props: {
   onSavePdf(): void;
   onClose(): void;
 }) {
-  const { bid, priced: p, business: b } = props;
+  const { bid, priced: p } = props;
   useEscape(props.onClose);
   const set = (patch: Partial<Bid>) => props.onChange({ ...bid, ...patch });
-  const today = new Date().toLocaleDateString('en-CA', { year: 'numeric', month: 'long', day: 'numeric' });
   const taxes = bid.taxExempt
     ? []
     : taxRowsFor(props.province, 'gc')
@@ -70,25 +69,7 @@ export default function ClientBid(props: {
     <div className="modal-backdrop invoice-backdrop">
       <div className="modal invoice-modal proposal-modal" role="dialog" aria-label="Client bid">
         <div className="invoice-doc proposal-doc walls-estimate">
-          <div className="inv-header">
-            <div className="inv-from">
-              <div className="inv-company">{b.name || 'Your business name'}</div>
-              {b.address && <div className="inv-from-line">{b.address}</div>}
-              {(b.phone || b.email) && <div className="inv-from-line">{[b.phone, b.email].filter(Boolean).join(' · ')}</div>}
-              {taxNumberLines(b).map((x) => (
-                <div className="inv-from-line" key={x}>
-                  {x}
-                </div>
-              ))}
-            </div>
-            <div className="inv-meta">
-              <div className="inv-title">BID</div>
-              <div className="inv-meta-row">
-                <span>Date</span>
-                <span>{today}</span>
-              </div>
-            </div>
-          </div>
+          <Letterhead title="BID" />
 
           <div className="inv-billto">
             <div>

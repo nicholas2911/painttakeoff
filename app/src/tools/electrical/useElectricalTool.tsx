@@ -23,7 +23,7 @@ import ElectricalEstimateView from './views/ElectricalEstimateView';
 const FT_PER_M = 1 / 0.3048; // exact
 
 export function useElectricalTool(host: ToolHost): ToolSession {
-  const { plan, currentProject, quotePages, pageMeasurements, defaultHeightM, deduct, units, business, saveDocPdf, editMeasurement } = host;
+  const { plan, currentProject, quotePages, pageMeasurements, defaultHeightM, deduct, units, saveDocPdf, editMeasurement } = host;
   const rates = useBook({
     tool: 'electrical', key: ELECTRICAL_BOOK_KEY, load: loadElectricalPriceBook, save: saveElectricalPriceBook, defaults: ELECTRICAL_DEFAULTS, groups: GROUPS, standard: STANDARD,
   });
@@ -117,7 +117,6 @@ export function useElectricalTool(host: ToolHost): ToolSession {
     <>
       {prices.gate(estimateOpen, closeEstimate, () => (
         <ElectricalEstimateView
-          business={business}
           projectName={currentProject?.name ?? plan?.name ?? 'project'}
           client={currentProject?.company ?? ''}
           job={jobInfo}
@@ -126,7 +125,9 @@ export function useElectricalTool(host: ToolHost): ToolSession {
           pageLabelOf={host.pageLabelOf}
           onOpenJob={() => setJobOpen({ focusId: null })}
           onOpenRates={openRates}
-          onSavePdf={() => void saveDocPdf('electrical-estimate', 'Estimate')}
+          onSavePdf={(copy) =>
+            void (copy === 'client' ? saveDocPdf('electrical-estimate', 'Client copy') : saveDocPdf('electrical-my-costs', 'Your copy'))
+          }
           onCreateInvoice={() => {
             setEstimateOpen(false);
             host.onCreateInvoice();

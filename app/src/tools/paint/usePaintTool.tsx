@@ -413,7 +413,6 @@ export function usePaintTool(host: ToolHost): ToolSession {
     <>
       {ready && proposalOpen && proposal && currentProject && (
         <ProposalView
-          business={business}
           client={currentProject.company ?? ''}
           projectName={currentProject.name}
           scope={scopeLines(quote, effectivePriceBook, codeGroups, addOnsPriced.items)}
@@ -434,7 +433,6 @@ export function usePaintTool(host: ToolHost): ToolSession {
       )}
       {ready && workOrderOpen && crewOrder && currentProject && (
         <WorkOrderView
-          business={business}
           client={currentProject.company ?? ''}
           projectName={currentProject.name}
           order={crewOrder}

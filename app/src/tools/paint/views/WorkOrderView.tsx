@@ -1,5 +1,5 @@
+import Letterhead from '../../../components/Letterhead';
 import { useEscape } from '../../../useEscape';
-import type { BusinessProfile } from '../../../invoice/business';
 import type { PaintCode } from '../paintCodes';
 import { packText, type PaintOrderLine } from '../materials';
 import type { WorkOrder } from '../workOrder';
@@ -13,7 +13,6 @@ const N = (x: number) => (x ? String(x) : '');
  * painters. Prints to PDF like the proposal.
  */
 export default function WorkOrderView(props: {
-  business: BusinessProfile;
   client: string;
   projectName: string;
   order: WorkOrder;
@@ -25,7 +24,6 @@ export default function WorkOrderView(props: {
   onClose(): void;
 }) {
   const { order } = props;
-  const today = new Date().toLocaleDateString('en-CA', { year: 'numeric', month: 'long', day: 'numeric' });
   const showHours = order.total.hours > 0.05;
   const showDoors = order.total.doors > 0 || order.total.windows > 0;
   const usedCodes = new Set(order.sheets.flatMap((s) => s.rows.map((r) => r.code)).filter(Boolean));
@@ -37,19 +35,7 @@ export default function WorkOrderView(props: {
     <div className="modal-backdrop invoice-backdrop">
       <div className="modal invoice-modal proposal-modal" role="dialog" aria-label="Work order">
         <div className="invoice-doc proposal-doc work-order-doc">
-          <div className="inv-header">
-            <div className="inv-from">
-              <div className="inv-company">{props.business.name || 'Your business name (Price Book)'}</div>
-              {props.business.phone && <div className="inv-from-line">{props.business.phone}</div>}
-            </div>
-            <div className="inv-meta">
-              <div className="inv-title">WORK ORDER</div>
-              <div className="inv-meta-row">
-                <span>Date</span>
-                <span>{today}</span>
-              </div>
-            </div>
-          </div>
+          <Letterhead title="WORK ORDER" short />
 
           <div className="inv-billto">
             <div>

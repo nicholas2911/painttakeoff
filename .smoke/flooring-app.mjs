@@ -9,6 +9,7 @@
  *  - the estimate, floor finishes and rates windows; its own invoice
  *  - shortcuts list, toolbar fit with three tabs, tab kept on restart
  *   node flooring-app.mjs [--shots] */
+import { checkClientCopy } from './client-copy.mjs';
 import { chromium } from './browser.mjs';
 import { getDocument } from '../app/node_modules/pdfjs-dist/legacy/build/pdf.mjs';
 import { reopenProject, skipDoubleCheck } from './helpers.mjs';
@@ -241,6 +242,7 @@ await page.waitForTimeout(200);
 const estPrice3 = money((await page.locator('[data-testid=flooring-price]').textContent()) ?? '');
 check('a higher labour rate raises the estimate', estPrice3 > estPrice2, `${estPrice2} → ${estPrice3}`);
 
+await checkClientCopy({ page, est, trade: 'Flooring & Tile', id: 'flooring', check });
 await est.getByRole('button', { name: 'Create invoice' }).click();
 await page.waitForSelector('.invoice-modal', { timeout: 3000 }).catch(() => {});
 const inv = ((await page.locator('.invoice-modal').first().textContent()) ?? '').replace(/\s+/g, ' ');

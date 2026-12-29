@@ -1,6 +1,5 @@
-import EstimateDoc, { Warn } from '../../shared/EstimateDoc';
+import EstimateDoc, { Warn, type Copy } from '../../shared/EstimateDoc';
 import { whole } from '../../shared/lines';
-import type { BusinessProfile } from '../../../invoice/business';
 import { EDGE_KINDS, iceCourses, partsOff, roofWarnings, squares, type EdgeKind, type Estimate, type Takeoff } from '../estimate';
 import { JOB_PARTS, type ExteriorJob } from '../job';
 import { pitchText } from './ExteriorBits';
@@ -13,7 +12,6 @@ const EDGE_NAMES: Record<EdgeKind, string> = { eave: 'Eaves', rake: 'Rakes', rid
  * labour hours. Prints as one document (Save as PDF).
  */
 export default function ExteriorEstimateView(props: {
-  business: BusinessProfile;
   projectName: string;
   client: string;
   job: ExteriorJob;
@@ -22,7 +20,7 @@ export default function ExteriorEstimateView(props: {
   pageLabelOf(n: number): string;
   onOpenJob(): void;
   onOpenRates(): void;
-  onSavePdf(): void;
+  onSavePdf(copy: Copy): void;
   onCreateInvoice(): void;
   onClose(): void;
 }) {
@@ -42,7 +40,7 @@ export default function ExteriorEstimateView(props: {
       toolId="exterior"
       scopes={e.scopes}
       totals={e}
-      notes={
+      warnings={
         <>
           {noPrice.length > 0 && (
             <Warn>

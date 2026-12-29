@@ -8,6 +8,7 @@
  *    General Contractor's bid picks up the price
  *  - six tabs fit, shortcuts, restart, project card
  *   node electrical-app.mjs [--shots] */
+import { checkClientCopy } from './client-copy.mjs';
 import os from 'node:os';
 import path from 'node:path';
 import { chromium } from './browser.mjs';
@@ -254,6 +255,7 @@ const p3 = await price();
 check('Rates… saves for every job and raises the price', (await page.evaluate(() => JSON.parse(localStorage.getItem('pt:v1:electrical-pricebook')).labourRate)) === 100 && p3 > p2, `${p2} → ${p3}`);
 
 // ---------- invoice, the GC's bid ----------
+await checkClientCopy({ page, est, trade: 'Electrical', id: 'electrical', check });
 await est.getByRole('button', { name: 'Create invoice' }).click();
 await page.waitForSelector('.invoice-modal', { timeout: 3000 }).catch(() => {});
 const inv = await text('.invoice-modal');

@@ -7,6 +7,7 @@
  *  - the estimate and its warnings, rates, its own invoice, the GC's bid
  *  - seven tabs fit, restart, project card
  *   node plumbing-app.mjs [--shots] */
+import { checkClientCopy } from './client-copy.mjs';
 import os from 'node:os';
 import path from 'node:path';
 import { chromium } from './browser.mjs';
@@ -212,6 +213,7 @@ const p3 = await price();
 check('Rates… saves for every job and raises the price', (await page.evaluate(() => JSON.parse(localStorage.getItem('pt:v1:plumbing-pricebook')).labourRate)) === 110 && p3 > p2, `${p2} → ${p3}`);
 
 // ---------- invoice, the GC's bid ----------
+await checkClientCopy({ page, est, trade: 'Plumbing', id: 'plumbing', check });
 await est.getByRole('button', { name: 'Create invoice' }).click();
 await page.waitForSelector('.invoice-modal', { timeout: 3000 }).catch(() => {});
 const inv = await text('.invoice-modal');

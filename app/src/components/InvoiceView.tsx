@@ -1,3 +1,4 @@
+import { LogoSlot } from './Letterhead';
 import { parseNumber } from './NumberBox';
 import { useEscape } from '../useEscape';
 import { useState } from 'react';
@@ -145,7 +146,7 @@ export default function InvoiceView(props: {
         )}
         <div className="invoice-doc">
           <div className="inv-header">
-            <div className="inv-logo-slot">your logo</div>
+            <LogoSlot />
             <div className="inv-from">
               <EditableText
                 className="inv-company"

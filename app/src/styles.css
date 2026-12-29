@@ -2690,14 +2690,106 @@ body {
 .inv-logo-slot {
   width: 90px;
   height: 60px;
+  padding: 4px;
+  background: none;
   border: 1.5px dashed #d2c8b5;
   border-radius: 8px;
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #9a9488;
+  color: #6d6a60;
+  font: inherit;
   font-size: 11px;
   flex: none;
+  cursor: pointer;
+}
+.inv-logo-slot:hover,
+.inv-company-add:hover {
+  color: #1f5b41;
+  border-color: #1f5b41;
+}
+.inv-logo {
+  padding: 0;
+  background: none;
+  border: none;
+  flex: none;
+  cursor: pointer;
+}
+.inv-logo img {
+  display: block;
+  max-width: 190px;
+  max-height: 72px;
+}
+.inv-company-add {
+  align-self: flex-start;
+  padding: 0;
+  background: none;
+  border: none;
+  border-bottom: 1.5px dashed #d2c8b5;
+  color: #6d6a60;
+  cursor: pointer;
+}
+.my-copy-note {
+  margin: 12px 0 0;
+  padding: 7px 12px;
+  border: 1.5px solid #26302b;
+  border-radius: 6px;
+  color: #26302b;
+  font-size: 12.5px;
+  font-weight: 700;
+}
+.client-check:not(:empty)::after {
+  content: 'Only you see this. It doesn’t print.';
+  display: block;
+  margin: -6px 0 12px;
+  color: #6d6a60;
+  font-size: 12px;
+}
+.biz-modal > .pb-sub {
+  margin-left: 0;
+}
+.biz-modal {
+  width: 760px;
+  max-width: calc(100vw - 40px);
+  max-height: calc(100vh - 60px);
+  overflow-y: auto;
+}
+.biz-logo {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin: 10px 0 12px;
+}
+.biz-logo-box {
+  width: 170px;
+  height: 84px;
+  padding: 8px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  /* Paper: the logo is seen as it prints, in dark mode too. */
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: #6d6a60;
+  font-size: 12px;
+}
+.biz-logo-box img {
+  max-width: 100%;
+  max-height: 100%;
+}
+.biz-logo-actions {
+  display: flex;
+  gap: 8px;
+}
+.biz-logo .pb-sub {
+  margin: 6px 0 0;
+}
+.biz-logo-error {
+  margin: 6px 0 0;
+  color: var(--danger, #b3261e);
+  font-size: 12.5px;
 }
 
 .inv-from {
@@ -2932,7 +3024,9 @@ body {
   .prop-flip {
     display: none !important;
   }
+  .client-check,
   .inv-logo-slot,
+  .inv-company-add,
   .prop-empty {
     display: none !important;
   }

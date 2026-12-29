@@ -23,7 +23,7 @@ import ConcreteEstimateView from './views/ConcreteEstimateView';
 const SF_PER_M2 = 1 / 0.09290304; // exact
 
 export function useConcreteTool(host: ToolHost): ToolSession {
-  const { plan, currentProject, quotePages, pageMeasurements, defaultHeightM, deduct, units, business, saveDocPdf, editMeasurement } = host;
+  const { plan, currentProject, quotePages, pageMeasurements, defaultHeightM, deduct, units, saveDocPdf, editMeasurement } = host;
   const rates = useBook({
     tool: 'concrete', key: CONCRETE_BOOK_KEY, load: loadConcretePriceBook, save: saveConcretePriceBook, defaults: CONCRETE_DEFAULTS, groups: GROUPS, standard: STANDARD,
   });
@@ -114,7 +114,6 @@ export function useConcreteTool(host: ToolHost): ToolSession {
     <>
       {prices.gate(estimateOpen, closeEstimate, () => (
         <ConcreteEstimateView
-          business={business}
           projectName={currentProject?.name ?? plan?.name ?? 'project'}
           client={currentProject?.company ?? ''}
           job={jobInfo}
@@ -123,7 +122,9 @@ export function useConcreteTool(host: ToolHost): ToolSession {
           pageLabelOf={host.pageLabelOf}
           onOpenJob={() => setJobOpen({ focusId: null })}
           onOpenRates={openRates}
-          onSavePdf={() => void saveDocPdf('concrete-estimate', 'Estimate')}
+          onSavePdf={(copy) =>
+            void (copy === 'client' ? saveDocPdf('concrete-estimate', 'Client copy') : saveDocPdf('concrete-my-costs', 'Your copy'))
+          }
           onCreateInvoice={() => {
             setEstimateOpen(false);
             host.onCreateInvoice();

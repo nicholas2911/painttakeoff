@@ -1,6 +1,5 @@
-import EstimateDoc, { Warn } from '../../shared/EstimateDoc';
+import EstimateDoc, { Warn, type Copy } from '../../shared/EstimateDoc';
 import { whole } from '../../shared/lines';
-import type { BusinessProfile } from '../../../invoice/business';
 import { ductName, hvacWarnings, SHAPE, type Estimate, type Takeoff } from '../estimate';
 import { groupName, insulName, type HvacJob } from '../job';
 import { sizeWithUnit } from '../size';
@@ -11,7 +10,6 @@ import { sizeWithUnit } from '../size';
  * shop or supplier, flex and pipe, then the material list and the hours.
  */
 export default function HvacEstimateView(props: {
-  business: BusinessProfile;
   projectName: string;
   client: string;
   job: HvacJob;
@@ -20,7 +18,7 @@ export default function HvacEstimateView(props: {
   pageLabelOf(n: number): string;
   onOpenJob(): void;
   onOpenRates(): void;
-  onSavePdf(): void;
+  onSavePdf(copy: Copy): void;
   onCreateInvoice(): void;
   onClose(): void;
 }) {
@@ -41,15 +39,17 @@ export default function HvacEstimateView(props: {
       toolId="hvac"
       scopes={e.scopes}
       totals={e}
-      notes={
+      warnings={
         <>
           {hvacWarnings(t, job).map((w) => (
             <Warn key={w}>{w}</Warn>
           ))}
-          {others.length > 0 && <p className="we-note">Supplied by others, installed by us: {others.join(', ')}.</p>}
-          {!job.balance && e.scopes.length > 0 && <p className="we-note">Testing and balancing isn’t in this price.</p>}
         </>
       }
+      notes={[
+        ...(others.length > 0 ? [`Supplied by others, installed by us: ${others.join(', ')}.`] : []),
+        ...(!job.balance && e.scopes.length > 0 ? ['Testing and balancing isn’t in this price.'] : []),
+      ]}
       emptyText="Nothing to price yet. Use Count to box one diffuser, link it to an item in the Measurements list, then trace the duct with Measure."
       labourNote={job.condition === 'normal' ? undefined : 'Site rates per hour are already slowed for this job’s working conditions.'}
     >

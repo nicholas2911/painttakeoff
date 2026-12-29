@@ -111,6 +111,7 @@ import OpeningPopover from './components/OpeningPopover';
 import HistoryPanel from './components/HistoryPanel';
 import CardActionSheet from './components/CardActionSheet';
 import InvoiceView from './components/InvoiceView';
+import { PaperContext, type Paper } from './invoice/paper';
 import {
   linesCents,
   loadInvoiceDraft,
@@ -119,7 +120,7 @@ import {
   saveInvoiceDraft,
   type InvoiceDraft,
 } from './invoice/invoiceModel';
-import { loadBusiness, saveBusiness, taxNumberLines, taxRowsFor, type BusinessProfile, type Province } from './invoice/business';
+import { invoiceHeader, loadBusiness, saveBusiness, taxRowsFor, type BusinessProfile, type Province } from './invoice/business';
 import TotalsBar from './components/TotalsBar';
 import MeasureMenu from './components/MeasureMenu';
 import JumpToSheet from './components/JumpToSheet';
@@ -3105,6 +3106,22 @@ export default function App() {
     [trade, tradeTool],
   );
 
+  /** Your business, changed from the top of a page. */
+  const onPaperBusiness = useCallback((b: BusinessProfile) => {
+    onBusinessChange(b);
+    // An invoice that's open follows, except what was typed on it by hand.
+    if (!invoiceDraft || !currentProject) return;
+    const was = invoiceHeader(business);
+    const now = invoiceHeader(b);
+    const d = { ...invoiceDraft };
+    for (const k of Object.keys(now) as (keyof typeof now)[]) if ((d[k] ?? '') === (was[k] ?? '')) d[k] = now[k] ?? '';
+    setInvoiceDraft(d);
+    saveInvoiceDraft(currentProject.id, d, tradeTool.id);
+  }, [business, onBusinessChange, currentProject, invoiceDraft, tradeTool]);
+  const paper = useMemo<Paper>(
+    () => ({ business, onBusinessChange: onPaperBusiness, province: jobProvince, onProvince: setJobProvince }),
+    [business, onPaperBusiness, jobProvince, setJobProvince],
+  );
   /** Build an invoice draft from the current quote + project. */
   const startInvoice = useCallback(() => {
     if (!currentProject || trade.jobPrice === null) return;
@@ -3127,10 +3144,7 @@ export default function App() {
       invoiceNumber,
       date: localDay(new Date()),
       dueDate: localDay(due),
-      fromCompany: business.name,
-      fromDetails: [business.address, [business.phone, business.email].filter(Boolean).join(' · ')].filter(Boolean).join('\n'),
-      taxNumber: business.taxNumber,
-      provTaxNumber: taxNumberLines({ ...business, taxNumber: '' })[0],
+      ...invoiceHeader(business),
       billTo: currentProject.company,
       projectName: currentProject.name,
       lines,
@@ -3523,6 +3537,7 @@ export default function App() {
   }
 
   return (
+    <PaperContext.Provider value={paper}>
     <div
       className={`app ${dragging ? 'dragging' : ''} ${isElectron ? 'electron' : ''} ${
         winMaximized ? 'maximized' : ''
@@ -4349,5 +4364,6 @@ export default function App() {
         />
       )}
     </div>
+    </PaperContext.Provider>
   );
 }

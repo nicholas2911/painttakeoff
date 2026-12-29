@@ -29,7 +29,7 @@ const lengthOf = (weeks: number): Length => ({ length: [{ id: 'job', name: 'Job 
 const USUAL_WEEKS = 4;
 
 export function useGcTool(host: ToolHost): ToolSession {
-  const { plan, currentProject, quotePages, pageMeasurements, defaultHeightM, units, business, trades, saveDocPdf } = host;
+  const { plan, currentProject, quotePages, pageMeasurements, defaultHeightM, units, trades, saveDocPdf } = host;
   // The tools in use are fixed for the app's life.
   const toolIds = useMemo(() => trades.map((t) => t.id), []); // eslint-disable-line react-hooks/exhaustive-deps
   const rates = useBook({
@@ -159,7 +159,6 @@ export function useGcTool(host: ToolHost): ToolSession {
       {asking && own.questions(() => setAsking(false), () => setAsking(false))}
       {ready && clientOpen && (
         <ClientBid
-          business={business}
           province={host.jobProvince}
           onProvince={host.onJobProvince}
           projectName={currentProject?.name ?? plan?.name ?? 'project'}

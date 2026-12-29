@@ -1,7 +1,10 @@
+import { useState } from 'react';
+import Letterhead from '../../../components/Letterhead';
 import { priceEach, qtyText, rateText } from '../../shared/lines';
 import { useEscape } from '../../../useEscape';
 import { fmtMoney } from '../../../money';
-import type { BusinessProfile } from '../../../invoice/business';
+import ClientCopy, { MyCopyActions, MyCopyNote } from '../../shared/ClientCopy';
+import type { Copy } from '../../shared/EstimateDoc';
 import { describeCeilingType, describeWallType, type Estimate, type Takeoff } from '../estimate';
 
 const whole = (x: number) => Math.round(x).toLocaleString('en-CA');
@@ -9,47 +12,71 @@ const hrs = (x: number) => `${x.toFixed(1)} hr`;
 
 /**
  * The Walls & Ceilings estimate: price by scope, the walls and ceilings by
- * type, the material list for the supplier and the labour hours. Prints as
- * one document (Save as PDF), for the office or to send with a bid.
+ * type, the material list for the supplier and the labour hours. Your
+ * own copy: the client's opens from here (ClientCopy).
  */
 export default function WallsEstimateView(props: {
-  business: BusinessProfile;
   projectName: string;
   client: string;
   takeoff: Takeoff;
   estimate: Estimate;
   onOpenTypes(): void;
   onOpenRates(): void;
-  onSavePdf(): void;
+  onSavePdf(copy: Copy): void;
   onCreateInvoice(): void;
   onClose(): void;
 }) {
   const { takeoff: t, estimate: e } = props;
+  const [forClient, setForClient] = useState(false);
   useEscape(props.onClose);
-  const today = new Date().toLocaleDateString('en-CA', { year: 'numeric', month: 'long', day: 'numeric' });
   const materials = e.scopes.flatMap((s) => s.materials);
   const labour = e.scopes.flatMap((s) => s.labour);
   const roomsOnly = t.walls.some((q) => q.rooms > 0 && q.runs === 0 && q.type.framing !== 'none');
   const roomsAndWalls = t.walls.some((q) => q.rooms > 0) && t.walls.some((q) => q.runs > 0);
   const empty = e.scopes.length === 0;
 
+  /* Things to check first: on screen only. */
+  const warnings = (
+    <>
+      {(t.unpricedWalls > 0 || t.unpricedCeilings > 0) && (
+        <p className="we-note we-warn">
+          {t.unpricedWalls > 0 && `${t.unpricedWalls} wall${t.unpricedWalls === 1 ? '' : 's'} left out: the project has no wall types. `}
+          {t.unpricedCeilings > 0 && `${t.unpricedCeilings} ceiling${t.unpricedCeilings === 1 ? '' : 's'} left out: the project has no ceiling types. `}
+          Add one with Wall types….
+        </p>
+      )}
+
+      {roomsAndWalls && (
+        <p className="we-note we-warn">
+          This job has both Quick Area rooms and drawn walls. If a room’s own walls are also drawn, its board is
+          counted twice: right-click the room and pick “Walls drawn separately”.
+        </p>
+      )}
+    </>
+  );
+
+  if (forClient && !empty) {
+    return (
+      <ClientCopy
+        trade="Walls & Ceilings"
+        toolId="walls"
+        projectName={props.projectName}
+        client={props.client}
+        lines={e.scopes}
+        price={e.price}
+        warnings={warnings}
+        onSavePdf={() => props.onSavePdf('client')}
+        onBack={() => setForClient(false)}
+      />
+    );
+  }
+
   return (
     <div className="modal-backdrop invoice-backdrop">
       <div className="modal invoice-modal proposal-modal" role="dialog" aria-label="Walls and Ceilings estimate">
         <div className="invoice-doc proposal-doc walls-estimate">
-          <div className="inv-header">
-            <div className="inv-from">
-              <div className="inv-company">{props.business.name || 'Your business name'}</div>
-              {props.business.phone && <div className="inv-from-line">{props.business.phone}</div>}
-            </div>
-            <div className="inv-meta">
-              <div className="inv-title">ESTIMATE</div>
-              <div className="inv-meta-row">
-                <span>Date</span>
-                <span>{today}</span>
-              </div>
-            </div>
-          </div>
+          <Letterhead title="ESTIMATE" short />
+          <MyCopyNote />
 
           <div className="inv-billto">
             <div>
@@ -68,20 +95,7 @@ export default function WallsEstimateView(props: {
             </div>
           </div>
 
-          {(t.unpricedWalls > 0 || t.unpricedCeilings > 0) && (
-            <p className="we-note we-warn">
-              {t.unpricedWalls > 0 && `${t.unpricedWalls} wall${t.unpricedWalls === 1 ? '' : 's'} left out: the project has no wall types. `}
-              {t.unpricedCeilings > 0 && `${t.unpricedCeilings} ceiling${t.unpricedCeilings === 1 ? '' : 's'} left out: the project has no ceiling types. `}
-              Add one with Wall types….
-            </p>
-          )}
-
-          {roomsAndWalls && (
-            <p className="we-note we-warn">
-              This job has both Quick Area rooms and drawn walls. If a room’s own walls are also drawn, its board is
-              counted twice: right-click the room and pick “Walls drawn separately”.
-            </p>
-          )}
+          {warnings}
 
           {empty ? (
             <p className="prop-empty">
@@ -243,12 +257,12 @@ export default function WallsEstimateView(props: {
           <button className="tool" onClick={props.onOpenRates}>
             Rates…
           </button>
-          <button className="tool" disabled={empty} onClick={props.onSavePdf}>
-            Save as PDF
-          </button>
-          <button className="tool go-button" disabled={empty} onClick={props.onCreateInvoice}>
-            Create invoice
-          </button>
+          <MyCopyActions
+            empty={empty}
+            onSavePdf={() => props.onSavePdf('mine')}
+            onClientCopy={() => setForClient(true)}
+            onCreateInvoice={props.onCreateInvoice}
+          />
         </div>
       </div>
     </div>

@@ -24,7 +24,7 @@ import HvacEstimateView from './views/HvacEstimateView';
 const FT_PER_M = 1 / 0.3048; // exact
 
 export function useHvacTool(host: ToolHost): ToolSession {
-  const { plan, currentProject, quotePages, pageMeasurements, defaultHeightM, deduct, units, business, saveDocPdf, editMeasurement } = host;
+  const { plan, currentProject, quotePages, pageMeasurements, defaultHeightM, deduct, units, saveDocPdf, editMeasurement } = host;
   const rates = useBook({
     tool: 'hvac', key: HVAC_BOOK_KEY, load: loadHvacPriceBook, save: saveHvacPriceBook, defaults: HVAC_DEFAULTS, groups: GROUPS, standard: STANDARD,
   });
@@ -129,7 +129,6 @@ export function useHvacTool(host: ToolHost): ToolSession {
     <>
       {prices.gate(estimateOpen, closeEstimate, () => (
         <HvacEstimateView
-          business={business}
           projectName={currentProject?.name ?? plan?.name ?? 'project'}
           client={currentProject?.company ?? ''}
           job={jobInfo}
@@ -138,7 +137,9 @@ export function useHvacTool(host: ToolHost): ToolSession {
           pageLabelOf={host.pageLabelOf}
           onOpenJob={() => setJobOpen({ focusId: null })}
           onOpenRates={openRates}
-          onSavePdf={() => void saveDocPdf('hvac-estimate', 'Estimate')}
+          onSavePdf={(copy) =>
+            void (copy === 'client' ? saveDocPdf('hvac-estimate', 'Client copy') : saveDocPdf('hvac-my-costs', 'Your copy'))
+          }
           onCreateInvoice={() => {
             setEstimateOpen(false);
             host.onCreateInvoice();

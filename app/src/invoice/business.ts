@@ -19,6 +19,8 @@ export interface BusinessProfile {
   /** The province's own number (QST, PST or RST), where there is one. */
   provTaxNumber: string;
   province: Province;
+  /** Your logo as a data: address, or empty. */
+  logo: string;
 }
 
 /** Provinces with their own sales tax, and what they call it. */
@@ -31,6 +33,16 @@ export function taxNumberLines(b: Pick<BusinessProfile, 'taxNumber' | 'provTaxNu
     ...(b.taxNumber ? [`GST/HST no. ${b.taxNumber}`] : []),
     ...(own && b.provTaxNumber ? [`${own} no. ${b.provTaxNumber}`] : []),
   ];
+}
+
+/** The top of an invoice, as it's made from your business. */
+export function invoiceHeader(b: BusinessProfile) {
+  return {
+    fromCompany: b.name,
+    fromDetails: [b.address, [b.phone, b.email].filter(Boolean).join(' · ')].filter(Boolean).join('\n'),
+    taxNumber: b.taxNumber,
+    provTaxNumber: taxNumberLines({ ...b, taxNumber: '' })[0],
+  };
 }
 
 export const PROVINCES: [Province, string][] = [
@@ -109,6 +121,7 @@ export const EMPTY_BUSINESS: BusinessProfile = {
   taxNumber: '',
   provTaxNumber: '',
   province: 'ON',
+  logo: '',
 };
 
 export function loadBusiness(): BusinessProfile {

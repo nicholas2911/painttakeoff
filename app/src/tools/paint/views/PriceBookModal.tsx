@@ -4,16 +4,8 @@ import { useEscape } from '../../../useEscape';
 import { bookAsks } from '../../shared/mine';
 import { GROUPS } from '../asks';
 import { marginFromMarkup, markupFromMargin, type PriceBook } from '../priceBook';
-import { PROV_TAX, PROVINCES, type BusinessProfile, type Province } from '../../../invoice/business';
-
-function Text(props: { label: string; value: string; placeholder?: string; onChange(v: string): void }) {
-  return (
-    <label className="pb-field pb-text">
-      <span>{props.label}</span>
-      <input type="text" value={props.value} placeholder={props.placeholder} onChange={(e) => props.onChange(e.target.value)} />
-    </label>
-  );
-}
+import { BusinessFields } from '../../../components/BusinessModal';
+import type { BusinessProfile } from '../../../invoice/business';
 
 const ASKS = bookAsks(GROUPS).map((a) => a.path);
 
@@ -89,8 +81,6 @@ export default function PriceBookModal(props: {
   onBusinessChange(b: BusinessProfile): void;
   onClose(): void;
 }) {
-  const biz = props.business;
-  const setBiz = (patch: Partial<BusinessProfile>) => props.onBusinessChange({ ...biz, ...patch });
   const b = props.book;
   const set = (patch: Partial<PriceBook>) => props.onChange({ ...b, ...patch });
   const setProd = (patch: Partial<PriceBook['production']>) =>
@@ -111,27 +101,8 @@ export default function PriceBookModal(props: {
 
         <div className="pb-group pb-group-wide pb-business">
           <div className="pb-group-title">Your business</div>
-          <p className="pb-sub">Goes on your invoices and proposals. Your province sets the starting tax lines; a job somewhere else can have its own.</p>
-          <div className="pb-business-grid">
-            <Text label="Business name" value={biz.name} placeholder="Smith Painting Ltd." onChange={(v) => setBiz({ name: v })} />
-            <Text label="GST/HST number" value={biz.taxNumber} placeholder="123456789 RT0001" onChange={(v) => setBiz({ taxNumber: v })} />
-            <Text label="Address" value={biz.address} placeholder="12 Main St, Toronto ON M1M 1M1" onChange={(v) => setBiz({ address: v })} />
-            <label className="pb-field pb-text">
-              <span>Province</span>
-              <select value={biz.province} onChange={(e) => setBiz({ province: e.target.value as Province })}>
-                {PROVINCES.map(([p, name]) => (
-                  <option key={p} value={p}>
-                    {name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <Text label="Phone" value={biz.phone} placeholder="416-555-0100" onChange={(v) => setBiz({ phone: v })} />
-            {PROV_TAX[biz.province] && (
-              <Text label={`${PROV_TAX[biz.province]} number`} value={biz.provTaxNumber} onChange={(v) => setBiz({ provTaxNumber: v })} />
-            )}
-            <Text label="Email" value={biz.email} placeholder="you@yourbusiness.ca" onChange={(v) => setBiz({ email: v })} />
-          </div>
+          <p className="pb-sub">Goes on all your paperwork, for every trade. Your province sets the starting tax lines; a job somewhere else can have its own.</p>
+          <BusinessFields business={props.business} onChange={props.onBusinessChange} />
         </div>
 
         <div className="pb-group pb-group-wide">

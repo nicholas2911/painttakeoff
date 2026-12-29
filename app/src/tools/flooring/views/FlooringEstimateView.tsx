@@ -1,7 +1,10 @@
+import { useState } from 'react';
+import Letterhead from '../../../components/Letterhead';
 import { priceEach, qtyText, rateText } from '../../shared/lines';
 import { useEscape } from '../../../useEscape';
 import { fmtMoney } from '../../../money';
-import type { BusinessProfile } from '../../../invoice/business';
+import ClientCopy, { MyCopyActions, MyCopyNote } from '../../shared/ClientCopy';
+import type { Copy } from '../../shared/EstimateDoc';
 import { describeFloorCode, type Estimate, type Takeoff } from '../estimate';
 
 const whole = (x: number) => Math.round(x).toLocaleString('en-CA');
@@ -11,11 +14,10 @@ const PLACE = { room: 'Room', floor: 'Floor', wall: 'Tile wall' } as const;
 /**
  * The Flooring & Tile estimate: price by scope, the room finish schedule
  * (each area with its finish, size, base and roll layout), the finishes,
- * the material list for the supplier and the labour hours. Prints as one
- * document (Save as PDF).
+ * the material list for the supplier and the labour hours. Your own copy:
+ * the client's opens from here (ClientCopy).
  */
 export default function FlooringEstimateView(props: {
-  business: BusinessProfile;
   projectName: string;
   client: string;
   takeoff: Takeoff;
@@ -23,13 +25,13 @@ export default function FlooringEstimateView(props: {
   pageLabelOf(n: number): string;
   onOpenCodes(): void;
   onOpenRates(): void;
-  onSavePdf(): void;
+  onSavePdf(copy: Copy): void;
   onCreateInvoice(): void;
   onClose(): void;
 }) {
   const { takeoff: t, estimate: e } = props;
+  const [forClient, setForClient] = useState(false);
   useEscape(props.onClose);
-  const today = new Date().toLocaleDateString('en-CA', { year: 'numeric', month: 'long', day: 'numeric' });
   const materials = e.scopes.flatMap((s) => s.materials);
   const labour = e.scopes.flatMap((s) => s.labour);
   const empty = e.scopes.length === 0;
@@ -37,23 +39,53 @@ export default function FlooringEstimateView(props: {
   const anyRoll = t.areas.some((a) => a.roll);
   const unpricedPrices = t.codes.filter((q) => q.code.price <= 0).map((q) => q.code.code);
 
+  /* Things to check first: on screen only. */
+  const warnings = (
+    <>
+      {unpricedPrices.length > 0 && (
+        <p className="we-note we-warn">
+          {unpricedPrices.join(', ')} {unpricedPrices.length === 1 ? 'has' : 'have'} no product price yet: set it in
+          Floor finishes….
+        </p>
+      )}
+      {t.unpriced > 0 && (
+        <p className="we-note we-warn">
+          {t.unpriced} area{t.unpriced === 1 ? '' : 's'} left out: no finish fits (add a floor finish or wall tile in
+          Floor finishes…).
+        </p>
+      )}
+
+      {odd.length > 0 && (
+        <p className="we-note we-warn">
+          {odd.join(', ')}: not a plain rectangle, so the roll may be short. Draw it as two or more rectangles, the way
+          the strips will be laid.
+        </p>
+      )}
+    </>
+  );
+
+  if (forClient && !empty) {
+    return (
+      <ClientCopy
+        trade="Flooring & Tile"
+        toolId="flooring"
+        projectName={props.projectName}
+        client={props.client}
+        lines={e.scopes}
+        price={e.price}
+        warnings={warnings}
+        onSavePdf={() => props.onSavePdf('client')}
+        onBack={() => setForClient(false)}
+      />
+    );
+  }
+
   return (
     <div className="modal-backdrop invoice-backdrop">
       <div className="modal invoice-modal proposal-modal" role="dialog" aria-label="Flooring and Tile estimate">
         <div className="invoice-doc proposal-doc walls-estimate">
-          <div className="inv-header">
-            <div className="inv-from">
-              <div className="inv-company">{props.business.name || 'Your business name'}</div>
-              {props.business.phone && <div className="inv-from-line">{props.business.phone}</div>}
-            </div>
-            <div className="inv-meta">
-              <div className="inv-title">ESTIMATE</div>
-              <div className="inv-meta-row">
-                <span>Date</span>
-                <span>{today}</span>
-              </div>
-            </div>
-          </div>
+          <Letterhead title="ESTIMATE" short />
+          <MyCopyNote />
 
           <div className="inv-billto">
             <div>
@@ -72,25 +104,7 @@ export default function FlooringEstimateView(props: {
             </div>
           </div>
 
-          {unpricedPrices.length > 0 && (
-            <p className="we-note we-warn">
-              {unpricedPrices.join(', ')} {unpricedPrices.length === 1 ? 'has' : 'have'} no product price yet: set it in
-              Floor finishes….
-            </p>
-          )}
-          {t.unpriced > 0 && (
-            <p className="we-note we-warn">
-              {t.unpriced} area{t.unpriced === 1 ? '' : 's'} left out: no finish fits (add a floor finish or wall tile in
-              Floor finishes…).
-            </p>
-          )}
-
-          {odd.length > 0 && (
-            <p className="we-note we-warn">
-              {odd.join(', ')}: not a plain rectangle, so the roll may be short. Draw it as two or more rectangles, the way
-              the strips will be laid.
-            </p>
-          )}
+          {warnings}
 
           {empty ? (
             <p className="prop-empty">
@@ -279,12 +293,12 @@ export default function FlooringEstimateView(props: {
           <button className="tool" onClick={props.onOpenRates}>
             Rates…
           </button>
-          <button className="tool" disabled={empty} onClick={props.onSavePdf}>
-            Save as PDF
-          </button>
-          <button className="tool go-button" disabled={empty} onClick={props.onCreateInvoice}>
-            Create invoice
-          </button>
+          <MyCopyActions
+            empty={empty}
+            onSavePdf={() => props.onSavePdf('mine')}
+            onClientCopy={() => setForClient(true)}
+            onCreateInvoice={props.onCreateInvoice}
+          />
         </div>
       </div>
     </div>
