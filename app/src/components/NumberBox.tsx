@@ -36,6 +36,8 @@ export default function NumberBox(props: {
   title?: string;
   /** Enter in the box (after it saves). */
   onEnter?(): void;
+  /** Can always be emptied again (NaN), whatever is in it. */
+  canEmpty?: boolean;
 }) {
   const show = (v: number) => (Number.isFinite(v) ? (props.format ? props.format(v) : String(v)) : '');
   const [text, setText] = useState<string | null>(null);
@@ -72,7 +74,7 @@ export default function NumberBox(props: {
       onFocus={(e) => {
         setText(show(props.value));
         before.current = props.value;
-        blank.current = Number.isNaN(props.value);
+        blank.current = !!props.canEmpty || Number.isNaN(props.value);
         // Select the number so typing replaces it.
         select.soon(e.currentTarget);
       }}

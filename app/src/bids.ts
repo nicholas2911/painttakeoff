@@ -34,6 +34,15 @@ export function bidAmount(b: BidInfo | undefined): number | null {
   return t.gc ?? (all.length ? Math.round(all.reduce((s, x) => s + x, 0) * 100) / 100 : null);
 }
 
+/** What one trade's work was agreed at, as far as the bid says. A price typed
+ *  on Your bids is for the whole bid: it's this trade's when no other was
+ *  sent, and the General Contractor's when theirs was. */
+export function agreedPrice(b: BidInfo | undefined, toolId: string): number | null {
+  const t = b?.trades ?? {};
+  if (t[toolId] === undefined) return null;
+  return b?.amount !== undefined && (toolId === 'gc' || Object.keys(t).length === 1) ? b.amount : t[toolId];
+}
+
 /** One trade's price went out today. */
 export function sentBid(b: BidInfo | undefined, toolId: string, amount: number, now: number): BidInfo {
   const { amount: _typed, ...rest } = b ?? { status: 'sent' };

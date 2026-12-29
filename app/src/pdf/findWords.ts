@@ -109,7 +109,7 @@ function packed(s: string): { s: string; at: number[] } {
 const letter = (c: string | undefined) => !!c && /[\p{L}\p{N}]/u.test(c);
 
 /** The box around some of a line's letters. */
-function boxOf(line: Line, from: number, to: number): Box {
+export function boxOf(line: Line, from: number, to: number): Box {
   const xs: number[] = [];
   const ys: number[] = [];
   for (const p of line.parts) {

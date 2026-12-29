@@ -32,7 +32,7 @@ async function tour() {
   const parts = [
     ['Your plans', ['plans']], ['Set the scale', ['scale', 'scale-list', 'scale-read']], ['Measure walls, trim and ceilings', ['measure']], ['Quick Area', ['quickarea']],
     ['Doors and windows', ['openings']], ['Count symbols', ['count']], ['Switch trades', ['trades']], ['Your prices and your quote', ['prices', 'main']],
-    ['Send it to your client', ['main']], ['Floors and apartments that repeat', ['edit']], ['Find words and leave notes', ['edit']], ['Your supplier’s prices', ['prices']], ['Keep track of your bids', ['home']],
+    ['Send it to your client', ['main']], ['Floors and apartments that repeat', ['edit']], ['Find words and leave notes', ['edit']], ['Two sheets at once', ['edit']], ['Your supplier’s prices', ['prices']], ['Keep track of your bids', ['home']], ['After you win the job', ['main']],
   ];
   for (const [i, [name, points]] of parts.entries()) {
     const where = await placed(p);
@@ -55,7 +55,7 @@ async function tour() {
   await p.getByRole('button', { name: 'Tutorial', exact: true }).click();
   check('…and next time it starts from the top', (await title(p)) === 'Your plans');
   await p.locator('.tour-where').click();
-  check('the list shows every part, the seen ones ticked', (await p.locator('.tour-list li').count()) === 13 && (await p.locator('.tour-list .price-tick').count()) === 13);
+  check('the list shows every part, the seen ones ticked', (await p.locator('.tour-list li').count()) === 15 && (await p.locator('.tour-list .price-tick').count()) === 15);
   const listed = await p.evaluate(() => { const c = document.querySelector('.tour-card').getBoundingClientRect(); return c.bottom <= innerHeight + 1 && c.top >= 0; });
   check('…and the whole list fits on screen', listed);
   await p.locator('.tour-list button', { hasText: 'Count symbols' }).click();
@@ -110,7 +110,7 @@ async function small() {
   await start(p);
   let n = 0, bad = '';
   for (; (await card(p).count()) && n < 20; n++) { bad ||= (await placed(p)) && `${await title(p)} ${await placed(p)}`; await next(p); }
-  check('one trade, small window: 12 parts (no Switch trades), all on screen', n === 12 && !bad, `${n} ${bad}`);
+  check('one trade, small window: 14 parts (no Switch trades), all on screen', n === 14 && !bad, `${n} ${bad}`);
   await p.getByRole('button', { name: 'Tutorial', exact: true }).click();
   await p.locator('.tour-where').click();
   check('…and the list of them too', !(await placed(p)), await placed(p));
@@ -147,7 +147,7 @@ async function words9() {
     await p.keyboard.press('Escape');
   }
   const priced = seen.map((s) => s.find((x) => /^Your prices and/.test(x)));
-  check('each trade’s price part is named after its own price page', new Set(priced).size >= 2 && seen.every((s, i) => s.length === (i === 3 ? 12 : 13)), JSON.stringify(priced));
+  check('each trade’s price part is named after its own price page', new Set(priced).size >= 2 && seen.every((s, i) => s.length === (i === 3 ? 14 : 15)), JSON.stringify(priced));
   await p.getByRole('button', { name: 'Edit ▾' }).click();
   for (const name of ['Save marked-up plan…', 'Notes and highlights…', 'Floors and units…']) check(`Edit has “${name}”`, await p.getByRole('button', { name, exact: true }).isVisible());
   await p.keyboard.press('Escape');
@@ -169,7 +169,7 @@ async function returning() {
   if (process.env.TOUR_SHOTS) {
     await p.locator('.tour-where').click();
     await p.screenshot({ path: `${process.env.TOUR_SHOTS}/tour-list.png` });
-    for (const [i, name] of ['Send it', 'Floors and', 'Find words', 'Your supplier', 'Keep track'].entries()) {
+    for (const [i, name] of ['Send it', 'Floors and', 'Find words', 'Two sheets', 'Your supplier', 'Keep track', 'After you win'].entries()) {
       if (i) await p.locator('.tour-where').click();
       await p.locator('.tour-list button', { hasText: name }).click();
       await p.locator('.tour-faq summary').first().click();

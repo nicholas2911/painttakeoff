@@ -16,6 +16,8 @@ import { HVAC_PREFIX, asItem, GROUP_COLORS, itemOf, loadJob, newItem, ownSize, p
 import { bySize, sizeKey, type Size } from './size';
 import { HvacMenu, HvacRow, ItemPicker, JobBar } from './views/HvacBits';
 import { useBook, useJobItems, usePrices } from '../shared/prices';
+import { planOf } from '../shared/jobCost';
+import { orderFrom } from '../shared/orderList';
 import { KIT, STANDARD } from './asks';
 import HvacJobModal from './views/HvacJobModal';
 import HvacRatesModal, { GROUPS } from './views/HvacRatesModal';
@@ -175,6 +177,8 @@ export function useHvacTool(host: ToolHost): ToolSession {
     priceFor: (p) => prices.only(estimate(takeoff(p, countedJob, book), countedJob, book).price),
     prices,
     buildInvoiceLines,
+    costPlan: () => (ready ? planOf(job.scopes, job) : null),
+    orderItems: () => (ready ? orderFrom(job.scopes.flatMap((s) => s.materials)) : []),
     rowExtra: (m) => <HvacRow {...bits(m)} />,
     panelExtra: (
       <JobBar job={jobInfo} sizes={sizes} untagged={jobTakeoff.untagged.counts} unsized={jobTakeoff.unsized} onOpen={() => setJobOpen({ focusId: null })} />

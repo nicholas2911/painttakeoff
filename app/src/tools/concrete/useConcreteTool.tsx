@@ -15,6 +15,8 @@ import { CONCRETE_BOOK_KEY, CONCRETE_DEFAULTS, loadConcretePriceBook, saveConcre
 import { CONCRETE_PREFIX, asPad, choiceIn, loadJob, newPad, PAD_COLOR, padOf, saveJob, typeOf, withoutTyped, withType, type ConcreteJob } from './job';
 import { ConcreteMenu, ConcreteRow, JobBar, PadPicker } from './views/ConcreteBits';
 import { useBook, useJobItems, usePrices } from '../shared/prices';
+import { planOf } from '../shared/jobCost';
+import { orderFrom } from '../shared/orderList';
 import { KIT, STANDARD } from './asks';
 import ConcreteJobModal from './views/ConcreteJobModal';
 import ConcreteRatesModal, { GROUPS } from './views/ConcreteRatesModal';
@@ -159,6 +161,8 @@ export function useConcreteTool(host: ToolHost): ToolSession {
     priceFor: (p) => prices.only(estimate(takeoff(p, jobInfo, book), jobInfo, book).price),
     prices,
     buildInvoiceLines,
+    costPlan: () => (ready ? planOf(job.scopes, job) : null),
+    orderItems: () => (ready ? orderFrom(job.scopes.flatMap((s) => s.materials)) : []),
     rowExtra: (m) => <ConcreteRow {...bits(m)} />,
     panelExtra: <JobBar job={jobInfo} untagged={jobTakeoff.untagged.counts} onOpen={() => setJobOpen({ focusId: null })} />,
     sectionNote: (section, rows, all) => {

@@ -13,8 +13,6 @@ export interface CrewTask {
   unit: string;
   hours: number;
 }
-/** Permits, cranes and testing are costs, not things to bring. */
-export const isBrought = (i: CrewItem): boolean => !(i.unit === 'lot' && !/fittings/.test(i.item)) && !/^(Testing and balancing|Concrete pump|Dump fees)/.test(i.item);
 export interface CrewItem {
   item: string;
   qty: number;

@@ -15,6 +15,8 @@ import { NEW_ITEM } from '../shared/CountPicker';
 import { countedElsewhere } from '../shared/counts';
 import { DevicePicker, ElectricalMenu, ElectricalRow, JobBar } from './views/ElectricalBits';
 import { useBook, useJobItems, usePrices } from '../shared/prices';
+import { planOf } from '../shared/jobCost';
+import { orderFrom } from '../shared/orderList';
 import { KIT, STANDARD } from './asks';
 import ElectricalJobModal from './views/ElectricalJobModal';
 import ElectricalRatesModal, { GROUPS } from './views/ElectricalRatesModal';
@@ -162,6 +164,8 @@ export function useElectricalTool(host: ToolHost): ToolSession {
     priceFor: (p) => prices.only(estimate(takeoff(p, jobInfo, book, defaultHeightM), jobInfo, book).price),
     prices,
     buildInvoiceLines,
+    costPlan: () => (ready ? planOf(job.scopes, job) : null),
+    orderItems: () => (ready ? orderFrom(job.scopes.flatMap((s) => s.materials)) : []),
     rowExtra: (m) => <ElectricalRow {...bits(m)} />,
     panelExtra: <JobBar job={jobInfo} untagged={jobTakeoff.untagged.counts} onOpen={() => setJobOpen({ focusId: null })} />,
     sectionNote: (section, rows) => {

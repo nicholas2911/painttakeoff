@@ -93,6 +93,18 @@ export function packText(l: { pails: number; cans: number }): string {
   return [l.pails ? `${l.pails} × 5 gal` : '', l.cans ? `${l.cans} × 1 gal` : ''].filter(Boolean).join(' + ') || '—';
 }
 
+/** The same for an order list: pails and cans on their own lines. */
+export function orderItemsOf(lines: readonly PaintOrderLine[]): { item: string; qty: number; unit: string; key: string }[] {
+  return lines.flatMap((l) => {
+    const what = [l.product, l.colour, l.sheen].filter(Boolean).join(', ');
+    const item = what ? `${what} (${l.label}, ${l.surfaces})` : `${l.label}: paint to be picked`;
+    return [
+      ...(l.pails ? [{ item, qty: l.pails, unit: 'pails (5 gal)', key: `${l.label}|pails` }] : []),
+      ...(l.cans ? [{ item, qty: l.cans, unit: 'cans (1 gal)', key: `${l.label}|cans` }] : []),
+    ];
+  });
+}
+
 /** Plain-text list for the paint store (clipboard). */
 export function paintOrderText(lines: PaintOrderLine[], project: string): string {
   const out = [`Paint order — ${project}`, ''];

@@ -4,6 +4,9 @@ import type { BidInfo } from '../bids';
 import type { ToolPage } from '../tools/types';
 import { EMPTY_BUSINESS, type BusinessProfile, type Province } from './business';
 
+/** Pages that come after the price (components/MorePapers). */
+export type PaperKind = 'order' | 'changes' | 'real';
+
 /** What every printed page needs: who it's from, and where the job is. */
 export interface Paper {
   business: BusinessProfile;
@@ -33,6 +36,9 @@ export interface Paper {
   onUnsent(toolId: string): void;
   /** The supplier price files window. */
   openSuppliers(): void;
+  /** A trade's order list, change orders or real cost, in place of its own
+   *  window. */
+  openPaper(kind: PaperKind, toolId: string): void;
 }
 
 export const PaperContext = createContext<Paper>({
@@ -51,6 +57,7 @@ export const PaperContext = createContext<Paper>({
   fileName: (s, ext) => `${s}.${ext}`,
   showToast: () => {},
   openSuppliers: () => {},
+  openPaper: () => {},
   onSent: () => {},
   onUnsent: () => {},
 });

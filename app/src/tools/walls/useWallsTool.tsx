@@ -25,6 +25,8 @@ import {
 import { WallTypeMenu, WallTypeRow, WallTypesBar } from './views/WallTypeBits';
 import WallTypesModal from './views/WallTypesModal';
 import { useBook, usePrices } from '../shared/prices';
+import { planOf } from '../shared/jobCost';
+import { orderFrom } from '../shared/orderList';
 import { GROUPS } from './asks';
 import WallsPriceBookModal from './views/WallsPriceBookModal';
 import WallsEstimateView from './views/WallsEstimateView';
@@ -185,6 +187,8 @@ export function useWallsTool(host: ToolHost): ToolSession {
     priceFor: (p) => prices.only(estimate(takeoff(p, types, book), book).price),
     prices,
     buildInvoiceLines,
+    costPlan: () => (ready ? planOf(job.scopes, job) : null),
+    orderItems: () => (ready ? orderFrom(job.scopes.flatMap((s) => s.materials)) : []),
     rowExtra,
     panelExtra,
     sectionNote,

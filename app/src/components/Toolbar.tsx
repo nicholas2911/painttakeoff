@@ -76,6 +76,8 @@ interface ToolbarProps {
   onMarkedPlan(): void;
   onAreas(): void;
   onFind(): void;
+  onBeside(): void;
+  besideOpen: boolean;
   onNotes(): void;
   /** Null when no PDF here took over from an older one. */
   onChanges: (() => void) | null;
@@ -304,6 +306,15 @@ export default function Toolbar(props: ToolbarProps) {
                 title="Search the words on every sheet (Ctrl+F)"
               >
                 Find words on the plans…
+              </button>
+              <button
+                onClick={() => {
+                  setMoreOpen(false);
+                  props.onBeside();
+                }}
+                title="The same sheet with nothing drawn on it, or another one, beside the plan (B)"
+              >
+                {props.besideOpen ? 'Close the second sheet' : 'Two sheets side by side'}
               </button>
               <button
                 onClick={() => {

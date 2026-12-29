@@ -100,6 +100,9 @@ interface OverlayProps {
   onNoteOpen?(id: string): void;
   /** Words that were searched for. */
   finds?: { x: number; y: number; w: number; h: number; on: boolean }[];
+  /** Sheet numbers that can be clicked, in Move Around. */
+  links?: { x: number; y: number; w: number; h: number; no: string }[];
+  onLink?(i: number): void;
   scaleAreas?: { id: string; x: number; y: number; w: number; h: number; label: string; color?: string }[];
   /** Scale at a point (a drawing box's, else the page's). */
   pointsPerMeterAt?(p: PagePoint): number | null;
@@ -340,6 +343,28 @@ export default function Overlay(props: OverlayProps) {
       }
     }
 
+    // Sheet numbers that lead somewhere: underlined, like a link.
+    if (mode === 'pan')
+      (props.links ?? []).forEach((l, i) => {
+        const a = { x: l.x, y: l.y };
+        const b = { x: l.x + l.w, y: l.y + l.h };
+        const x0 = Math.min(sx(a), sx(b));
+        const y0 = Math.min(sy(a), sy(b));
+        const w = Math.abs(sx(b) - sx(a));
+        const h = Math.abs(sy(b) - sy(a));
+        if (Math.max(w, h) < 9) return; // too small to read, let alone click
+        if (i === overLink) {
+          ctx.fillStyle = 'rgba(29, 99, 200, 0.18)';
+          ctx.fillRect(x0 - 3, y0 - 2, w + 6, h + 4);
+        }
+        ctx.strokeStyle = 'rgba(29, 99, 200, 0.8)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(x0, y0 + h + 1);
+        ctx.lineTo(x0 + w, y0 + h + 1);
+        ctx.stroke();
+      });
+
     // Drawings at their own scale: dashed box + scale tag.
     for (const a of props.scaleAreas ?? []) {
       const corners = [
@@ -502,6 +527,14 @@ export default function Overlay(props: OverlayProps) {
   const noteAt = (pos: { x: number; y: number }): string | null => noteBoxes.current.filter((b) => pos.x >= b.x && pos.x <= b.x + b.w && pos.y >= b.y && pos.y <= b.y + b.h).pop()?.id ?? null;
   const highlightAt = (p: PagePoint): string | null => props.notes?.filter((n) => n.w && n.h && p.x >= n.x && p.x <= n.x + n.w && p.y >= n.y && p.y <= n.y + n.h).pop()?.id ?? null;
 
+  const [overLink, setOverLink] = useState(-1);
+  const linkAt = (p: PagePoint): number => {
+    const links = mode === 'pan' ? props.links : undefined;
+    if (!links) return -1;
+    const pad = 3 / view.zoom;
+    return links.findIndex((l) => Math.max(l.w, l.h) * view.zoom >= 9 && p.x >= l.x - pad && p.x <= l.x + l.w + pad && p.y >= l.y - pad && p.y <= l.y + l.h + pad);
+  };
+
   const hitTest = (p: PagePoint): string | null => {
     const tol = 7 / view.zoom;
     let best: string | null = null;
@@ -623,6 +656,7 @@ export default function Overlay(props: OverlayProps) {
       props.onPanBy(dx, dy);
       return;
     }
+    if (mode === 'pan') setOverLink(spaceDown ? -1 : linkAt(toPage(pos.x, pos.y)));
     if (mode === 'measure' || mode === 'calibrate' || mode === 'axisCheck' || mode === 'quickArea') {
       const p = toPage(pos.x, pos.y);
       setCursor(p);
@@ -743,6 +777,12 @@ export default function Overlay(props: OverlayProps) {
       }
       const note = noteAt(pos);
       const id = note ? null : hitTest(p);
+      const link = note ? -1 : linkAt(p);
+      // A line drawn over the number still wins; a room around it doesn't.
+      if (link >= 0 && (!id || props.measurements.some((m) => m.id === id && m.kind === 'ceiling'))) {
+        props.onLink?.(link);
+        return;
+      }
       props.onSelect(id);
       const open = note ?? (id || areaHit(p) ? null : highlightAt(p));
       if (open) props.onNoteOpen?.(open);
@@ -775,8 +815,10 @@ export default function Overlay(props: OverlayProps) {
     props.onCancelIntent();
   };
 
-  const cursorStyle =
-    spaceDown || mode === 'pan'
+  const pointed = mode === 'pan' && !spaceDown ? props.links?.[overLink] : undefined;
+  const cursorStyle = pointed
+    ? 'pointer'
+    : spaceDown || mode === 'pan'
       ? 'grab'
       : mode === 'calibrate' ||
           mode === 'axisCheck' ||
@@ -793,10 +835,12 @@ export default function Overlay(props: OverlayProps) {
     <canvas
       ref={canvasRef}
       className="overlay-canvas"
+      title={pointed ? `Go to sheet ${pointed.no}` : undefined}
       style={{ width: size.w, height: size.h, cursor: cursorStyle }}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
+      onPointerLeave={() => setOverLink(-1)}
       onDoubleClick={onDoubleClick}
       // Or the double-click that ends a line selects the words beside the plan.
       onMouseDown={(e) => { if (e.detail > 1) e.preventDefault(); }}

@@ -43,6 +43,8 @@ export interface ViewerHandle {
   pageSize(): { w: number; h: number } | null;
   /** The page that is loaded: after a page change, the last one for a moment. */
   loadedPage(): number;
+  /** Look at a place, as if the user had moved there. */
+  moveTo(v: ViewTransform): void;
   /** A small picture of this page, once all of it is on screen. */
   snapshot(pageNum: number, width: number): string | null;
 }
@@ -108,6 +110,14 @@ interface ViewerProps {
   onNoteMove?(id: string, dx: number, dy: number): void;
   /** A note was clicked, in any mode that picks things. */
   onNoteOpen?(id: string): void;
+  /** Sheet numbers on the drawing that lead to their sheet. */
+  links?: { x: number; y: number; w: number; h: number; no: string }[];
+  onLink?(i: number): void;
+  /** A copy that moves with another viewer: `view` is that one's, and moves
+   *  asked for here go to it, so it never fits or centres itself. */
+  follow?: boolean;
+  /** There's a second sheet beside this one. */
+  split?: boolean;
   /** Words that were searched for. */
   finds?: { x: number; y: number; w: number; h: number; on: boolean }[];
   scaleAreas?: { id: string; x: number; y: number; w: number; h: number; label: string; color?: string }[];
@@ -126,7 +136,7 @@ const MARGIN = 0.35; // extra rendered beyond each visible edge (fraction)
 const OVERPAN = 80; // px the page may be dragged past the container edge
 
 const Viewer = forwardRef<ViewerHandle, ViewerProps>(function Viewer(props, ref) {
-  const { plan, pageNum, view, onViewChange, rotation } = props;
+  const { plan, pageNum, view, onViewChange, rotation, follow } = props;
   const containerRef = useRef<HTMLDivElement>(null);
   const layerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -180,9 +190,9 @@ const Viewer = forwardRef<ViewerHandle, ViewerProps>(function Viewer(props, ref)
     (v: ViewTransform) => {
       // Any user-driven camera change ends the initial fit-page tracking.
       needsFitRef.current = false;
-      onViewChange(clampPan(v));
+      onViewChange(follow ? v : clampPan(v));
     },
-    [onViewChange, clampPan],
+    [onViewChange, clampPan, follow],
   );
 
   const zoomAt = useCallback(
@@ -252,6 +262,7 @@ const Viewer = forwardRef<ViewerHandle, ViewerProps>(function Viewer(props, ref)
       return pageRef.current && dims.w > 0 ? { w: dims.w, h: dims.h } : null;
     },
     loadedPage: () => pageLoaded.current,
+    moveTo: applyView,
     snapshot(page: number, width: number) {
       const r = renderInfo.current;
       const dims = dimsRef.current;
@@ -359,9 +370,9 @@ const Viewer = forwardRef<ViewerHandle, ViewerProps>(function Viewer(props, ref)
       shownKey.current = '';
       setDrawn('');
       pageLoaded.current = 0; // the same page number, but of another plan
-      needsFitRef.current = true;
+      needsFitRef.current = !follow;
     }
-  }, [plan]);
+  }, [plan, follow]);
 
   // Camera placement: fit the whole page on document open; re-center on
   // page switch. needsFitRef stays set until the user moves the camera
@@ -371,7 +382,7 @@ const Viewer = forwardRef<ViewerHandle, ViewerProps>(function Viewer(props, ref)
   const prevRotRef = useRef(rotation);
   const prevDimsRef = useRef({ w: 0, h: 0 });
   useEffect(() => {
-    if (pageDims.w === 0 || size.w === 0) return;
+    if (pageDims.w === 0 || size.w === 0 || follow) return;
     if (plan && needsFitRef.current) {
       prevPageRef.current = pageNum;
       prevRotRef.current = rotation;
@@ -407,6 +418,29 @@ const Viewer = forwardRef<ViewerHandle, ViewerProps>(function Viewer(props, ref)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [plan, pageNum, rotation, pageDims, size]);
+
+  // A second sheet opened or closed beside this one: a page that was all in
+  // view still is, and otherwise the middle of the view stays the middle.
+  const resized = useRef(false);
+  const wasSplit = useRef(props.split);
+  const wasSize = useRef(size);
+  useEffect(() => {
+    if (wasSplit.current !== props.split) resized.current = true;
+    wasSplit.current = props.split;
+  }, [props.split]);
+  useEffect(() => {
+    const was = wasSize.current;
+    wasSize.current = size;
+    if (!resized.current || was.w === size.w || was.w === 0) return;
+    resized.current = false;
+    if (needsFitRef.current || pageDims.w === 0) return; // it's being fitted anyway
+    const v = viewRef.current;
+    // Or nearly all: the bars above grow a little as a job is worked on.
+    if (pageDims.w * v.zoom <= was.w * 1.15 && pageDims.h * v.zoom <= size.h * 1.15) {
+      const zoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Math.min((size.w - 24) / pageDims.w, (size.h - 24) / pageDims.h)));
+      onViewChange({ zoom, panX: (size.w - pageDims.w * zoom) / 2, panY: (size.h - pageDims.h * zoom) / 2 });
+    } else onViewChange(clampPan({ ...v, panX: v.panX + (size.w - was.w) / 2 }));
+  }, [size, pageDims, onViewChange, clampPan]);
 
   // ---------- CSS transform (cheap, runs on every pan/zoom) ----------
   useEffect(() => {
@@ -703,6 +737,8 @@ const Viewer = forwardRef<ViewerHandle, ViewerProps>(function Viewer(props, ref)
           onNoteMove={props.onNoteMove}
           onNoteOpen={props.onNoteOpen}
           finds={props.finds}
+          links={props.links}
+          onLink={props.onLink}
           scaleAreas={props.scaleAreas}
           pointsPerMeterAt={props.pointsPerMeterAt}
           onScaleAreaBox={props.onScaleAreaBox}

@@ -27,10 +27,12 @@ export default function Letterhead(props: {
   title: string;
   /** Name and phone only (your own copy, the crew's). */
   short?: boolean;
+  /** Its own date; today when left out. */
+  date?: string;
 }) {
   const { business: b } = usePaper();
   const [open, setOpen] = useState(false);
-  const today = new Date().toLocaleDateString('en-CA', { year: 'numeric', month: 'long', day: 'numeric' });
+  const today = props.date || new Date().toLocaleDateString('en-CA', { year: 'numeric', month: 'long', day: 'numeric' });
   return (
     <div className="inv-header">
       <LogoSlot />

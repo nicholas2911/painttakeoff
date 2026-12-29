@@ -110,28 +110,71 @@ export async function readProjectFile(f: Blob): Promise<ProjectFile> {
 /** Write an imported project in as a new project (its own id, and its own
  *  measurements: a project here made from the same PDF isn't touched). */
 export async function applyProjectImport(file: ProjectFile, id: string): Promise<ProjectMeta> {
-  const oldId = file.project.id;
-  const oldPrint = file.project.fingerprint;
-  const here = loadProjects();
-  const fingerprint = here.some((p) => p.fingerprint === oldPrint) ? `p-${newId()}` : oldPrint;
+  const names = new Set(loadProjects().map((p) => p.name));
+  let name = file.project.name || 'Imported project';
+  if (names.has(name)) name = `${name} (imported)`;
+  const pdfs = [{ key: file.project.files?.[0]?.key ?? file.project.id, bytes: () => fromBase64(file.pdf) }, ...(file.more ?? []).map((m) => ({ key: m.key, bytes: () => fromBase64(m.pdf) }))];
+  return writeProject({ ...file.project, name }, pdfs, file.data ?? {}, id, 'There isn’t enough room to open that backup. Delete old projects from Home, then try again.');
+}
+
+/** Rows about how one job went. A copy is a new job: it starts without them. */
+const HOW_IT_WENT = new Set(['held', 'invoices', 'changeorders', 'realcost', 'orderlist', 'changes']);
+
+/** "Smith house (copy)", then "(copy 2)". */
+export function copyName(name: string, taken: ReadonlySet<string>): string {
+  const base = name.replace(/ \(copy(?: \d+)?\)$/, '');
+  for (let n = 1; ; n++) {
+    const next = `${base} (copy${n > 1 ? ` ${n}` : ''})`;
+    if (!taken.has(next)) return next;
+  }
+}
+
+/** The same job again: its plans, measurements and settings, with a life of
+ *  its own. Not sent, not won, and at today's prices. */
+export async function copyProject(p: ProjectMeta): Promise<ProjectMeta> {
+  // Without the old versions: they are only there to compare with.
+  const files = filesOf(p).map(({ was: _was, ...f }) => f);
+  const pdfs = files.map((f) => ({
+    key: f.key,
+    bytes: async () => {
+      const b = await loadPdfBytes(f.key);
+      if (!b) throw new Error('The plan PDF for this project is missing.');
+      return b;
+    },
+  }));
+  await readThumbs([p.id]).catch(() => {});
+  const data = Object.fromEntries(projectKeys(p).filter((k) => !HOW_IT_WENT.has(k.split(':')[2])).map((k) => [k, localStorage.getItem(k) ?? '']));
+  const { bid: _bid, openedAt: _opened, ...job } = p;
+  const now = Date.now();
+  // A PDF kept under a name of its own gets a new one: two projects never share a file.
+  const fresh = new Map(files.map((f) => [f.key, f.key === p.id ? p.id : `${f.key}-${newId()}`]));
+  const id = newId();
+  return writeProject(
+    { ...job, name: copyName(p.name, new Set(loadProjects().map((x) => x.name))), files: files.map((f) => ({ ...f, key: fresh.get(f.key)! })), createdAt: now, thumbDataUrl: knownThumbs().get(p.id) ?? p.thumbDataUrl },
+    pdfs.map((x) => ({ ...x, key: fresh.get(x.key)! })), data, id, 'There isn’t enough room to copy that job. Delete old projects from Home, then try again.',
+  );
+}
+
+/** Save a project from somewhere else under a new id, with everything in
+ *  `data` renamed to match. All of it or none. */
+async function writeProject(from: ProjectMeta, bytes: { key: string; bytes(): ArrayBuffer | Promise<ArrayBuffer> }[], data: Record<string, string>, id: string, noRoom: string): Promise<ProjectMeta> {
+  const oldId = from.id;
+  const oldPrint = from.fingerprint;
+  const fingerprint = loadProjects().some((p) => p.fingerprint === oldPrint) ? `p-${newId()}` : oldPrint;
   const renamed = (key: string) =>
     key
       .split(':')
       .map((part) => (part === oldId ? id : part === oldPrint ? fingerprint : part))
       .join(':');
-  const names = new Set(here.map((p) => p.name));
-  let name = file.project.name || 'Imported project';
-  if (names.has(name)) name = `${name} (imported)`;
   // Older backups carry the picture in the project; it lives elsewhere now.
-  const { thumbDataUrl, ...project } = file.project;
+  const { thumbDataUrl, ...project } = from;
   const files = project.files?.map((f) => ({ ...f, key: renamed(f.key) }));
-  const meta: ProjectMeta = { ...project, id, name, fingerprint, files, modifiedAt: Date.now() };
-  const pdfs: [string, string][] = [[files?.[0]?.key ?? id, file.pdf], ...(file.more ?? []).map((m): [string, string] => [renamed(m.key), m.pdf])];
-  // All of it or none.
+  const meta: ProjectMeta = { ...project, id, fingerprint, files, modifiedAt: Date.now() };
+  const pdfs = bytes.map((b) => ({ ...b, key: renamed(b.key) }));
   const written: string[] = [];
   try {
-    for (const [key, pdf] of pdfs) await savePdfBytes(key, fromBase64(pdf));
-    for (const [k, v] of Object.entries(file.data ?? {})) {
+    for (const pdf of pdfs) await savePdfBytes(pdf.key, await pdf.bytes());
+    for (const [k, v] of Object.entries(data)) {
       if (!k.startsWith('pt:v1:') || typeof v !== 'string') continue;
       const key = renamed(k);
       // Only this project's own rows, whatever else the file may hold.
@@ -141,10 +184,11 @@ export async function applyProjectImport(file: ProjectFile, id: string): Promise
       localStorage.setItem(key, v);
     }
     if (!saveProjects([meta, ...loadProjects()])) throw new Error('full');
-  } catch {
+  } catch (err) {
     for (const key of written) localStorage.removeItem(key);
-    for (const [key] of pdfs) await deletePdfBytes(key).catch(() => {});
-    throw new Error('There isn’t enough room to open that backup. Delete old projects from Home, then try again.');
+    for (const { key } of pdfs) await deletePdfBytes(key).catch(() => {});
+    if (err instanceof Error && /is missing/.test(err.message)) throw err;
+    throw new Error(noRoom);
   }
   if (thumbDataUrl) await saveThumbs([[id, thumbDataUrl]]).catch(() => {});
   return meta;

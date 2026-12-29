@@ -14,7 +14,8 @@ import { totalsParts, type TotalsBarNumbers } from '../../components/TotalsBar';
 import { localDay } from '../../dates';
 import { loadPaintCodes, paintCodeOf, savePaintCodes, withPaintCode, type PaintCode } from './paintCodes';
 import { PaintCodeMenu, PaintCodeRow, PaintCodesBar, takesPaintCode } from './views/PaintCodeBits';
-import { paintOrder } from './materials';
+import { orderItemsOf, paintOrder } from './materials';
+import { costPlanOf } from './costPlan';
 import { loadProposal, saveProposal, scopeLines, taxPhrase, unitPrices, type ProposalDraft } from './proposal';
 import { loadWorkOrderNotes, saveWorkOrderNotes, workOrder } from './workOrder';
 import { loadPriceBook, ONTARIO_DEFAULTS, PAINT_BOOK_KEY, savePriceBook, type PriceBook } from './priceBook';
@@ -528,6 +529,8 @@ export function usePaintTool(host: ToolHost): ToolSession {
       ),
     prices,
     buildInvoiceLines,
+    costPlan: () => (ready ? costPlanOf(quote, addOnsPriced, effectivePriceBook) : null),
+    orderItems: () => (ready ? orderItemsOf(paintOrderLines) : []),
     rowExtra,
     panelExtra,
     sectionNote,

@@ -8,7 +8,9 @@ import { usePaper } from '../../invoice/paper';
 import { itemsFor } from '../../measure/choices';
 import { TOOLS } from '../registry';
 import ClientCopy from './ClientCopy';
-import CrewSheet, { isBrought } from './CrewSheet';
+import CrewSheet from './CrewSheet';
+import { isBrought } from './brought';
+import MorePapers from '../../components/MorePapers';
 import { estimateSheets, saveWorkbook } from './excel';
 import { amount, mergeMaterials, type Scope, type Totals, priceEach, qtyText, rateText } from './lines';
 
@@ -260,6 +262,7 @@ export default function EstimateDoc(props: {
           <button className="tool" disabled={empty} title="What to do, where, and what to bring. No prices." onClick={() => setSheet('crew')}>
             Crew sheet…
           </button>
+          <MorePapers toolId={props.toolId} disabled={empty} order />
           <button className="tool" disabled={empty} onClick={props.onCreateInvoice}>
             Create invoice
           </button>

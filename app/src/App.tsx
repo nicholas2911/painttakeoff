@@ -108,7 +108,7 @@ import { COUNT_ALIKE_MAX, COUNT_DEFAULT_STEP, COUNT_STEPS, CountSheet, countSymb
 import { readRoomPlan } from './pdf/wallPicture';
 import { followCount } from './measure/foundCounts';
 import OpeningPopover from './components/OpeningPopover';
-import { keepsPrices, sentBid, unsentBid, type BidInfo } from './bids';
+import { agreedPrice, keepsPrices, sentBid, unsentBid, type BidInfo } from './bids';
 import BidsPage from './components/BidsPage';
 import { heldPrices, holdPrices, releasePrices } from './tools/shared/held';
 import { areaPrices, loadAreas, NO_AREAS, partsOf, repeated, saveAreas, timesOf, type AreaPrices, type Areas } from './areas';
@@ -121,14 +121,23 @@ import { turnPoint } from './measure/drawMarks';
 import FindCard from './components/FindCard';
 import type { Hit } from './pdf/findWords';
 import AreasModal from './components/AreasModal';
+import OrderList from './components/OrderList';
+import ChangeOrders from './components/ChangeOrders';
+import RealCost from './components/RealCost';
+import { approved, changeName, changePrice, loadChanges } from './tools/shared/changeOrders';
+import { loadRealCost } from './tools/shared/jobCost';
 import UnitBoxCard from './components/UnitBoxCard';
 import SupplierPrices from './components/SupplierPrices';
 import MarkedPlanModal from './components/MarkedPlanModal';
 import { markedPlanPdf } from './pdf/markedPlan';
 import HistoryPanel from './components/HistoryPanel';
 import CardActionSheet from './components/CardActionSheet';
+import SidePane, { type Beside } from './components/SidePane';
+import { BackChip, CountedSheet } from './components/SheetJump';
+import { useSheetLinks } from './pdf/useSheetLinks';
+import { sheetKey, type SheetLink } from './pdf/sheetLinks';
 import InvoiceView from './components/InvoiceView';
-import { PaperContext, type Paper } from './invoice/paper';
+import { PaperContext, type Paper, type PaperKind } from './invoice/paper';
 import {
   linesCents,
   loadInvoiceDraft,
@@ -180,6 +189,7 @@ const firstChoiceOf = (id: string): MeasureChoice =>
 import {
   PROJECT_EXT,
   applyProjectImport,
+  copyProject,
   downloadBlob,
   exportProject,
   projectFileName,
@@ -617,6 +627,23 @@ export default function App() {
         showToast(`Saved a backup of “${p.name}”. Open it on any computer with Open a backup on Home.`);
       } catch (err) {
         showToast(err instanceof Error ? err.message : 'Couldn’t back up that project.');
+      }
+    },
+    [showToast],
+  );
+  const copying = useRef(false);
+  const copyJob = useCallback(
+    async (p: ProjectMeta) => {
+      if (copying.current) return; // one at a time: a big plan takes a moment
+      copying.current = true;
+      try {
+        const meta = await copyProject(p);
+        setProjects(loadProjects());
+        showToast(`Made “${meta.name}”. It uses your prices as they are now.`);
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : 'Couldn’t copy that job.');
+      } finally {
+        copying.current = false;
       }
     },
     [showToast],
@@ -2806,6 +2833,11 @@ export default function App() {
     const own = t.rollsUp ? parts : parts.map((p) => ({ ...p, page: { ...p.page, items: itemsFor(t, p.page.items) } }));
     return areaPrices(own, total, (pages) => sessions[i].priceFor(pages));
   };
+  const closeMainRef = useRef<(toolId: string) => void>(() => {});
+  closeMainRef.current = (toolId) => sessions[ON_TOOLS.findIndex((t) => t.id === toolId)]?.closeMain();
+  /** A trade's order list, change orders or real cost. `direct`: opened from
+   *  the bids page, not from the trade's own window. */
+  const [paperOpen, setPaperOpen] = useState<{ kind: PaperKind; toolId: string; projectId: string; direct?: boolean } | null>(null);
   const areaPricesRef = useRef(areaPricesOf);
   areaPricesRef.current = areaPricesOf;
   const tabIndex = Math.max(0, ON_TOOLS.findIndex((t) => t.id === toolTab));
@@ -2961,6 +2993,9 @@ export default function App() {
           break;
         case 'End':
           if (plan) pageOffset(10000);
+          break;
+        case 'b':
+          if (plan) setBeside((b) => (b === null ? 'same' : null));
           break;
         case 'g':
           // preventDefault: the G must not land in the box that opens.
@@ -3395,12 +3430,83 @@ export default function App() {
     setSelectedId(null);
   }, []);
 
+  // ---------- a second sheet, and sheet numbers that lead to their sheet ----------
+  const [wantBeside, setBeside] = useState<Beside | null>(null);
+  // A sheet taken out of the job since isn't there to show.
+  const beside = typeof wantBeside === 'number' && !findPages.includes(wantBeside) ? null : wantBeside;
+  useEffect(() => {
+    if (beside === null) setBeside(null);
+  }, [beside]);
+  const nameOfPage = useCallback((n: number) => pagePropsMap[n]?.label ?? '', [pagePropsMap]);
+  const sheetLinks = useSheetLinks(plan, pageNum, nameOfPage);
+  const [asking, setAsking] = useState<SheetLink | null>(null);
+  /** Picking the page for a number that was counted wrong. */
+  const [pickFor, setPickFor] = useState<string | null>(null);
+  /** Where a click on a sheet number came from. */
+  const [cameFrom, setCameFrom] = useState<{ page: number; view: ViewTransform; to: number; picked?: string } | null>(null);
+  useEffect(() => {
+    setBeside(null);
+    setAsking(null);
+    setPickFor(null);
+    setCameFrom(null);
+  }, [currentProject?.id]);
+  // Gone somewhere else since: "back" would be a surprise.
+  useEffect(() => setCameFrom((c) => (c && c.to !== pageNum ? null : c)), [pageNum]);
+  const planRuns = useMemo(() => plan?.files.map(pagesOf) ?? [], [plan]);
+  const followLink = (to: number, no?: string) => {
+    setAsking(null);
+    setPickFor(null);
+    if (to === pageNum) return;
+    if (!findPages.includes(to)) {
+      showToast('That sheet is in the PDF, but not one you picked for this job. Click Pages to add it.');
+      return;
+    }
+    // A number the user pointed at themselves can be pointed at again.
+    const picked = no !== undefined && sheetLinks.told[to] !== undefined && sheetKey(sheetLinks.told[to]) === sheetKey(no) ? no : undefined;
+    const from = { page: pageNum, view, to, picked };
+    gotoPageDirect(to);
+    setCameFrom(from);
+  };
+  const goBack = (keep: boolean) => {
+    if (!cameFrom) return;
+    const { page, view: was, to } = cameFrom;
+    setCameFrom(null);
+    gotoPageDirect(page);
+    if (keep) setBeside(to);
+    const me = goingRef.current;
+    let tries = 0;
+    const look = () => {
+      if (me !== goingRef.current) return;
+      if (viewerRef.current?.loadedPage() === page) requestAnimationFrame(() => requestAnimationFrame(() => {
+        if (me !== goingRef.current) return;
+        // Half the room now: the whole sheet, rather than a corner of it.
+        if (keep) viewerRef.current?.fitPage();
+        else viewerRef.current?.moveTo(was);
+      }));
+      else if (tries++ < 200) setTimeout(look, 25);
+    };
+    look();
+  };
+
   // ---------- card actions + invoice ----------
   const openProjectWithQuote = useCallback(
     async (id: string) => {
       if (await openProject(id)) trade.openMain();
     },
     [openProject],
+  );
+
+  /** From the bids page: a job's real cost, in the trade it was sent for
+   *  when none is named. */
+  const openRealCost = useCallback(
+    async (id: string, toolId?: string) => {
+      const sent = Object.keys(loadProjects().find((p) => p.id === id)?.bid?.trades ?? {});
+      const tool = toolId ?? TOOLS.find((t) => loadRealCost(t.id, id))?.id ?? (sent.includes('gc') ? 'gc' : sent[0]) ?? tradeTool.id;
+      if (!(await openProject(id))) return;
+      if (ON_TOOLS.some((t) => t.id === tool)) switchToolTab(tool);
+      setPaperOpen({ kind: 'real', toolId: tool, projectId: id, direct: true });
+    },
+    [openProject, tradeTool, switchToolTab],
   );
 
   const saveProjectEdit = useCallback(
@@ -3417,6 +3523,13 @@ export default function App() {
     [editingProject, showToast],
   );
 
+  /** To tell whether they've changed since: their words and prices. */
+  const changesMark = (lines: InvoiceDraft['lines']) => (lines.length ? JSON.stringify(lines.map((l) => [l.change, l.description, linesCents([l])])) : '');
+  /** The approved change orders, as lines on the open trade's invoice. */
+  const changeLines = useCallback(
+    (): InvoiceDraft['lines'] => (currentProject ? approved(loadChanges(tradeTool.id, currentProject.id)).map((c) => ({ description: changeName(c), qty: '', amount: changePrice(c), own: true, change: c.id })) : []),
+    [currentProject, tradeTool],
+  );
   /** Does a saved invoice still match the quote it was made from? */
   const invoiceIsStale = useCallback(
     (d: InvoiceDraft) => {
@@ -3425,11 +3538,12 @@ export default function App() {
       const now = linesCents(trade.buildInvoiceLines());
       return (
         now !== (d.quoteCents ?? linesCents(d.lines)) ||
+        changesMark(changeLines()) !== (d.changesFrom ?? '') ||
         (d.province !== undefined && d.province !== jobProvince) ||
         !!d.taxExempt !== !!trade.taxExempt
       );
     },
-    [trade, jobProvince],
+    [trade, jobProvince, changeLines],
   );
   /** The tax part of an invoice for where the job is. */
   const invoiceTaxes = useCallback(
@@ -3470,6 +3584,12 @@ export default function App() {
       fileName: (suffix, ext) => `${fileBase(currentProject?.name)}-${suffix}-${localDay(new Date())}.${ext}`,
       showToast,
       openSuppliers: () => setSuppliersOpen(true),
+      openPaper: (kind, toolId) => {
+        if (!currentProject) return;
+        // In place of the trade's own window: only one page prints at a time.
+        closeMainRef.current(toolId);
+        setPaperOpen({ kind, toolId, projectId: currentProject.id });
+      },
       bid: currentProject?.bid,
       onSent: (toolId, amount) => {
         if (!currentProject) return;
@@ -3504,8 +3624,9 @@ export default function App() {
       ...invoiceHeader(business),
       billTo: currentProject.company,
       projectName: currentProject.name,
-      lines,
+      lines: [...lines, ...changeLines()],
       quoteCents: linesCents(lines),
+      changesFrom: changesMark(changeLines()),
       ...invoiceTaxes(jobProvince),
       notes: 'Payment due within 30 days. Thank you for your business!',
       subtotalOverride: null,
@@ -3513,7 +3634,7 @@ export default function App() {
     };
     setInvoiceDraft(draft);
     saveInvoiceDraft(currentProject.id, draft, tradeTool.id);
-  }, [currentProject, trade, tradeTool, business, jobProvince, invoiceTaxes]);
+  }, [currentProject, trade, tradeTool, business, jobProvince, invoiceTaxes, changeLines]);
   startInvoiceRef.current = startInvoice;
 
   const saveInvoicePdf = useCallback(async () => {
@@ -4032,6 +4153,8 @@ export default function App() {
         onMarkedPlan={() => setMarkedOpen(true)}
         onAreas={() => setAreasOpen(true)}
         onFind={() => setFindAsked((n) => (n ?? 0) + 1)}
+        onBeside={() => setBeside((b) => (b === null ? 'same' : null))}
+        besideOpen={beside !== null}
         onNotes={() => changeMode('note')}
         onChanges={(() => {
           const f = plan?.files.find((x) => x.was);
@@ -4081,6 +4204,7 @@ export default function App() {
       {plan && stepBar}
       {tradeBar}
       {plan && (
+      <div className="plan-row">
       <div className="viewer-wrap">
         <Viewer
           ref={viewerRef}
@@ -4144,6 +4268,13 @@ export default function App() {
           onNoteMove={(id, dx, dy) => writeNotes(pageNum, pageNotes.map((n) => (n.id === id ? { ...n, x: n.x + dx, y: n.y + dy } : n)))}
           onNoteOpen={setNoteOpen}
           finds={finds}
+          links={scratchActive ? undefined : sheetLinks.links}
+          onLink={(i) => {
+            const link = sheetLinks.links[i];
+            if (link?.counted) setAsking(link);
+            else if (link) followLink(link.page, link.no);
+          }}
+          split={beside !== null}
           scaleAreas={planBoxes}
           pointsPerMeterAt={(p) => (scale ? pointsPerMeterAt(scale, p) : null)}
           onScaleAreaBox={handleScaleAreaBox}
@@ -4151,6 +4282,12 @@ export default function App() {
           finishSignal={finishSignal}
           chainUndoSignal={chainUndoSignal}
         />
+        {cameFrom && cameFrom.to === pageNum && findPages.includes(cameFrom.page) && (
+          <BackChip from={pageLabelOf(cameFrom.page)} beside={beside === null} picked={cameFrom.picked} onPickAgain={() => {
+            setPickFor(cameFrom.picked ?? null);
+            goBack(false);
+          }} onBack={() => goBack(false)} onBeside={() => goBack(true)} onClose={() => setCameFrom(null)} />
+        )}
         {plan && mode === 'note' && (
           <NotesCard
             notes={notes}
@@ -4384,6 +4521,25 @@ export default function App() {
           />
         )}
       </div>
+      {beside !== null && (
+        <SidePane
+          plan={plan}
+          pageNum={pageNum}
+          what={beside}
+          pages={findPages}
+          labelOf={pageLabelOf}
+          rotationOf={(n) => pageRotation(pagePropsMap, n)}
+          view={view}
+          onMove={(v) => viewerRef.current?.moveTo(v)}
+          dark={theme === 'dark'}
+          spaceDown={spaceDown}
+          viewLocked={viewLocked}
+          onLockedNudge={onLockedNudge}
+          onWhat={setBeside}
+          onClose={() => setBeside(null)}
+        />
+      )}
+      </div>
       )}
       {historyOpen && (
         <HistoryPanel
@@ -4432,7 +4588,7 @@ export default function App() {
       )}
       {!plan && !welcomeOpen && homePage === 'tools' && <ToolsPage onBack={() => setHomePage('home')} />}
       {!plan && !welcomeOpen && homePage === 'activity' && <ActivityPage onBack={() => setHomePage('home')} />}
-      {!plan && !welcomeOpen && homePage === 'bids' && <BidsPage projects={homeProjects} onBid={setBid} onOpen={(id) => void openProject(id)} onBack={() => setHomePage('home')} />}
+      {!plan && !welcomeOpen && homePage === 'bids' && <BidsPage projects={homeProjects} onBid={setBid} onOpen={(id) => void openProject(id)} onRealCost={(id, tool) => void openRealCost(id, tool)} showToast={showToast} onBack={() => setHomePage('home')} />}
       {!plan && !welcomeOpen && homePage === 'home' && (
         <Dashboard
           onOpenSuppliers={() => setSuppliersOpen(true)}
@@ -4627,11 +4783,44 @@ export default function App() {
           doc={plan.doc}
           pages={panelPages.map((p) => ({ pageNum: p.pageNum, label: p.label, count: p.items.length }))}
           current={pageNum}
-          onGo={(n) => {
+          runs={planRuns}
+          nameOf={nameOfPage}
+          told={sheetLinks.told}
+          onGo={(n, counted) => {
             setJumpOpen(false);
             gotoPageDirect(n);
+            if (counted) showToast(`This should be ${counted}, counted from the sheets around it. Its own number can’t be read.`);
           }}
           onClose={() => setJumpOpen(false)}
+        />
+      )}
+      {plan && asking && (
+        <CountedSheet
+          link={asking}
+          from={pageLabelOf(asking.counted!.page)}
+          to={pageLabelOf(asking.page)}
+          onYes={() => followLink(asking.page)}
+          onPick={() => {
+            setPickFor(asking.no);
+            setAsking(null);
+          }}
+          onClose={() => setAsking(null)}
+        />
+      )}
+      {plan && pickFor && (
+        <JumpToSheet
+          title={`Which one is ${pickFor}?`}
+          doc={plan.doc}
+          pages={panelPages.map((p) => ({ pageNum: p.pageNum, label: p.label, count: p.items.length }))}
+          current={pageNum}
+          runs={planRuns}
+          nameOf={nameOfPage}
+          told={sheetLinks.told}
+          onGo={(n) => {
+            sheetLinks.tell(pickFor, n);
+            followLink(n);
+          }}
+          onClose={() => setPickFor(null)}
         />
       )}
       {copyOpen && (
@@ -4813,6 +5002,29 @@ export default function App() {
           onClose={() => setSuppliersOpen(false)}
         />
       )}
+      {plan && paperOpen && currentProject?.id === paperOpen.projectId &&
+        (() => {
+          const i = ON_TOOLS.findIndex((t) => t.id === paperOpen.toolId);
+          const s: ToolSession | undefined = sessions[i];
+          const tool = TOOLS.find((t) => t.id === paperOpen.toolId)!;
+          const agreed = agreedPrice(currentProject.bid, tool.id);
+          const price = agreed ?? s?.jobPrice ?? loadRealCost(tool.id, currentProject.id)?.plan.price ?? 0;
+          const page = {
+            trade: tool.name,
+            toolId: tool.id,
+            projectName: currentProject.name,
+            client: currentProject.company,
+            backLabel: paperOpen.direct ? 'Close' : tool.id === 'paint' ? 'Back to the quote' : tool.id === 'gc' ? 'Back to the bid' : 'Back to my copy',
+            onBack: () => {
+              setPaperOpen(null);
+              if (!paperOpen.direct) s?.openMain();
+            },
+          };
+          if (paperOpen.kind === 'order')
+            return <OrderList {...page} items={s?.orderItems() ?? []} note={tool.id === 'paint' ? 'Tape, plastic, caulk and filler aren’t on the list: your price has them as a share of the paint. Add what you need.' : undefined} />;
+          if (paperOpen.kind === 'changes') return <ChangeOrders {...page} price={price} taxExempt={!!s?.taxExempt} />;
+          return <RealCost {...page} agreed={agreed} plan={s?.costPlan() ?? null} />;
+        })()}
       {plan && areasOpen && (
         <AreasModal
           areas={areas}
@@ -4847,6 +5059,10 @@ export default function App() {
             void openProjectWithQuote(cardAction.id);
             setCardAction(null);
           }}
+          onCopy={() => {
+            void copyJob(cardAction);
+            setCardAction(null);
+          }}
           onBackup={() => {
             void backupProject(cardAction);
             setCardAction(null);
@@ -4879,8 +5095,9 @@ export default function App() {
             const lines = trade.buildInvoiceLines();
             const d = {
               ...invoiceDraft,
-              lines: [...lines, ...invoiceDraft.lines.filter((l) => l.own)],
+              lines: [...lines, ...changeLines(), ...invoiceDraft.lines.filter((l) => l.own && !l.change)],
               quoteCents: linesCents(lines),
+              changesFrom: changesMark(changeLines()),
               subtotalOverride: null,
               totalOverride: null,
               // Tax lines changed by hand stay, unless the job moved.

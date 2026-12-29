@@ -2,12 +2,21 @@ import { useEffect, useMemo, useState } from 'react';
 import { ModalShell } from './Modals';
 import type { PlanDoc } from '../pdf/pdfDocument';
 import { sheetOf } from '../pdf/sheetNumbers';
+import { sameSize, sheetMap } from '../pdf/sheetLinks';
+import { numbersOf } from '../pdf/useSheetLinks';
 
 interface Props {
   doc: PlanDoc;
   pages: { pageNum: number; label: string; count: number }[];
   current: number;
-  onGo(pageNum: number): void;
+  /** The pages of each PDF, in order, and what the user called some. */
+  runs: number[][];
+  nameOf(page: number): string;
+  told: Record<string, string>;
+  /** Looking for this one: a number that led nowhere. */
+  title?: string;
+  /** `counted`: the number it went by, when that was only counted. */
+  onGo(pageNum: number, counted?: string): void;
   onClose(): void;
 }
 
@@ -17,36 +26,49 @@ export default function JumpToSheet(props: Props) {
   const [pick, setPick] = useState(0);
   // Sheet numbers off the title blocks, so "A2.01" works without naming it.
   const [nos, setNos] = useState<Record<number, string>>({});
-  const { doc } = props;
-  const nums = props.pages.map((p) => p.pageNum).join();
+  const [sizes, setSizes] = useState<Map<number, { w: number; h: number }> | null>(null); // once all are read
+  const { doc, runs, nameOf, told } = props;
+  const nums = [...new Set([...props.pages.map((p) => p.pageNum), ...runs.flat()])].join();
   useEffect(() => {
     let on = true;
     void (async () => {
+      const seen = new Map<number, { w: number; h: number }>();
       for (const n of nums.split(',').map(Number)) {
         if (!on) return;
-        const no = await sheetOf(doc, n).then((s) => s.no, () => null);
+        const s = await sheetOf(doc, n).catch(() => null);
+        if (s) seen.set(n, s);
+        const no = s?.no;
         if (on && no) setNos((m) => ({ ...m, [n]: no }));
       }
+      if (on) setSizes(seen);
     })();
     return () => {
       on = false;
     };
   }, [doc, nums]);
+  // The ones that can't be read, counted from the ones that can.
+  const counted = useMemo(() => {
+    if (!sizes) return new Map<number, string>();
+    const all = runs.flat();
+    return sheetMap(runs, numbersOf(all, new Map(Object.entries(nos).map(([n, no]) => [Number(n), no])), nameOf, told), sameSize(sizes)).guessed;
+  }, [sizes, runs, nos, nameOf, told]);
   const matches = useMemo(() => {
     const t = q.trim().toLowerCase();
     if (!t) return props.pages;
-    const no = (p: { pageNum: number }) => (nos[p.pageNum] ?? '').toLowerCase();
+    const no = (p: { pageNum: number }) => (nos[p.pageNum] ?? told[p.pageNum] ?? '').toLowerCase();
+    const maybe = (p: { pageNum: number }) => (counted.get(p.pageNum) ?? '').toLowerCase().startsWith(t);
     const exact = props.pages.filter((p) => String(p.pageNum) === t || p.label.toLowerCase() === t || no(p) === t);
     const starts = props.pages.filter((p) => !exact.includes(p) && (p.label.toLowerCase().startsWith(t) || no(p).startsWith(t)));
     const has = props.pages.filter(
-      (p) => !exact.includes(p) && !starts.includes(p) && (p.label.toLowerCase().includes(t) || String(p.pageNum).startsWith(t)),
+      (p) => !exact.includes(p) && !starts.includes(p) && (p.label.toLowerCase().includes(t) || String(p.pageNum).startsWith(t) || maybe(p)),
     );
     return [...exact, ...starts, ...has];
-  }, [q, props.pages, nos]);
+  }, [q, props.pages, nos, told, counted]);
+  const go = (n: number) => props.onGo(n, q.trim() ? counted.get(n) : undefined);
   const sel = Math.min(pick, Math.max(0, matches.length - 1));
 
   return (
-    <ModalShell title="Go to sheet" onCancel={props.onClose}>
+    <ModalShell title={props.title ?? 'Go to sheet'} onCancel={props.onClose}>
       <input
         className="np-input jump-input"
         autoFocus
@@ -64,7 +86,7 @@ export default function JumpToSheet(props: Props) {
             e.preventDefault();
             setPick(Math.max(0, sel - 1));
           } else if (e.key === 'Enter' && matches[sel]) {
-            props.onGo(matches[sel].pageNum);
+            go(matches[sel].pageNum);
           }
         }}
       />
@@ -77,11 +99,17 @@ export default function JumpToSheet(props: Props) {
             aria-selected={i === sel}
             className={`jump-row ${i === sel ? 'sel' : ''} ${p.pageNum === props.current ? 'here' : ''}`}
             onMouseEnter={() => setPick(i)}
-            onClick={() => props.onGo(p.pageNum)}
+            onClick={() => go(p.pageNum)}
           >
             <span className="jump-label">
               {p.label}
-              {nos[p.pageNum] && !p.label.toUpperCase().includes(nos[p.pageNum]) && <em className="jump-no"> {nos[p.pageNum]}</em>}
+              {(nos[p.pageNum] ?? told[p.pageNum]) && !p.label.toUpperCase().includes(nos[p.pageNum] ?? told[p.pageNum]) && <em className="jump-no"> {nos[p.pageNum] ?? told[p.pageNum]}</em>}
+              {counted.get(p.pageNum) && (
+                <em className="jump-no" title="Its number can’t be read. This is counted from the sheets around it.">
+                  {' '}
+                  {counted.get(p.pageNum)}?
+                </em>
+              )}
             </span>
             <span className="jump-meta">
               {p.pageNum === props.current ? 'you are here · ' : ''}

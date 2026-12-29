@@ -24,6 +24,8 @@ import {
 import { FloorCodeMenu, FloorCodeRow, FloorCodesBar } from './views/FloorCodeBits';
 import FloorCodesModal from './views/FloorCodesModal';
 import { useBook, useJobItems, usePrices } from '../shared/prices';
+import { planOf } from '../shared/jobCost';
+import { orderFrom } from '../shared/orderList';
 import { GROUPS, KIT, type FloorJob } from './asks';
 import FlooringPriceBookModal from './views/FlooringPriceBookModal';
 import FlooringEstimateView from './views/FlooringEstimateView';
@@ -169,6 +171,8 @@ export function useFlooringTool(host: ToolHost): ToolSession {
     priceFor: (p) => prices.only(estimate(takeoff(p, codes, book, stairs), book).price),
     prices,
     buildInvoiceLines,
+    costPlan: () => (ready ? planOf(job.scopes, job) : null),
+    orderItems: () => (ready ? orderFrom(job.scopes.flatMap((s) => s.materials)) : []),
     rowExtra,
     panelExtra,
     sectionNote,

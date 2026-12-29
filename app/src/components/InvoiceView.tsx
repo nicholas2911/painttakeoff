@@ -138,7 +138,7 @@ export default function InvoiceView(props: {
       <div className="modal invoice-modal">
         {props.stale && props.onRebuild && (
           <div className="invoice-stale">
-            <span>The quote or its sales tax has changed since this invoice was made.</span>
+            <span>The quote, its approved changes or its sales tax has changed since this invoice was made.</span>
             <button className="tool" onClick={props.onRebuild}>
               Update from quote
             </button>

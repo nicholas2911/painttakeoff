@@ -97,7 +97,7 @@ export async function checkClientCopy({ page, est, trade, id, check }) {
   const bring = await crew.locator('table[aria-label="What to bring"] tbody tr').evaluateAll((rows) => rows.map((r) => [r.cells[0].textContent.replace(/^☐ /, ''), r.cells[1].textContent]));
   const left = items.filter((x) => !bring.some((r) => r.includes(x)));
   // Costs, not things: they have no place on a list of what to bring.
-  const NOT_BROUGHT = /permit|inspection|testing|concrete pump|dump fees|small-load|delivery|rental|crane|scaffold|slack|other costs/i;
+  const NOT_BROUGHT = /permit|inspection|testing|concrete pump|dump fees|small-load|delivery|rental|crane|scaffold|slack|winter handling|other costs/i;
   check('…the hours and what to bring match your copy', Math.abs(planned - hours) < 0.11 * 10 && left.every((x) => NOT_BROUGHT.test(x)) && bring.length + left.length === items.length && !bring.some((r) => NOT_BROUGHT.test(r.join(' '))), `${planned} vs ${hours.toFixed(1)}; ${bring.length} of ${items.length}, without: ${left.join(', ') || 'nothing'}`);
   await page.keyboard.press('Escape');
   await page.waitForTimeout(200);

@@ -6,6 +6,8 @@
  * Phase 1 grows this one piece at a time, as Paint moves behind it; see
  * TOOLBOX-PLAN.md for the full shape it is heading to.
  */
+import type { CostPlan } from './shared/jobCost';
+import type { OrderItem } from './shared/orderList';
 import type { ReactNode } from 'react';
 import type { PaintChoice } from './paint/choices';
 import type { FlooringChoice } from './flooring/choices';
@@ -217,6 +219,11 @@ export interface ToolSession {
   prices: Pick<Prices, 'needs' | 'basicsMissing' | 'basics' | 'buys' | 'takePrices'>;
   /** Invoice lines for the job as it stands; none without a price. */
   buildInvoiceLines(): InvoiceLine[];
+  /** What the job is priced to cost, to put the real cost next to; null
+   *  without a price. */
+  costPlan(): CostPlan | null;
+  /** What to order from a supplier: no prices in it. */
+  orderItems(): OrderItem[];
   /** The owner pays no sales tax on this job. */
   taxExempt?: boolean;
   /** Its bits in the measurement list and right-click menu. */

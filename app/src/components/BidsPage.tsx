@@ -2,6 +2,10 @@ import { useState } from 'react';
 import { BID_STATUSES, bidAmount, bidTotals, CALL_AFTER_DAYS, daysUntil, dueText, waitedDays, withStatus, type BidInfo, type BidStatus } from '../bids';
 import { fmtMoney } from '../money';
 import type { ProjectMeta } from '../pdf/projectStore';
+import { TOOLS } from '../tools/registry';
+import { approvedTotal, loadChanges } from '../tools/shared/changeOrders';
+import { signed } from './ChangeOrders';
+import FinishedJobs from './FinishedJobs';
 import { parseNumber } from './NumberBox';
 
 const day = (t: number) => new Date(t).toLocaleDateString('en-CA', { month: 'short', day: 'numeric', ...(new Date(t).getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }) });
@@ -65,6 +69,9 @@ function Due(props: { label: string; value: string; onChange(v: string): void })
   );
 }
 
+/** Approved change orders, in every trade. */
+const changesOf = (p: ProjectMeta) => TOOLS.reduce((s, t) => s + approvedTotal(loadChanges(t.id, p.id)), 0);
+
 const GROUPS: { status: BidStatus; title: string; none: string }[] = [
   { status: 'working', title: 'Working on', none: 'Nothing being worked on.' },
   { status: 'sent', title: 'Waiting for an answer', none: 'Nothing sent yet. “Mark as sent” on a client copy puts it here, with its price.' },
@@ -74,7 +81,7 @@ const GROUPS: { status: BidStatus; title: string; none: string }[] = [
 ];
 
 /** What's due, what's waiting, what was won and lost. */
-export default function BidsPage(props: { projects: ProjectMeta[]; onBid(id: string, change: (b: BidInfo | undefined) => BidInfo): void; onOpen(id: string): void; onBack(): void }) {
+export default function BidsPage(props: { projects: ProjectMeta[]; onBid(id: string, change: (b: BidInfo | undefined) => BidInfo): void; onOpen(id: string): void; onRealCost(id: string, toolId?: string): void; showToast(m: string): void; onBack(): void }) {
   const now = Date.now();
   const [query, setQuery] = useState('');
   const t = bidTotals(props.projects.map((p) => p.bid), now);
@@ -188,6 +195,7 @@ export default function BidsPage(props: { projects: ProjectMeta[]; onBid(id: str
                       </td>
                       <td>
                         <Amount label={`Price of ${p.name}`} value={bidAmount(b)} onChange={(amount) => change(p, { amount })} />
+                        {g.status === 'won' && changesOf(p) !== 0 && <span className="activity-sub">{signed(changesOf(p))} in approved changes</span>}
                       </td>
                       <td>
                         {g.status === 'working' && b?.due && <BidChip bid={b} now={now} />}
@@ -198,6 +206,11 @@ export default function BidsPage(props: { projects: ProjectMeta[]; onBid(id: str
                           </>
                         )}
                         {(b?.status === 'won' || b?.status === 'lost') && day(b.answeredOn ?? b.sentOn ?? now)}
+                        {g.status === 'won' && (
+                          <button className="unit-switch bid-real" title="After the job: type what it really cost, next to what you priced" onClick={() => props.onRealCost(p.id)}>
+                            Real cost…
+                          </button>
+                        )}
                       </td>
                     </tr>
                   );
@@ -226,6 +239,7 @@ export default function BidsPage(props: { projects: ProjectMeta[]; onBid(id: str
             </section>
           );
         })}
+        {!q && <FinishedJobs projects={props.projects} onOpen={props.onRealCost} showToast={props.showToast} />}
         {q && list.length === 0 && <p className="activity-none">Nothing matches “{query}”.</p>}
         <p className="tools-note">
           A bid keeps the prices it was sent with, so changing your prices later doesn’t change it. Back to “Working on it” uses today’s prices again. Won and lost start over each January; the lists keep everything.

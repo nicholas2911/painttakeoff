@@ -3170,6 +3170,7 @@ body {
   border-color: var(--border);
   background: var(--bg-panel);
 }
+.finished-table .bid-name,
 .bids-table .bid-name {
   padding: 0;
   border: 0;
@@ -3180,6 +3181,7 @@ body {
   text-align: left;
   cursor: pointer;
 }
+.finished-table .bid-name:hover,
 .bids-table .bid-name:hover {
   color: var(--accent);
   text-decoration: underline;
@@ -6611,4 +6613,229 @@ input.price-empty::placeholder {
 .movable.moving * {
   cursor: grabbing !important;
   user-select: none;
+}
+
+/* ---------- order list, change orders, real cost ---------- */
+.print-only {
+  display: none;
+}
+@media print {
+  .print-only {
+    display: inline !important;
+  }
+}
+.more-papers {
+  display: inline-block;
+}
+.more-papers .fit-menu {
+  top: auto;
+  bottom: calc(100% + 6px);
+  white-space: nowrap;
+}
+.paper-number {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+/* On a page that's white in dark mode too: its own ink. */
+.paper-box {
+  width: 92px;
+  padding: 3px 6px;
+  border: 1px solid #cfc6b4;
+  border-radius: 4px;
+  background: #fff;
+  color: #26302b;
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+}
+.paper-number .paper-box {
+  text-align: right;
+}
+.paper-box::placeholder {
+  color: #8a867a;
+}
+.paper-box:focus {
+  outline: none;
+  border-color: #1f5c45;
+  background: #e7efe9;
+}
+.paper-text {
+  width: 100%;
+  max-width: 190px;
+}
+.paper-text.wide {
+  max-width: none;
+}
+.invoice-doc select {
+  padding: 3px 4px;
+  border: 1px solid #cfc6b4;
+  border-radius: 4px;
+  background: #fff;
+  color: #26302b;
+  font: inherit;
+}
+.invoice-doc .we-dim,
+.invoice-doc .we-note {
+  color: #6d6a60;
+}
+.order-off td {
+  color: #8a867a;
+  text-decoration: line-through;
+}
+.order-blank {
+  width: 90px;
+}
+.change-mine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 18px;
+  margin: 14px 0;
+  padding: 10px 14px;
+  border: 1.5px dashed #cfc6b4;
+  border-radius: 8px;
+  font-size: 13px;
+}
+.change-mine > span {
+  flex-basis: 100%;
+  color: #6d6a60;
+}
+.change-price {
+  display: inline-flex;
+  gap: 6px;
+}
+.change-open {
+  margin: 0;
+  text-align: left;
+}
+.real-cost {
+  width: 900px;
+}
+.cost-table .unit-switch {
+  margin: 0 0 0 8px;
+}
+.cost-part td:first-child {
+  padding-left: 20px;
+}
+.cost-over {
+  color: #b5352f;
+}
+.cost-under {
+  color: #1f5c45;
+}
+.cost-bills td {
+  padding: 6px 4px;
+}
+.cost-bills .paper-number .paper-box {
+  width: 74px;
+}
+.cost-bills select {
+  max-width: 130px;
+}
+.bid-real {
+  display: block;
+  margin: 2px 0 0;
+}
+.activity-table.finished-table th:nth-last-child(-n + 2) {
+  width: auto;
+}
+.finished-trend {
+  margin: 10px 0 0;
+}
+.finished-table ~ .tool {
+  margin-top: 14px;
+}
+.change-table th:first-child {
+  width: 48%;
+}
+@media print {
+  .paper-box {
+    padding: 0;
+    border: none;
+    background: none;
+  }
+  .paper-box::placeholder {
+    color: transparent;
+  }
+  .order-table td {
+    border-bottom: 1px solid #e4ddcf;
+  }
+}
+
+/* ---------- two sheets side by side, sheet links ---------- */
+.plan-row {
+  position: relative;
+  flex: 1;
+  display: flex;
+  min-height: 0;
+  overflow: hidden;
+}
+.plan-row > .viewer-wrap {
+  min-width: 0;
+}
+.side-pane {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  border-left: 3px solid var(--accent);
+}
+.side-bar {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  max-width: calc(100% - 20px);
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  padding: 5px;
+  background: var(--bg-raised);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.18);
+  z-index: 5;
+}
+.side-bar select {
+  min-width: 0;
+  max-width: 260px;
+}
+.side-dot {
+  display: none;
+  position: absolute;
+  left: -9px;
+  top: -9px;
+  width: 18px;
+  height: 18px;
+  border: 2px solid #d35400;
+  border-radius: 50%;
+  background: rgba(211, 84, 0, 0.15);
+  pointer-events: none;
+  z-index: 4;
+}
+.back-chip {
+  position: absolute;
+  left: 12px;
+  bottom: 14px;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  padding: 6px;
+  background: var(--bg-raised);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.18);
+  z-index: 6;
+}
+.back-x {
+  border: 0;
+  background: none;
+  color: inherit;
+  font-size: 18px;
+  padding: 2px 8px;
+  cursor: pointer;
+}
+/* This paper is white in dark mode too. */
+.real-cost .cost-table .unit-switch,
+.real-cost .we-note .unit-switch {
+  color: #1f5c46;
 }

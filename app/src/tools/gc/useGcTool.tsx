@@ -242,6 +242,10 @@ export function useGcTool(host: ToolHost): ToolSession {
     priceFor: (p) => (ready ? priceBid(bid, quantities(p), trades.map((t) => ({ ...t, price: t.price === null ? null : t.priceFor(p) })), book).price : null),
     prices,
     buildInvoiceLines,
+    // Contingency, overhead and profit are what's left over.
+    costPlan: () => (ready && priced.lines.length ? { price: priced.price, lines: priced.lines.map((l) => ({ id: l.id, name: l.name, cost: l.cost })) } : null),
+    // Each trade orders its own.
+    orderItems: () => [],
     taxExempt: bid.taxExempt,
     rowExtra: () => null,
     panelExtra: null,

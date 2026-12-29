@@ -33,7 +33,7 @@ await page.locator('.dash-menu').first().click();
 await page.waitForSelector('.action-sheet');
 const actions = await page.locator('.action-big').allTextContents();
 console.log('  actions:', actions.join(' | '));
-check('5 actions (with Back up)', actions.length === 5 && actions.some((a) => /Back up/.test(a)));
+check('6 actions (with Copy and Back up)', actions.length === 6 && actions.some((a) => /Back up/.test(a)) && actions.some((a) => /Copy this job/.test(a)));
 check('action labels', ['Open project', 'Go to quote', 'Edit details', 'Delete project'].every((a) => actions.some((t) => t.includes(a))));
 await page.screenshot({ path: 'card-actions.png' });
 

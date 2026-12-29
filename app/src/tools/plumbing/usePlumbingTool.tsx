@@ -14,6 +14,8 @@ import { PLUMBING_BOOK_KEY, loadPlumbingPriceBook, PLUMBING_DEFAULTS, savePlumbi
 import { PLUMBING_PREFIX, asFixture, fixtureOf, GROUP_COLORS, loadJob, newFixture, pipeFor, runKindOf, saveJob, tagsOf, countedOnly, withoutTyped, withPlumbing, type TagPatch } from './job';
 import { FixturePicker, JobBar, PlumbingMenu, PlumbingRow } from './views/PlumbingBits';
 import { useBook, useJobItems, usePrices } from '../shared/prices';
+import { planOf } from '../shared/jobCost';
+import { orderFrom } from '../shared/orderList';
 import { KIT, STANDARD } from './asks';
 import PlumbingJobModal from './views/PlumbingJobModal';
 import PlumbingRatesModal, { GROUPS } from './views/PlumbingRatesModal';
@@ -162,6 +164,8 @@ export function usePlumbingTool(host: ToolHost): ToolSession {
     priceFor: (p) => prices.only(estimate(takeoff(p, countedJob, defaultHeightM), countedJob, book).price),
     prices,
     buildInvoiceLines,
+    costPlan: () => (ready ? planOf(job.scopes, job) : null),
+    orderItems: () => (ready ? orderFrom(job.scopes.flatMap((s) => s.materials)) : []),
     rowExtra: (m) => <PlumbingRow {...bits(m)} />,
     panelExtra: <JobBar job={jobInfo} untagged={jobTakeoff.untagged.counts} onOpen={() => setJobOpen({ focusId: null })} />,
     sectionNote: (section, rows) => {

@@ -1,3 +1,4 @@
+import MorePapers from '../../../components/MorePapers';
 import { usePaper } from '../../../invoice/paper';
 import { showPercent } from '../../../measure/units';
 import { parseNumber } from '../../../components/NumberBox';
@@ -622,6 +623,7 @@ export default function QuoteView(props: {
               Work order
             </button>
           )}
+          <MorePapers toolId="paint" disabled={grandTotalPrice <= 0} order />
           <button className="tool" onClick={props.onCreateProposal}>
             Client proposal
           </button>

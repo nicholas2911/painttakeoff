@@ -11,6 +11,8 @@ export interface InvoiceLine {
   amount: number; // CAD
   /** Added by hand: stays when the invoice is updated from the quote. */
   own?: true;
+  /** An approved change order's line (its id): follows the change order. */
+  change?: string;
 }
 
 export interface TaxRow {
@@ -38,6 +40,8 @@ export interface InvoiceDraft {
    *  change there makes the invoice out of date, not a line of your own.
    *  Absent before 0.12.1. */
   quoteCents?: number;
+  /** The same for its approved change orders. */
+  changesFrom?: string;
   /** The client: who the invoice is billed to. */
   billTo?: string;
   projectName: string;

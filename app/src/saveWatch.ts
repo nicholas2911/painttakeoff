@@ -59,4 +59,10 @@ export function installSaveWatch(): void {
     toDisk();
     emit({ at: Date.now(), failedAt: failed.size ? state.failedAt : 0 });
   };
+  // A row that's taken away (a copy that didn't fit) isn't waiting any more.
+  const drop = Storage.prototype.removeItem;
+  Storage.prototype.removeItem = function (this: Storage, key: string) {
+    drop.call(this, key);
+    if (this === window.localStorage && failed.delete(key) && !failed.size) emit({ ...state, failedAt: 0 });
+  };
 }

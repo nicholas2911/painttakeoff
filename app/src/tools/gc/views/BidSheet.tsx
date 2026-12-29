@@ -1,3 +1,4 @@
+import MorePapers from '../../../components/MorePapers';
 import { usePaper } from '../../../invoice/paper';
 import { Fragment, useState, type ReactNode } from 'react';
 import NumberBox from '../../../components/NumberBox';
@@ -629,6 +630,7 @@ export default function BidSheet(props: {
           <button className="tool" disabled={!props.onOpenCrew} title="Your own work on this job, with no prices" onClick={props.onOpenCrew}>
             Crew sheet…
           </button>
+          <MorePapers toolId="gc" disabled={!ready || p.price <= 0} />
           <button className="tool" disabled={!ready || p.price <= 0} onClick={props.onCreateInvoice}>
             Create invoice
           </button>

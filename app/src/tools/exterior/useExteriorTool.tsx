@@ -15,6 +15,8 @@ import { EXTERIOR_BOOK_KEY, EXTERIOR_DEFAULTS, loadExteriorPriceBook, saveExteri
 import { EXTERIOR_PREFIX, loadJob, productIdOf, productUseOf, saveJob, takesPitch, withExterior, withoutReport } from './job';
 import { ExteriorMenu, ExteriorRow, JobBar } from './views/ExteriorBits';
 import { useBook, useJobItems, usePrices } from '../shared/prices';
+import { planOf } from '../shared/jobCost';
+import { orderFrom } from '../shared/orderList';
 import { KIT, STANDARD } from './asks';
 import ExteriorJobModal from './views/ExteriorJobModal';
 import ExteriorRatesModal, { GROUPS } from './views/ExteriorRatesModal';
@@ -200,6 +202,8 @@ export function useExteriorTool(host: ToolHost): ToolSession {
     priceFor: (p) => prices.only(estimate(takeoff(p, jobInfo, book), jobInfo, book).price),
     prices,
     buildInvoiceLines,
+    costPlan: () => (ready ? planOf(job.scopes, job) : null),
+    orderItems: () => (ready ? orderFrom(job.scopes.flatMap((s) => s.materials)) : []),
     rowExtra,
     panelExtra,
     sectionNote,
