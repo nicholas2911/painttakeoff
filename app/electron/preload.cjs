@@ -71,7 +71,8 @@ contextBridge.exposeInMainWorld('painttakeoff', {
   flushSaves() {
     ipcRenderer.send('flush-saves');
   },
-  /** Print the current view (invoice) to a PDF in Downloads. Returns the path. */
+  /** Save the page that's open as a PDF, where the user picks. Returns the
+   *  path, or null if they cancelled. */
   printPdf(fileName) {
     return ipcRenderer.invoke('print-pdf', fileName);
   },

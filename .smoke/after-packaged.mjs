@@ -16,6 +16,8 @@ const errors = [];
 async function start() {
   const app = await electron.launch({ executablePath: exe, args: [`--user-data-dir=${path.resolve(dir, 'data')}`] });
   await app.evaluate(({ app: a, session }, to) => { a.setPath('downloads', to); session.defaultSession.on('will-download', (_e, item) => item.setSavePath(`${to}/${item.getFilename()}`)); }, out);
+  // The “where to save” window for PDFs, answered here: `pick` is a folder, or null to cancel.
+  await app.evaluate(({ dialog }, to) => { globalThis.pick = to; globalThis.offered = []; dialog.showSaveDialog = async (_w, o) => { globalThis.offered.push(o.defaultPath); return globalThis.pick ? { canceled: false, filePath: `${globalThis.pick}/${o.defaultPath.split(/[\\/]/).pop()}` } : { canceled: true, filePath: '' }; }; }, out);
   const page = await app.firstWindow();
   page.setDefaultTimeout(12000);
   page.on('pageerror', (e) => errors.push(e.message));
@@ -75,8 +77,43 @@ const real = page.locator('[aria-label="Walls & Ceilings real cost"]');
 await fill(real.getByLabel('Real cost of Materials'), 543.21);
 await fill(real.getByLabel('Hours worked'), 9);
 await pdf(real, /cost.*\.pdf$/i, ['543.21', 'My copy'], 'real cost');
+// ---- the user picks where ----
+const pickFolder = (to) => app.evaluate((_, x) => { globalThis.pick = x; globalThis.offered = []; }, to);
+const offered = () => app.evaluate(() => globalThis.offered);
+const other = path.join(out, 'My jobs');
+fs.mkdirSync(other);
+await pickFolder(other);
+await real.getByRole('button', { name: 'Save as PDF' }).click();
+check('a folder of my own: it goes there', await until(() => fs.readdirSync(other).length === 1));
+await page.locator('.toast', { hasText: 'My jobs' }).waitFor();
+await pickFolder(null);
+await page.waitForTimeout(4500); // the last message goes away
+const had = fs.readdirSync(other).length + fs.readdirSync(out).length;
+await real.getByRole('button', { name: 'Save as PDF' }).click();
+await page.waitForTimeout(1200);
+check('the next one starts in the same folder', (await offered()).length === 1 && (await offered())[0].startsWith(other), String(await offered()));
+check('cancel: nothing saved, and nothing said about it', fs.readdirSync(other).length + fs.readdirSync(out).length === had && !/saved to|Couldn/.test((await page.locator('.toast').allTextContents()).join()), (await page.locator('.toast').allTextContents()).join());
+await pickFolder(path.join(out, 'not there'));
+await real.getByRole('button', { name: 'Save as PDF' }).click();
+await page.locator('.toast', { hasText: 'Couldn’t save the PDF' }).waitFor();
+check('a place it can’t write to: it says so', true);
+await pickFolder(out);
 await real.getByRole('button', { name: 'Excel' }).click();
 check('…and an Excel file', await until(() => has(/cost.*\.xlsx$/i)), fs.readdirSync(out).join());
+// ---- an invoice, cancelled and then saved ----
+await page.keyboard.press('Escape');
+await est.getByRole('button', { name: 'Create invoice' }).click();
+await page.locator('.inv-totals').waitFor();
+const used = () => page.evaluate(() => JSON.stringify(Object.entries(localStorage).filter(([k]) => /invoice-?(no|number|counter|seq)|business/i.test(k)).sort()));
+const before = await used();
+await pickFolder(null);
+await page.getByRole('button', { name: 'Save as PDF' }).click();
+await page.waitForTimeout(1000);
+const no = async () => (await page.locator('.invoice-doc').innerText()) + (await page.locator('.invoice-doc input').evaluateAll((x) => x.map((i) => i.value).join(' ')));
+check('cancel an invoice: no file, and it keeps its number', !has(/-invoice-/i) && (await used()) === before && /INV-0001/.test(await no()));
+await pickFolder(out);
+await page.getByRole('button', { name: 'Save as PDF' }).click();
+check('…then save it: the same number', (await until(() => has(/-invoice-INV-0001\.pdf$/i))) && (await used()) === before, fs.readdirSync(out).join());
 await page.waitForTimeout(1500); // written to disk
 await app.close();
 

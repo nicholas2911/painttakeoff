@@ -624,7 +624,7 @@ export default function App() {
       try {
         const blob = await exportProject(p);
         downloadBlob(blob, projectFileName(p));
-        showToast(`Saved a backup of “${p.name}”. Open it on any computer with Open a backup on Home.`);
+        showToast(`Backup of “${p.name}” ready. Choose where to save it. Open it on any computer with Open a backup on Home.`);
       } catch (err) {
         showToast(err instanceof Error ? err.message : 'Couldn’t back up that project.');
       }
@@ -2674,7 +2674,7 @@ export default function App() {
 
   /** A count's colour on paper (the trade is defined further down). */
   const countColorRef = useRef<(m: Measurement, tool: string) => string | undefined>(() => undefined);
-  /** The marked-up plan, saved to Downloads. False = stopped or failed. */
+  /** The marked-up plan, saved where the user picks. False = stopped or failed. */
   const saveMarkedPlan = useCallback(
     async (pick: { pages: number[]; trade: string; names: boolean; notes: boolean }, onSheet: (n: number) => boolean): Promise<boolean> => {
       if (!plan) return false;
@@ -2716,10 +2716,10 @@ export default function App() {
     if (bridge?.printPdf) {
       try {
         const out = await bridge.printPdf(`${base}-${suffix}.pdf`);
-        showToast(`${what} saved to ${out}`);
+        if (out) showToast(`${what} saved to ${out}`);
       } catch (err) {
         console.error(err);
-        showToast('Couldn’t save the PDF — try again.');
+        showToast('Couldn’t save the PDF. If it’s open in another program, close it there and try again.');
       }
     } else {
       window.print();
@@ -3650,10 +3650,11 @@ export default function App() {
     if (bridge?.printPdf) {
       try {
         const out = await bridge.printPdf(fileName);
+        if (!out) return; // cancelled
         showToast(`Invoice saved to ${out}`);
       } catch (err) {
         console.error(err);
-        showToast('Couldn’t save the PDF — try again.');
+        showToast('Couldn’t save the PDF. If it’s open in another program, close it there and try again.');
         return;
       }
     } else {

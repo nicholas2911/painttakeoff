@@ -7,7 +7,7 @@
  * origins break module workers, which is the classic pdf.js-in-Electron
  * failure.
  */
-const { app, BrowserWindow, Menu, protocol, net, ipcMain, shell } = require('electron');
+const { app, BrowserWindow, Menu, protocol, net, ipcMain, shell, dialog } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const fsp = require('node:fs/promises');
@@ -172,23 +172,28 @@ app.on('second-instance', (_event, argv) => {
 });
 
 // Print the invoice view to a PDF in the user's Downloads folder.
+// The user picks where it goes; null when they change their mind. The next one
+// starts in the same folder.
+let lastFolder = null;
 ipcMain.handle('print-pdf', async (event, fileName) => {
   const win = winFrom(event);
   if (!win) throw new Error('no window');
+  // Only a plain name is offered: no folders, whatever was typed as the
+  // invoice number. Where it's saved is the user's own pick.
+  const name = typeof fileName === 'string' && /^[\w \-]+\.pdf$/i.test(fileName) ? fileName : 'invoice.pdf';
+  const { canceled, filePath } = await dialog.showSaveDialog(win, {
+    defaultPath: path.join(lastFolder ?? app.getPath('downloads'), name),
+    filters: [{ name: 'PDF', extensions: ['pdf'] }],
+  });
+  if (canceled || !filePath) return null;
   const data = await win.webContents.printToPDF({
     pageSize: 'Letter',
     printBackground: true,
     margins: { marginType: 'none' },
   });
-  // Anchored (^...$) — unanchored would accept a path-separator-laden
-  // string like "../../evil.pdf" as long as its tail matched, letting a
-  // free-text field (the invoice number) steer the save outside Downloads.
-  // Spaces are allowed (the project-name half of this filename allows
-  // them too) but '/', '\', and '.' outside the extension are not.
-  const name = typeof fileName === 'string' && /^[\w \-]+\.pdf$/i.test(fileName) ? fileName : 'invoice.pdf';
-  const outPath = path.join(app.getPath('downloads'), name);
-  await fsp.writeFile(outPath, data);
-  return outPath;
+  await fsp.writeFile(filePath, data);
+  lastFolder = path.dirname(filePath);
+  return filePath;
 });
 
 // ---------- auto-updates (GitHub Releases) ----------

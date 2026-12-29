@@ -21,7 +21,8 @@ export interface PaintTakeoffBridge {
   openDiscord?(url: string): void;
   /** Write the saves out to disk now. */
   flushSaves?(): void;
-  printPdf?(fileName: string): Promise<string>;
+  /** Null: the user cancelled. */
+  printPdf?(fileName: string): Promise<string | null>;
 }
 
 declare global {
