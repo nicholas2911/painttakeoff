@@ -6,6 +6,8 @@ import { FolderIcon, MeasureIcon, RollerIcon, RulerIcon, ToolBoxIcon } from './i
 import { toolsInUse } from '../tools/registry';
 import { toolsAllowed, toolsOn } from '../tools/switches';
 import { askOwner, knownOwner } from '../activity';
+import { bidTotals } from '../bids';
+import { BidChip } from './BidsPage';
 import AccountNotice from './AccountNotice';
 import DiscordLink from './DiscordLink';
 import { loadTour, saveTour } from '../tour/parts';
@@ -66,6 +68,8 @@ export default function Dashboard(props: {
   onTutorial(): void;
   /** Who is testing: only offered to the app's owner. */
   onOpenActivity(): void;
+  /** What's due, sent, won and lost. */
+  onOpenBids(): void;
   /** The trade plans open in, and starting a project in another. */
   activeToolId: string;
   onStartInTool(id: string): void;
@@ -75,6 +79,15 @@ export default function Dashboard(props: {
   onSignOut(): void;
 }) {
   const empty = props.projects.length === 0;
+  const now = Date.now();
+  const bids = bidTotals(props.projects.map((p) => p.bid), now);
+  const bidNews = [
+    bids.late > 0 && { text: `${bids.late} late`, warn: true },
+    bids.soon > 0 && { text: `${bids.soon} due this week` },
+    bids.waiting > 0 && { text: `${bids.waiting} waiting for an answer` },
+    bids.toCall > 0 && { text: `${bids.toCall} worth a call` },
+    bids.won > 0 && { text: `${bids.won} won this year` },
+  ].filter((x) => !!x);
   const [owner, setOwner] = useState(knownOwner);
   useEffect(() => {
     let on = true;
@@ -218,6 +231,19 @@ export default function Dashboard(props: {
                 />
               )}
             </div>
+            <button type="button" className="dash-bids" onClick={props.onOpenBids}>
+              <strong>Your bids</strong>
+              {bidNews.length ? (
+                bidNews.map((b) => (
+                  <span key={b.text} className={b.warn ? 'bid-late' : undefined}>
+                    {b.text}
+                  </span>
+                ))
+              ) : (
+                <span>Keep track of what’s due, sent, won and lost</span>
+              )}
+              <span className="dash-bids-go">Open ›</span>
+            </button>
             <div className="dash-grid">
               {shown.map((p) => (
                 <div
@@ -248,6 +274,7 @@ export default function Dashboard(props: {
                     <div className="dash-card-meta">
                       {fmtDate(p.modifiedAt)} · {p.pages.length} of {p.numPages} pages
                     </div>
+                    <BidChip bid={p.bid} now={now} />
                     {props.projectStats[p.id] && (
                       <div className="dash-card-stat">{props.projectStats[p.id]}</div>
                     )}

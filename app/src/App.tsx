@@ -108,7 +108,8 @@ import { COUNT_ALIKE_MAX, COUNT_DEFAULT_STEP, COUNT_STEPS, CountSheet, countSymb
 import { readRoomPlan } from './pdf/wallPicture';
 import { followCount } from './measure/foundCounts';
 import OpeningPopover from './components/OpeningPopover';
-import { sentBid, unsentBid, type BidInfo } from './bids';
+import { isOut, sentBid, unsentBid, type BidInfo } from './bids';
+import BidsPage from './components/BidsPage';
 import { holdPrices, releasePrices } from './tools/shared/held';
 import { areaPrices, loadAreas, NO_AREAS, partsOf, repeated, saveAreas, timesOf, type AreaPrices, type Areas } from './areas';
 import ChangesCard from './components/ChangesCard';
@@ -441,7 +442,7 @@ export default function App() {
     };
   }, []);
   /** Home, or the Tools page. */
-  const [homePage, setHomePage] = useState<'home' | 'tools' | 'activity'>('home');
+  const [homePage, setHomePage] = useState<'home' | 'tools' | 'activity' | 'bids'>('home');
   /** PDFs just opened, while their pages are being picked: a new project, or
    *  more PDFs for the open one. */
   const [pending, setPending] = useState<{ plan: LoadedPlan; picked: Picked[]; create?: { project: Omit<ProjectMeta, 'pages'>; templateId?: string; twin: ProjectMeta | null } } | null>(null);
@@ -632,7 +633,7 @@ export default function App() {
 
   /** Step A done → load the PDFs and go to the page picker. */
   const createProjectDetails = useCallback(
-    async (name: string, company: string, notes: string, templateId?: string) => {
+    async (name: string, company: string, notes: string, due: string, templateId?: string) => {
       if (!newProjectFiles.length) return;
       setLoading(true);
       try {
@@ -646,7 +647,7 @@ export default function App() {
         setPending({
           plan: planFrom(name, fingerprint, files.map((file, i) => ({ file, pdf: picked[i].pdf }))),
           picked,
-          create: { project: { id, name, company, notes, fingerprint, files, nextPage: next, numPages: next - 1, createdAt: now, modifiedAt: now, openedAt: now }, templateId, twin },
+          create: { project: { id, name, company, notes, fingerprint, files, nextPage: next, numPages: next - 1, createdAt: now, modifiedAt: now, openedAt: now, ...(due ? { bid: { status: 'working', due } } : {}) }, templateId, twin },
         });
         setShowNewProject(false);
       } finally {
@@ -2630,7 +2631,7 @@ export default function App() {
     const p = loadProjects().find((x) => x.id === id);
     if (!p) return;
     const bid = change(p.bid);
-    const out = bid.status !== 'working';
+    const out = isOut(bid);
     const all = !bid.trades || 'gc' in bid.trades;
     const holds = (t: { id: string }) => out && (all || t.id in bid.trades!);
     holdPrices(ON_TOOLS.filter(holds), id);
@@ -3282,9 +3283,10 @@ export default function App() {
   );
 
   const saveProjectEdit = useCallback(
-    (name: string, company: string, notes: string) => {
+    (name: string, company: string, notes: string, due: string) => {
       if (!editingProject) return;
-      const updated = { ...editingProject, name, company, notes, modifiedAt: Date.now() };
+      const { due: _was, ...bid } = editingProject.bid ?? { status: 'working' as const };
+      const updated: ProjectMeta = { ...editingProject, name, company, notes, modifiedAt: Date.now(), ...(due || editingProject.bid ? { bid: due ? { ...bid, due } : bid } : {}) };
       const next = loadProjects().map((p) => (p.id === updated.id ? updated : p));
       saveProjects(next);
       setProjects(next);
@@ -4270,12 +4272,14 @@ export default function App() {
       )}
       {!plan && !welcomeOpen && homePage === 'tools' && <ToolsPage onBack={() => setHomePage('home')} />}
       {!plan && !welcomeOpen && homePage === 'activity' && <ActivityPage onBack={() => setHomePage('home')} />}
+      {!plan && !welcomeOpen && homePage === 'bids' && <BidsPage projects={homeProjects} onBid={setBid} onOpen={(id) => void openProject(id)} onBack={() => setHomePage('home')} />}
       {!plan && !welcomeOpen && homePage === 'home' && (
         <Dashboard
           onOpenSuppliers={() => setSuppliersOpen(true)}
           onTutorial={() => void startTour()}
           onOpenTools={() => setHomePage('tools')}
           onOpenActivity={() => setHomePage('activity')}
+          onOpenBids={() => setHomePage('bids')}
           activeToolId={tradeTool.id}
           onStartInTool={(id) => {
             switchToolTab(id);
@@ -4489,7 +4493,7 @@ export default function App() {
             setShowNewProject(false);
             setNewProjectFiles([]);
           }}
-          onCreate={(name, company, notes, templateId) => void createProjectDetails(name, company, notes, templateId)}
+          onCreate={(name, company, notes, due, templateId) => void createProjectDetails(name, company, notes, due, templateId)}
         />
       )}
       {pending && (
@@ -4669,7 +4673,7 @@ export default function App() {
       {editingProject && (
         <NewProjectModal
           files={[]}
-          edit={{ name: editingProject.name, company: editingProject.company, notes: editingProject.notes }}
+          edit={{ name: editingProject.name, company: editingProject.company, notes: editingProject.notes, due: editingProject.bid?.due ?? '' }}
           onPickFile={() => {}}
           onCancel={() => setEditingProject(null)}
           onCreate={saveProjectEdit}
@@ -4713,7 +4717,7 @@ export default function App() {
       {reportOpen && (
         <ReportModal
           trade={tradeTool.name}
-          place={invoiceDraft ? 'the invoice' : plan ? 'a plan open' : homePage === 'tools' ? 'the Tools page' : homePage === 'activity' ? 'the Activity page' : 'Home'}
+          place={invoiceDraft ? 'the invoice' : plan ? 'a plan open' : homePage === 'tools' ? 'the Tools page' : homePage === 'activity' ? 'the Activity page' : homePage === 'bids' ? 'the Bids page' : 'Home'}
           onClose={() => setReportOpen(false)}
         />
       )}

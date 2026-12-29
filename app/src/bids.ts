@@ -1,10 +1,12 @@
 /** Where a project's bid stands, kept on the project itself. */
-export type BidStatus = 'working' | 'sent' | 'won' | 'lost';
+export type BidStatus = 'working' | 'sent' | 'won' | 'lost' | 'off';
 export const BID_STATUSES: readonly (readonly [BidStatus, string])[] = [
   ['working', 'Working on it'],
   ['sent', 'Sent'],
   ['won', 'Won'],
   ['lost', 'Lost'],
+  // Kept off the lists and the numbers.
+  ['off', 'Not a bid'],
 ];
 
 export interface BidInfo {
@@ -12,6 +14,10 @@ export interface BidInfo {
   /** The day it has to be in: "2027-01-15". */
   due?: string;
   sentOn?: number;
+  /** The day it was won or lost. */
+  answeredOn?: number;
+  /** "Call Mike on Thursday." */
+  note?: string;
   /** What each trade's price was when it went out, before tax. */
   trades?: Record<string, number>;
   /** The price, typed on the dashboard. */
@@ -31,12 +37,86 @@ export function bidAmount(b: BidInfo | undefined): number | null {
 /** One trade's price went out today. */
 export function sentBid(b: BidInfo | undefined, toolId: string, amount: number, now: number): BidInfo {
   const { amount: _typed, ...rest } = b ?? { status: 'sent' };
-  return { ...rest, status: b && b.status !== 'working' ? b.status : 'sent', sentOn: now, trades: { ...b?.trades, [toolId]: amount } };
+  return { ...rest, status: b?.status === 'won' || b?.status === 'lost' ? b.status : 'sent', sentOn: now, trades: { ...b?.trades, [toolId]: amount } };
 }
 
 /** …and it didn't after all. With no trade sent, it's back to being worked on. */
 export function unsentBid(b: BidInfo, toolId: string): BidInfo {
   const { [toolId]: _gone, ...trades } = b.trades ?? {};
   if (Object.keys(trades).length) return { ...b, trades };
-  return b.due ? { status: 'working', due: b.due } : { status: 'working' };
+  return backToWork(b);
+}
+
+const backToWork = (b: BidInfo, status: BidStatus = 'working'): BidInfo => ({ status, ...(b.due ? { due: b.due } : {}), ...(b.note ? { note: b.note } : {}) });
+
+/** Its prices stay put from the day it goes out. */
+export const isOut = (b: BidInfo | undefined): boolean => b?.status === 'sent' || b?.status === 'won' || b?.status === 'lost';
+
+/** Status picked by hand, on the bids page. */
+export function withStatus(b: BidInfo | undefined, status: BidStatus, now: number): BidInfo {
+  const was = b ?? { status: 'working' };
+  if (status === was.status) return was;
+  if (status === 'working' || status === 'off') return { ...backToWork(was, status), ...(was.amount !== undefined ? { amount: was.amount } : {}) };
+  const { answeredOn: _was, ...rest } = was;
+  return { ...rest, status, sentOn: was.sentOn ?? now, ...(status === 'sent' ? {} : { answeredOn: now }) };
+}
+
+const DAY = 86400000;
+/** Whole days from today to `due` ("2027-01-15"); negative when it's past. */
+export function daysUntil(due: string, now: number): number {
+  const [y, m, d] = due.split('-').map(Number);
+  const t = new Date(now);
+  return Math.round((Date.UTC(y, m - 1, d) - Date.UTC(t.getFullYear(), t.getMonth(), t.getDate())) / DAY);
+}
+
+export function dueText(due: string, now: number): string {
+  const n = daysUntil(due, now);
+  if (n === 0) return 'Due today';
+  if (n === 1) return 'Due tomorrow';
+  if (n < 0) return `${-n} ${n === -1 ? 'day' : 'days'} late`;
+  const [y, m, d] = due.split('-').map(Number);
+  const on = new Date(y, m - 1, d);
+  return `Due ${on.toLocaleDateString('en-CA', n < 7 ? { weekday: 'long' } : { month: 'short', day: 'numeric', ...(y === new Date(now).getFullYear() ? {} : { year: 'numeric' }) })}`;
+}
+
+/** Sent this long ago with no answer: worth a call. */
+export const CALL_AFTER_DAYS = 14;
+export const waitedDays = (b: BidInfo, now: number): number => Math.max(0, Math.floor((now - (b.sentOn ?? now)) / DAY));
+
+export interface BidTotals {
+  working: number;
+  /** Not in yet, with a date from past to a week from now. */
+  soon: number;
+  late: number;
+  waiting: number;
+  waitingAmount: number;
+  toCall: number;
+  won: number;
+  wonAmount: number;
+  lost: number;
+}
+
+/** Counts for the top of the page. Won and lost are this year's. */
+export function bidTotals(bids: readonly (BidInfo | undefined)[], now: number): BidTotals {
+  const t: BidTotals = { working: 0, soon: 0, late: 0, waiting: 0, waitingAmount: 0, toCall: 0, won: 0, wonAmount: 0, lost: 0 };
+  const year = new Date(now).getFullYear();
+  for (const b of bids) {
+    const status = b?.status ?? 'working';
+    if (status === 'working') {
+      t.working++;
+      const n = b?.due ? daysUntil(b.due, now) : Infinity;
+      if (n < 0) t.late++;
+      else if (n <= 7) t.soon++;
+    } else if (status === 'sent') {
+      t.waiting++;
+      t.waitingAmount += bidAmount(b) ?? 0;
+      if (waitedDays(b!, now) >= CALL_AFTER_DAYS) t.toCall++;
+    } else if (status !== 'off' && new Date(b!.answeredOn ?? b!.sentOn ?? now).getFullYear() === year) {
+      if (status === 'won') {
+        t.won++;
+        t.wonAmount += bidAmount(b) ?? 0;
+      } else t.lost++;
+    }
+  }
+  return t;
 }

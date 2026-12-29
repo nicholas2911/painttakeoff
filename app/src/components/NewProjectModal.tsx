@@ -12,11 +12,11 @@ export default function NewProjectModal(props: {
   files: File[];
   /** The trade it opens in, when there is more than one. */
   trade?: string;
-  edit?: { name: string; company: string; notes: string };
+  edit?: { name: string; company: string; notes: string; due: string };
   onPickFile(): void;
   onRemoveFile?(index: number): void;
   onCancel(): void;
-  onCreate(name: string, company: string, notes: string, templateId?: string): void;
+  onCreate(name: string, company: string, notes: string, due: string, templateId?: string): void;
 }) {
   useEscape(props.onCancel);
   const [templates] = useState(() => loadTemplates());
@@ -27,6 +27,7 @@ export default function NewProjectModal(props: {
   const name = typed ?? nameFrom(props.files);
   const [company, setCompany] = useState(props.edit?.company ?? '');
   const [notes, setNotes] = useState(props.edit?.notes ?? '');
+  const [due, setDue] = useState(props.edit?.due ?? '');
   const editing = !!props.edit;
 
   return (
@@ -42,7 +43,7 @@ export default function NewProjectModal(props: {
           onSubmit={(e) => {
             e.preventDefault();
             if (name.trim() && (editing || props.files.length))
-              props.onCreate(name.trim(), company.trim(), notes.trim(), templateId || undefined);
+              props.onCreate(name.trim(), company.trim(), notes.trim(), due, templateId || undefined);
           }}
         >
           <label className="np-field">
@@ -63,6 +64,10 @@ export default function NewProjectModal(props: {
               placeholder="Optional"
               onChange={(e) => setCompany(e.target.value)}
             />
+          </label>
+          <label className="np-field">
+            <span>Bid due (optional)</span>
+            <input type="date" className="np-input" value={due} onChange={(e) => setDue(e.target.value)} />
           </label>
           <label className="np-field">
             <span>Notes</span>
