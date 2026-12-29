@@ -6514,6 +6514,12 @@ input.price-empty::placeholder {
   padding: 0 0 0 22px;
   font-size: 14px;
 }
+/* After the basics: what else it can do. */
+.tour-list .tour-more {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
 .tour-list button {
   display: flex;
   justify-content: space-between;

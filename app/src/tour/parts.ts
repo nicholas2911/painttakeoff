@@ -33,6 +33,11 @@ const MEASURES: Record<ToolId, string> = {
   concrete: 'Measure footings, walls and slabs',
   hvac: 'Measure duct and pipe',
 };
+/** The client's own document for each trade: what its button says. */
+const FOR_CLIENT: Partial<Record<ToolId, string>> = { paint: 'Client proposal', gc: 'Client bid' };
+const FOR_CREW: Partial<Record<ToolId, string>> = { paint: 'Work order' };
+/** The last part of the basics. The ones after it are what else it can do. */
+export const LAST_BASIC = 'prices';
 const TWO_SIDES: readonly ToolId[] = ['paint', 'walls', 'gc'];
 
 /** The parts, worded for the trade on screen. */
@@ -45,7 +50,7 @@ export function tourParts(trade: TradeTool, manyTrades: boolean): TourPart[] {
       text: 'Every job starts with a PDF. Click Plans to add another PDF, swap in a newer version, or take one out.',
       points: ['plans'],
       faq: [
-        ['The architect sent new drawings. Do I start over?', 'No. Open Plans and swap in the new version. Then check your measurements against anything that changed.'],
+        ['The architect sent new drawings. Do I start over?', 'No. Open Plans and swap in the new version. The app shows you what changed on each sheet, and which of your measurements are there.'],
         ['Can other people see my plans?', 'No. Plans, measurements and prices stay on your computer.'],
       ],
     },
@@ -111,12 +116,68 @@ export function tourParts(trade: TradeTool, manyTrades: boolean): TourPart[] {
   parts.push({
     id: 'prices',
     title: `Your prices and your ${main.toLowerCase()}`,
-    text: `Click $ to put in what you charge and what you pay. Then click ${main} to see the price. If a number is missing, it asks you for it first. From there you can make an invoice.`,
+    text: `Click $ to put in what you charge and what you pay. Then click ${main} to see the price. If a number is missing, it asks you for it first. From there you can make an invoice. That’s all you need for a first price: the parts after this one show what else it can do.`,
     points: ['prices', 'main'],
     faq: [
       ['Why don’t I see a price?', 'Something is missing. The app lists which of your prices it still needs.'],
       ['Do I fill this in for every job?', 'No. Your rates are saved for the next job.'],
       ['What if I make a mistake?', 'Click Edit, then Undo. Your work saves by itself as you go.'],
+    ],
+  });
+  const paper = FOR_CLIENT[trade.id] ?? 'Client copy';
+  parts.push(
+    {
+      id: 'send',
+      title: 'Send it to your client',
+      text: `Open your ${main.toLowerCase()} and click ${paper}. Your client sees the work and the price, not your costs or markup. Save it as a PDF, then click Mark as sent.`,
+      points: ['main'],
+      faq: [
+        ['What does Mark as sent do?', 'It keeps the prices that bid was made with. If you change your prices later, the bid stays the same.'],
+        ['Can I send the plan too?', 'Yes. Click Edit, then Save marked-up plan. It’s a PDF of the plan with your measurements coloured in, and no prices.'],
+        ['What do I give my crew?', `Click ${FOR_CREW[trade.id] ?? 'Crew sheet'} beside it. It says what to do and what to bring, with no prices.`],
+      ],
+    },
+    {
+      id: 'repeat',
+      title: 'Floors and apartments that repeat',
+      text: 'Measure one floor, or one apartment, then say how many there are. Click Edit, then Floors and units. You also get the price of each.',
+      points: ['edit'],
+      faq: [
+        ['There are three kinds of apartment.', 'Add a unit for each kind, draw a box around one of them on the plan, and type how many are on a floor.'],
+        ['Does it work for every trade?', 'Yes. Set it once, and every trade you price on this job uses it.'],
+      ],
+    },
+    {
+      id: 'words',
+      title: 'Find words and leave notes',
+      text: 'Press Ctrl + F and type a word, like a room name or “fire rated”, to find it on every sheet. To write on the plan or highlight part of it, click Edit, then Notes and highlights.',
+      points: ['edit'],
+      faq: [
+        ['It says there are no words to search.', 'That sheet is a scan, which is a picture of a page. You’ll have to look it over yourself.'],
+        ['Will my client see my notes?', 'Only if you tick them when you save the marked-up plan.'],
+      ],
+    },
+  );
+  // Their rates are their own: a supplier sells none of them.
+  if (trade.id !== 'gc')
+    parts.push({
+      id: 'supplier',
+      title: 'Your supplier’s prices',
+      text: 'Ask your supplier for your price list as an Excel or CSV file. Click $, then “Update from a supplier’s price file”. You match their items to yours once, and you see every old and new price before anything changes.',
+      points: ['prices'],
+      faq: [
+        ['They sent me a PDF.', 'Ask them for Excel or CSV. The app can’t read prices from a PDF.'],
+        ['They sell by the box or roll.', 'The app asks how many are in one, and works out the price of each.'],
+      ],
+    });
+  parts.push({
+    id: 'bids',
+    title: 'Keep track of your bids',
+    text: 'Click Home, then Your bids. It shows what’s due, what you’re waiting to hear about, and what you won or lost.',
+    points: ['home'],
+    faq: [
+      ['Do I have to fill it in?', 'Mark as sent puts a job there by itself. You only say if you won or lost, and add a due date if you want one.'],
+      ['Who can see it?', 'Only you. It stays on your computer.'],
     ],
   });
   return parts;
@@ -140,6 +201,14 @@ export function loadTour(): Saved {
   } catch {
     return {};
   }
+}
+/** Where it opens: where they stopped, or for someone who has done the basics
+ *  before, the first part they haven't seen. */
+export function openAt(parts: readonly TourPart[]): string {
+  const { at, seen = [] } = loadTour();
+  const first = parts[0].id;
+  if (at && at !== first) return at;
+  return (seen.includes(LAST_BASIC) && parts.find((p) => !seen.includes(p.id))?.id) || first;
 }
 export function saveTour(patch: Saved): void {
   try {

@@ -17,8 +17,8 @@ await page.waitForTimeout(500);
 check('the tour opens on the sample house', /Sample house/.test((await page.locator('.titlebar').textContent()) ?? ''));
 if (picture) await page.screenshot({ path: picture });
 let n = 0;
-for (; (await page.locator('.tour-card').count()) && n < 12; n++) { await page.locator('.tour-next').click(); await page.waitForTimeout(200); }
-check('all 8 parts', n === 8, String(n));
+for (; (await page.locator('.tour-card').count()) && n < 20; n++) { await page.locator('.tour-next').click(); await page.waitForTimeout(200); }
+check('all 13 parts', n === 13, String(n));
 await app.close();
 const again = await electron.launch({ executablePath: exe, args: [`--user-data-dir=${dir}`] });
 const p2 = await again.firstWindow();

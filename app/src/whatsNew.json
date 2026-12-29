@@ -152,5 +152,9 @@
     "Plumbing and HVAC: count each fitting, if you’d rather not add a share for them. General Contractor: a sheet to send subs asking for a quote.",
     "Fixed: on a sheet you had turned, a room’s colour could sit in the wrong place.",
     "Fixed: Esc could close the wrong window while the app was asking for your prices."
+  ],
+  "0.14.3": [
+    "The tutorial now shows the newer features: sending a bid, floors that repeat, finding words, notes, supplier prices and your bids.",
+    "Done the tutorial before? Click Tutorial and it starts at the new parts."
   ]
 }

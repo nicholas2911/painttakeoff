@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useMovable } from '../useMovable';
-import { loadTour, saveTour, type TourPart } from './parts';
+import { LAST_BASIC, loadTour, openAt, saveTour, type TourPart } from './parts';
 
 interface Box {
   x: number;
@@ -24,7 +24,7 @@ const boxesOf = (points: readonly string[]): Box[] =>
  */
 export default function Tutorial(props: { parts: readonly TourPart[]; onExit(): void }) {
   const { parts } = props;
-  const [id, setId] = useState(() => loadTour().at ?? parts[0].id);
+  const [id, setId] = useState(() => openAt(parts));
   const at = Math.max(0, parts.findIndex((p) => p.id === id));
   const part = parts[at];
   const [seen, setSeen] = useState<readonly string[]>(() => loadTour().seen ?? []);
@@ -143,8 +143,8 @@ export default function Tutorial(props: { parts: readonly TourPart[]; onExit(): 
         </div>
         {listOpen ? (
           <ol className="tour-list" aria-label="Parts">
-            {parts.map((p) => (
-              <li key={p.id}>
+            {parts.map((p, i) => (
+              <li key={p.id} className={parts[i - 1]?.id === LAST_BASIC ? 'tour-more' : undefined}>
                 <button type="button" aria-current={p.id === part.id ? 'step' : undefined} onClick={() => go(p.id)}>
                   <span>{p.title}</span>
                   {seen.includes(p.id) && <span className="price-tick">✓</span>}

@@ -160,7 +160,7 @@ export default function Toolbar(props: ToolbarProps) {
   return (
     <div className="toolbar">
       <div className="tb-group">
-        <button className="tool" onClick={props.onGoHome} title="Back to your projects">
+        <button className="tool" data-tour="home" onClick={props.onGoHome} title="Back to your projects">
           <HomeIcon />
           <span className="tb-label">Home</span>
         </button>
@@ -236,7 +236,7 @@ export default function Toolbar(props: ToolbarProps) {
 
       <div className="tb-group">
         <div className="fit-wrap" ref={moreRef}>
-          <button className="tool" disabled={!plan} onClick={() => setMoreOpen((v) => !v)} title="Undo, clear, or see history for this page">
+          <button className="tool" data-tour="edit" disabled={!plan} onClick={() => setMoreOpen((v) => !v)} title="Undo, clear, or see history for this page">
             <span>Edit ▾</span>
           </button>
           {moreOpen && (
