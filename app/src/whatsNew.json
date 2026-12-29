@@ -156,5 +156,17 @@
   "0.14.3": [
     "The tutorial now shows the newer features: sending a bid, floors that repeat, finding words, notes, supplier prices and your bids.",
     "Done the tutorial before? Click Tutorial and it starts at the new parts."
+  ],
+  "0.14.4": [
+    "Better example numbers for hanging and finishing drywall, forming concrete walls, and house ducts. Prices you typed or already accepted stay as they are.",
+    "HVAC: a “House duct” choice with the thinner metal used in houses.",
+    "Plumbing: 2 in. buried pipe, urinals, and shower and hub drains are in the starting lists. If you count each fitting, a wye is added where one drain joins another.",
+    "A sheet with several scales now offers the one written under the plan’s own title, with the others a click away.",
+    "Change the usual ceiling height and the app offers it to the walls you’ve already drawn on that page.",
+    "Count found too many? One button keeps just the one you boxed.",
+    "Hold Ctrl while you click to place a point without it jumping to a nearby line.",
+    "Fixed: Esc now leaves the scale tool before the first click, as its message says.",
+    "Fixed: the paint price warning no longer flags normal prices for new houses.",
+    "Fixed: long example prices were cut off in small boxes, and scroll bars were white in dark mode."
   ]
 }
