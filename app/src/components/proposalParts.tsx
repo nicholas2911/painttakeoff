@@ -12,7 +12,7 @@ export function EditableBlock(props: { value: string; className?: string; label:
       suppressContentEditableWarning
       role="textbox"
       aria-label={props.label}
-      data-empty={`${props.label}: click to write one`}
+      data-empty={props.placeholder ?? `${props.label}: click to write one`}
       data-placeholder={props.placeholder}
       title="Click to edit"
       onBlur={(e) => {

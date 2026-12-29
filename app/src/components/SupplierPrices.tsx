@@ -17,7 +17,7 @@ const COLS: readonly (readonly [keyof Columns, string])[] = [
   ['price', 'Your price'],
 ];
 /** $0.0985 a foot matters; $98.50 a box doesn't need more. */
-const each = (x: number) => (x < 1 ? `$${+x.toFixed(4)}` : fmtMoney(x));
+const each = (x: number) => (x < 1 ? `$${x.toFixed(4).replace(/0{1,2}$/, '')}` : fmtMoney(x));
 /** Every word of ours, or nearly: "GFCI receptacle" isn't any receptacle. */
 const GOOD_MATCH = 0.7;
 
@@ -348,7 +348,7 @@ export default function SupplierPrices(props: {
                 Match more items
               </button>
               <button className="tool go-button" disabled={!used.length} onClick={use}>
-                Use {used.length === 1 ? 'this price' : `these ${used.length} prices`}
+                Use {used.length === 1 ? 'this price' : used.length ? `these ${used.length} prices` : 'these prices'}
               </button>
             </>
           )}
@@ -435,7 +435,17 @@ function MatchRow(props: {
     else if (link) props.onChange(null);
   };
   return (
-    <div className={`supplier-match${link ? ' on' : ''}`} data-path={buy.path}>
+    <div
+      className={`supplier-match${link ? ' on' : ''}`}
+      data-path={buy.path}
+      onKeyDown={(e) => {
+        // Esc drops the search, not the whole window.
+        if (e.key !== 'Escape' || !finding) return;
+        e.preventDefault();
+        e.stopPropagation();
+        setFinding(false);
+      }}
+    >
       <div className="supplier-match-line">
         <input
           type="checkbox"

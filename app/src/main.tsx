@@ -2,10 +2,12 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import CrashScreen from './components/CrashScreen';
 import { startSession } from './auth/session';
+import { installFocusKeeper } from './focusKeeper';
 import { installSaveWatch } from './saveWatch';
 import './styles.css';
 
 installSaveWatch();
+installFocusKeeper();
 // Ask not to be cleared out when the disk runs low: plans and prices live here.
 void navigator.storage?.persist?.().catch(() => {});
 

@@ -93,7 +93,13 @@ export function useDrawingChanges(o: { projectId: string | null; plan: LoadedPla
         // The sheet on screen is drawn again for its picture.
         if (n !== pageNum && mine()[n]) continue;
         try {
-          const got = await compareSheets(await old.doc.getPage(locate([was], n)!.at), await plan.doc.getPage(n), () => stop);
+          const [oldPage, newPage] = [await old.doc.getPage(locate([was], n)!.at), await plan.doc.getPage(n)];
+          const got = await compareSheets(oldPage, newPage, () => stop).finally(() => {
+            // A big set would fill the memory. (The viewer still needs the
+            // sheet on screen, and lets go of it itself.)
+            oldPage.cleanup();
+            if (n !== pageNum) newPage.cleanup();
+          });
           if (stop || !got) return;
           if (n === pageNum) setPicture({ page: n, drawn: got.picture });
           const before = mine()[n];

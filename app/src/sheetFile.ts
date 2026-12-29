@@ -119,10 +119,27 @@ async function readXlsx(buf: ArrayBuffer): Promise<Sheet[]> {
   return out;
 }
 
+/** What parts the columns: the mark that is there equally often on most
+ *  lines. (Descriptions have commas of their own.) */
+function separatorOf(t: string): string {
+  const lines = t.replace(/"(?:[^"]|"")*"/g, '').split(/\r?\n/).filter((l) => l.trim());
+  // The last line may be cut short.
+  if (lines.length > 3) lines.pop();
+  let best = { sep: ',', lines: 0, columns: 0 };
+  for (const sep of [',', ';', '\t']) {
+    const counts = new Map<number, number>();
+    for (const l of lines) {
+      const n = l.split(sep).length;
+      if (n > 1) counts.set(n, (counts.get(n) ?? 0) + 1);
+    }
+    for (const [columns, n] of counts) if (n > best.lines || (n === best.lines && columns > best.columns)) best = { sep, lines: n, columns };
+  }
+  return best.sep;
+}
+
 export function parseCsv(text: string): SheetCell[][] {
   const t = text.replace(/^\uFEFF/, '');
-  const first = t.slice(0, 5000);
-  const sep = [',', ';', '\t'].map((c) => [c, first.split(c).length] as const).sort((a, b) => b[1] - a[1])[0][0];
+  const sep = separatorOf(t.slice(0, 20000));
   const rows: string[][] = [];
   let row: string[] = [];
   let cell = '';

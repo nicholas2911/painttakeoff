@@ -212,5 +212,7 @@ export async function markedPlanPdf(
     if (!onSheet(i + 1)) return null;
     out.push(await drawSheet(doc, sheets[i], o));
   }
+  // Stopped during the last one.
+  if (!onSheet(sheets.length)) return null;
   return writePicturePdf(out);
 }

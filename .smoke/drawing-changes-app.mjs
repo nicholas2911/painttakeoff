@@ -61,7 +61,7 @@ await page.evaluate(() => {
   const wall = (id, a, b, label) => ({ id, kind: 'length', purpose: 'wall', label, points: [a, b], totalMeters: 5, wallHeightM: 2.4, createdAt: 1 });
   const p = (x, y) => ({ x, y });
   localStorage.setItem(`pt:v1:measure:${key}:1`, JSON.stringify([wall('k', p(430, 150), p(430, 430), 'Kitchen wall'), wall('s', p(200, 600), p(900, 600), 'South wall')]));
-  localStorage.setItem(`pt:v1:measure:${key}:3`, JSON.stringify([wall('b', p(350, 150), p(350, 420), 'Basement wall')]));
+  localStorage.setItem(`pt:v1:measure:${key}:3`, JSON.stringify([wall('b', p(350, 150), p(350, 420), 'Basement wall'), wall('b2', p(740, 420), p(740, 600), 'Storage wall')]));
 });
 await page.reload({ waitUntil: 'networkidle' });
 await reopenProject(page);
@@ -92,8 +92,6 @@ check('the moved wall, and what was measured on it', list.some((t) => /You measu
 check('five places: the wall that went, where it went, the pantry and its name, the studs', list.length === 5, String(list.length));
 check('the same sheet is counted as the same', /1 sheet is the same/.test(await card.textContent()), (await card.textContent()).slice(-60));
 await shot('card');
-// (The one measured on the old wall is out of the way for this.)
-await page.keyboard.press('Escape');
 // Red and blue on the plan itself.
 const dots = await page.evaluate(() => { let red = 0, blue = 0; for (const c of document.querySelectorAll('.viewer canvas')) { const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; for (let i = 0; i < d.length; i += 4) { if (d[i + 3] < 100) continue; if (d[i] > 190 && d[i + 1] < 90 && d[i + 2] < 90) red++; if (d[i] < 60 && d[i + 1] > 70 && d[i + 1] < 130 && d[i + 2] > 180) blue++; } } return { red, blue }; });
 check('new lines in blue on the plan', dots.red >= 0 && dots.blue > 200, JSON.stringify(dots));
@@ -108,7 +106,7 @@ await page.keyboard.press('Enter');
 await page.waitForTimeout(900);
 const text3 = await card.textContent();
 check('a drawing that moved on the paper says so', /0\.8 in to the right and 0\.5 in up|0\.7 in to the right and 0\.5 in up/.test(text3), text3.slice(0, 500));
-const row = () => page.evaluate(() => { const key = JSON.parse(localStorage.getItem('pt:v1:projects'))[0].fingerprint; return JSON.parse(localStorage.getItem(`pt:v1:measure:${key}:3`))[0]; });
+const row = (i = 0) => page.evaluate((i) => { const key = JSON.parse(localStorage.getItem('pt:v1:projects'))[0].fingerprint; return JSON.parse(localStorage.getItem(`pt:v1:measure:${key}:3`))[i]; }, i);
 if (await card.getByRole('button', { name: /^Move my/ }).count()) {
   await card.getByRole('button', { name: /^Move my/ }).click();
   const m = await row();
@@ -116,6 +114,18 @@ if (await card.getByRole('button', { name: /^Move my/ }).count()) {
   await shot('moved');
   await card.getByRole('button', { name: 'Put my measurements back' }).click();
   check('and back', Math.abs((await row()).points[0].x - 350) < 0.01);
+  // Undo and redo steps move along: a wall taken off, the rest moved, and
+  // the wall brought back is where the drawing is now.
+  await card.getByRole('button', { name: /^Move my/ }).click();
+  await page.mouse.click(1400, 700);
+  await page.keyboard.press('Control+z');
+  await page.waitForTimeout(200);
+  check('Ctrl+Z after a move takes off the last wall', !(await row(1)) && !!(await row(0)));
+  await card.getByRole('button', { name: 'Put my measurements back' }).click();
+  await page.mouse.click(1400, 700);
+  await page.keyboard.press('Control+y');
+  await page.waitForTimeout(200);
+  check('Ctrl+Y brings it back where the drawing is now', Math.abs((await row(1))?.points[0].x - 740) < 0.01, JSON.stringify((await row(1))?.points));
 }
 await page.getByRole('region', { name: 'What changed' }).getByRole('button', { name: 'Close' }).click();
 check('closed: the plan is clean again', (await card.count()) === 0);

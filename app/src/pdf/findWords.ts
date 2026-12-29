@@ -88,7 +88,11 @@ export function linesFrom(pieces: TextPiece[]): Line[] {
 
 /** Same letter for letter, so places stay put. */
 const plain = (s: string) =>
-  [...s.toLowerCase()].map((c) => ('’‘′`´'.includes(c) ? "'" : '“”″'.includes(c) ? '"' : c === '×' ? 'x' : '–—‐‑−'.includes(c) ? '-' : c.length === 1 ? c : '?')).join('');
+  [...s].map((whole) => {
+    if (whole.length !== 1) return '?'.repeat(whole.length);
+    const c = whole.toLowerCase()[0]; // İ is two letters in lower case
+    return '’‘′`´'.includes(c) ? "'" : '“”″'.includes(c) ? '"' : c === '×' ? 'x' : '–—‐‑−'.includes(c) ? '-' : c;
+  }).join('');
 /** Without its spaces, and where each letter was. */
 function packed(s: string): { s: string; at: number[] } {
   let out = '';
@@ -181,7 +185,7 @@ export async function readLines(page: PDFPageProxy): Promise<Line[]> {
     if (!('str' in it) || !it.str.trim()) continue;
     const t = Util.transform(vp.transform, it.transform);
     const k = Math.hypot(t[0], t[1]) || 1;
-    pieces.push({ s: it.str.replace(/\s+/g, ' '), x: t[4], y: t[5], ux: t[0] / k, uy: t[1] / k, len: it.width, h: Math.hypot(t[2], t[3]) || 6 });
+    pieces.push({ s: it.str.replace(/\s+/g, ' '), x: t[4], y: t[5], ux: t[0] / k, uy: t[1] / k, len: it.width * page.userUnit, h: Math.hypot(t[2], t[3]) || 6 });
   }
   return linesFrom(pieces);
 }

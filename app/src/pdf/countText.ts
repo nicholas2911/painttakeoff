@@ -42,12 +42,13 @@ export async function pageWords(page: PDFPageProxy): Promise<PageWord[]> {
     const h = Math.hypot(t[2], t[3]) || 6;
     // Capitals reach about 0.72 of the font height above the baseline.
     const up = h * 0.36;
+    const long = it.width * page.userUnit;
     out.push({
       s: it.str.trim().replace(/\s+/g, ' '),
-      cx: t[4] + (ux * it.width) / 2 + uy * up,
-      cy: t[5] + (uy * it.width) / 2 - ux * up,
-      hx: (Math.abs(ux) * it.width) / 2 + Math.abs(uy) * up,
-      hy: (Math.abs(uy) * it.width) / 2 + Math.abs(ux) * up,
+      cx: t[4] + (ux * long) / 2 + uy * up,
+      cy: t[5] + (uy * long) / 2 - ux * up,
+      hx: (Math.abs(ux) * long) / 2 + Math.abs(uy) * up,
+      hy: (Math.abs(uy) * long) / 2 + Math.abs(ux) * up,
     });
   }
   return out;

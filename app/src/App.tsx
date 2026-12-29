@@ -108,9 +108,9 @@ import { COUNT_ALIKE_MAX, COUNT_DEFAULT_STEP, COUNT_STEPS, CountSheet, countSymb
 import { readRoomPlan } from './pdf/wallPicture';
 import { followCount } from './measure/foundCounts';
 import OpeningPopover from './components/OpeningPopover';
-import { isOut, sentBid, unsentBid, type BidInfo } from './bids';
+import { keepsPrices, sentBid, unsentBid, type BidInfo } from './bids';
 import BidsPage from './components/BidsPage';
-import { holdPrices, releasePrices } from './tools/shared/held';
+import { heldPrices, holdPrices, releasePrices } from './tools/shared/held';
 import { areaPrices, loadAreas, NO_AREAS, partsOf, repeated, saveAreas, timesOf, type AreaPrices, type Areas } from './areas';
 import ChangesCard from './components/ChangesCard';
 import { movedBy, touches } from './pdf/planChanges';
@@ -2493,7 +2493,8 @@ export default function App() {
   const setAreas = useCallback(
     (change: (a: Areas) => Areas) => {
       if (!currentProject) return;
-      if (!saveAreas(currentProject.id, change(loadAreas(currentProject.id)))) showToast('Couldn’t save that: this computer’s storage for the app is full.');
+      // Not saved: nothing to read again (and reading it again would try again).
+      if (!saveAreas(currentProject.id, change(loadAreas(currentProject.id)))) return showToast('Couldn’t save that: this computer’s storage for the app is full.');
       setAreasTick((n) => n + 1);
     },
     [currentProject, showToast],
@@ -2516,11 +2517,25 @@ export default function App() {
     if (!c) return;
     const [dx, dy] = back ? [-c.dx, -c.dy] : [c.dx, c.dy];
     const shift = <B extends { x: number; y: number }>(b: B): B => ({ ...b, x: b.x + dx, y: b.y + dy });
-    persistMeasurements(pageNum, (measurementsRef.current[pageNum] ?? []).map((m) => movedBy(m, dx, dy)));
+    if (!plan) return;
+    // Not a step to undo (its button puts it back): the steps there are
+    // move along, so undoing one doesn't leave the rest behind.
+    const all = (items: Measurement[]) => items.map((m) => movedBy(m, dx, dy));
+    const steps = <E extends { items: Measurement[] }>(h: Record<string, E[]>): Record<string, E[]> => {
+      const key = `main:${pageNum}`;
+      return h[key] ? { ...h, [key]: h[key].map((e) => ({ ...e, items: all(e.items) })) } : h;
+    };
+    setHistory(steps);
+    setRedo(steps);
+    const items = all(measurementsRef.current[pageNum] ?? []);
+    measurementsRef.current = { ...measurementsRef.current, [pageNum]: items };
+    setMeasurements((prev) => ({ ...prev, [pageNum]: items }));
+    saveMeasurements(plan.fingerprint, pageNum, items);
     if (scale?.areas?.length) setPageScale({ ...scale, areas: scale.areas.map(shift) });
     if (areas.units.some((u) => u.boxes.some((b) => b.page === pageNum)))
       setAreas((a) => ({ ...a, spots: {}, units: a.units.map((u) => ({ ...u, boxes: u.boxes.map((b) => (b.page === pageNum ? shift(b) : b)) })) }));
-    if (notesRef.current[pageNum]?.length) writeNotes(pageNum, notesRef.current[pageNum].map(shift));
+    for (const way of ['undo', 'redo'] as const) noteSteps.current[way] = noteSteps.current[way].map((s) => (s.page === pageNum ? { ...s, list: s.list.map(shift) } : s));
+    if (notesRef.current[pageNum]?.length) writeNotes(pageNum, notesRef.current[pageNum].map(shift), 'none');
     changes.put(pageNum, { ...c, moved: !back });
   };
   const spotsHere = changes.was ? changes.sheets[pageNum] : undefined;
@@ -2541,12 +2556,12 @@ export default function App() {
   }, [notesOf]);
   useEffect(() => setNoteOpen(null), [pageNum]);
   const writeNotes = useCallback(
-    (page: number, list: PlanNote[], step: 'new' | 'undo' | 'redo' = 'new') => {
+    (page: number, list: PlanNote[], step: 'new' | 'undo' | 'redo' | 'none' = 'new') => {
       if (!notesOf) return;
       const steps = noteSteps.current;
       const before = { page, list: notesRef.current[page] ?? [] };
       if (step === 'undo') steps.redo.push(before);
-      else steps.undo = [...steps.undo, before].slice(-50);
+      else if (step !== 'none') steps.undo = [...steps.undo, before].slice(-50);
       if (step === 'new') steps.redo = [];
       if (!saveNotes(notesOf, page, list)) showToast('Couldn’t save that: this computer’s storage for the app is full.');
       notesRef.current = { ...notesRef.current, [page]: list };
@@ -2569,23 +2584,34 @@ export default function App() {
     writeNotes(pageNum, [...(notesRef.current[pageNum] ?? []), note]);
     return note.id;
   };
-  /** What was written, when its box closes. An empty note goes again. */
-  const saveNote = (page: number, id: string, change: { text: string; color: NoteColor }) => {
+  /** The note being written. Its text is saved letter by letter, so nothing
+   *  is lost however its box closes; all of it is one step to undo, and
+   *  writing a new note is part of the step that put it there. */
+  const writing = useRef({ id: '', stepped: false });
+  const draftNote = (page: number, id: string, change: { text: string; color: NoteColor }) => {
     const list = notesRef.current[page] ?? [];
     const was = list.find((n) => n.id === id);
-    if (!was) return;
-    // Starting it and writing it are one step to undo; starting it and
-    // leaving it empty is none.
-    const started = !was.text && !was.w;
-    if (!change.text.trim() && !was.w) {
-      writeNotes(page, list.filter((n) => n !== was));
-      noteSteps.current.undo.splice(started ? -2 : noteSteps.current.undo.length);
-      return;
-    }
-    if (was.text === change.text && was.color === change.color) return;
+    if (!was || (was.text === change.text && was.color === change.color)) return;
+    if (writing.current.id !== id) writing.current = { id, stepped: !was.text && !was.w };
+    writeNotes(page, list.map((n) => (n === was ? { ...n, ...change } : n)), writing.current.stepped ? 'none' : 'new');
+    writing.current.stepped = true;
     setNoteColor(change.color);
-    writeNotes(page, list.map((n) => (n === was ? { ...n, ...change } : n)));
-    if (started) noteSteps.current.undo.pop();
+  };
+  /** Its box closed. An empty note goes again, as if it was never there. */
+  const doneNote = (page: number, id: string) => {
+    writing.current = { id: '', stepped: false };
+    const list = notesRef.current[page] ?? [];
+    const blank = (n: PlanNote) => n.id === id && !n.text.trim() && !n.w;
+    if (!list.some(blank)) return;
+    writeNotes(page, list.filter((n) => !blank(n)), 'none');
+    const steps = noteSteps.current;
+    const left = steps.undo.map((s) => (s.page === page ? { ...s, list: s.list.filter((n) => !blank(n)) } : s));
+    const same = (x: PlanNote[], y: PlanNote[]) => x.length === y.length && x.every((n, i) => n === y[i]);
+    // Steps that change nothing now are no steps.
+    steps.undo = left.filter((s, i) => {
+      const next = left.slice(i + 1).find((o) => o.page === s.page)?.list ?? notesRef.current[s.page] ?? [];
+      return !same(s.list, next);
+    });
   };
   /** Unit boxes on this sheet, drawn like the scale ones, and what changed. */
   const planBoxes = useMemo(
@@ -2695,20 +2721,21 @@ export default function App() {
   /** Where a project's bid stands. Out the door, its trades' prices are kept
    *  with it (the General Contractor's has every trade's in it); back to
    *  working, it follows today's again. */
-  const setBid = useCallback((id: string, change: (b: BidInfo | undefined) => BidInfo) => {
+  const setBid = useCallback((id: string, change: (b: BidInfo | undefined) => BidInfo): boolean => {
     const p = loadProjects().find((x) => x.id === id);
-    if (!p) return;
+    if (!p) return false;
     const bid = change(p.bid);
-    const out = isOut(bid);
-    const all = !bid.trades || 'gc' in bid.trades;
-    const holds = (t: { id: string }) => out && (all || t.id in bid.trades!);
-    holdPrices(ON_TOOLS.filter(holds), id);
-    releasePrices(TOOLS.filter((t) => !holds(t) && (!out || ON_TOOLS.includes(t))), id);
+    const keep = new Set(TOOLS.filter((t) => keepsPrices(p.bid, bid, t.id, !!heldPrices(t.id, id))));
     const next = loadProjects().map((x) => (x.id === id ? { ...x, bid } : x));
-    saveProjects(next);
+    if (!holdPrices(ON_TOOLS.filter((t) => keep.has(t)), id) || !saveProjects(next)) {
+      showToast('Couldn’t save that: this computer’s storage for the app is full.');
+      return false;
+    }
+    releasePrices(TOOLS.filter((t) => !keep.has(t)), id);
     setProjects(next);
     setCurrentProject((c) => (c?.id === id ? { ...c, bid } : c));
-  }, []);
+    return true;
+  }, [showToast]);
   const toolHost: Omit<ToolHost, 'trades'> = {
     plan,
     currentProject,
@@ -2799,6 +2826,14 @@ export default function App() {
   countColorRef.current = (m, tool) => (m.kind === 'count' ? (sessions[ON_TOOLS.findIndex((t) => t.id === tool)] ?? trade).countColor?.(m)?.light : undefined);
 
   // ---------- keyboard ----------
+  /** Esc with nothing going on: the search card, then the changes card. */
+  const closeCardRef = useRef<() => boolean>(() => false);
+  closeCardRef.current = () => {
+    if (findAsked !== null) setFindAsked(null);
+    else if (changes.was) setChangesOf(null);
+    else return false;
+    return true;
+  };
   useEffect(() => {
     // Typing in a box: text inputs, text areas, dropdowns, sliders and the
     // proposal's editable text. Checkboxes and buttons are not typing, so a
@@ -2839,6 +2874,11 @@ export default function App() {
         return;
       }
       if (isTyping()) {
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f' && plan && !document.activeElement?.closest('.find-card')) {
+          e.preventDefault();
+          setFindAsked((n) => (n ?? 0) + 1);
+          return;
+        }
         // A dropdown keeps Ctrl+Z / Ctrl+Y for the plan; text boxes keep
         // the browser's own text undo.
         if (document.activeElement instanceof HTMLSelectElement) {
@@ -3033,6 +3073,7 @@ export default function App() {
             } else cancelQa();
             break;
           }
+          if (mode === 'pan' && flow.step === 'idle' && !selectedId && closeCardRef.current()) break;
           if (mode === 'note') changeMode('pan');
           if (flow.step === 'idle') {
             setSelectedId(null);
@@ -3429,8 +3470,7 @@ export default function App() {
       bid: currentProject?.bid,
       onSent: (toolId, amount) => {
         if (!currentProject) return;
-        setBid(currentProject.id, (b) => sentBid(b, toolId, amount, Date.now()));
-        showToast('Marked as sent. This bid keeps these prices.');
+        if (setBid(currentProject.id, (b) => sentBid(b, toolId, amount, Date.now()))) showToast('Marked as sent. This bid keeps these prices.');
       },
       onUnsent: (toolId) => currentProject && setBid(currentProject.id, (b) => (b ? unsentBid(b, toolId) : { status: 'working' })),
     }),
@@ -4113,7 +4153,8 @@ export default function App() {
               note={openNote}
               x={at.x * view.zoom + view.panX + 14}
               y={at.y * view.zoom + view.panY + 18}
-              onSave={(change) => saveNote(pageNum, openNote.id, change)}
+              onDraft={(change) => draftNote(pageNum, openNote.id, change)}
+              onDone={() => doneNote(pageNum, openNote.id)}
               onDelete={() => {
                 writeNotes(pageNum, pageNotes.filter((n) => n !== openNote));
                 setNoteOpen(null);
@@ -4326,37 +4367,6 @@ export default function App() {
             setHistoryOpen(false);
           }}
           onClose={() => setHistoryOpen(false)}
-        />
-      )}
-      {suppliersOpen && (
-        <SupplierPrices
-          buys={sessions.flatMap((s, i) => s.prices.buys().map((b) => ({ ...b, tool: ON_TOOLS[i].id, toolName: ON_TOOLS[i].name })))}
-          onUse={(changes) => {
-            sessions.forEach((s, i) => {
-              const own = changes.filter((c) => c.tool === ON_TOOLS[i].id);
-              if (own.length) s.prices.takePrices(own);
-            });
-            showToast(`${changes.length} price${changes.length === 1 ? '' : 's'} updated.`);
-          }}
-          onClose={() => setSuppliersOpen(false)}
-        />
-      )}
-      {plan && areasOpen && (
-        <AreasModal
-          areas={areas}
-          onChange={(a) => setAreas(() => a)}
-          sheets={measuredPages.map((p) => ({ page: p.pageNum, label: pageLabelOf(p.pageNum) }))}
-          trades={ON_TOOLS.filter((t, i) => t.rollsUp ? sessions[i].jobPrice !== null : measuredPages.some((p) => itemsFor(t, p.items).length > 0))}
-          trade={tradeTool.id}
-          pricesOf={paper.areaPrices}
-          inUnit={inUnit}
-          onDraw={(id) => {
-            for (const s of sessions) s.closeMain();
-            setAreasOpen(false);
-            changeMode('scaleArea');
-            setBoxingUnit(id);
-          }}
-          onClose={() => setAreasOpen(false)}
         />
       )}
       {plan && markedOpen && (
@@ -4762,6 +4772,38 @@ export default function App() {
       {sessions.map((s, i) => (
         <Fragment key={ON_TOOLS[i].id}>{s.windows}</Fragment>
       ))}
+      {/* Opened from the trades' windows, so they go over them. */}
+      {suppliersOpen && (
+        <SupplierPrices
+          buys={sessions.flatMap((s, i) => s.prices.buys().map((b) => ({ ...b, tool: ON_TOOLS[i].id, toolName: ON_TOOLS[i].name })))}
+          onUse={(changes) => {
+            sessions.forEach((s, i) => {
+              const own = changes.filter((c) => c.tool === ON_TOOLS[i].id);
+              if (own.length) s.prices.takePrices(own);
+            });
+            showToast(`${changes.length} price${changes.length === 1 ? '' : 's'} updated.`);
+          }}
+          onClose={() => setSuppliersOpen(false)}
+        />
+      )}
+      {plan && areasOpen && (
+        <AreasModal
+          areas={areas}
+          onChange={(a) => setAreas(() => a)}
+          sheets={measuredPages.map((p) => ({ page: p.pageNum, label: pageLabelOf(p.pageNum) }))}
+          trades={ON_TOOLS.filter((t, i) => t.rollsUp ? sessions[i].jobPrice !== null : measuredPages.some((p) => itemsFor(t, p.items).length > 0))}
+          trade={tradeTool.id}
+          pricesOf={paper.areaPrices}
+          inUnit={inUnit}
+          onDraw={(id) => {
+            for (const s of sessions) s.closeMain();
+            setAreasOpen(false);
+            changeMode('scaleArea');
+            setBoxingUnit(id);
+          }}
+          onClose={() => setAreasOpen(false)}
+        />
+      )}
       {basicsFor === tradeTool.id &&
         trade.prices.basics(() => {
           setAsked(tradeTool.id);

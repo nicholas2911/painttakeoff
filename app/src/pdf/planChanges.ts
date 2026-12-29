@@ -29,6 +29,8 @@ export interface SheetChanges {
   spots: Spot[];
   /** Nearly everything is different: another drawing, or a scan. */
   all?: boolean;
+  /** Printed at another size: what was measured doesn't fit it. */
+  resized?: boolean;
 }
 
 /** A drawn page: 2 = a line, 1 = its faint edge, 0 = paper. */
@@ -369,7 +371,7 @@ export async function compareSheets(oldPage: PDFPageProxy, newPage: PDFPageProxy
   for (const p of [old.px, now.px]) for (let i = 0; i < p.length; i++) if (p[i] === 2) lines++;
   const spots = spotsFrom(diff, now.w, now.h, k, words);
   return {
-    changes: { dx: round(dx / k), dy: round(dy / k), spots, ...(changed > 500 && changed > lines * 0.5 ? { all: true } : {}) },
+    changes: { dx: round(dx / k), dy: round(dy / k), spots, ...(Math.abs(fit - 1) > 0.005 ? { resized: true } : {}), ...(changed > 500 && changed > lines * 0.5 ? { all: true } : {}) },
     picture: { source: picture(diff, now.w, now.h), rect: { qx: 0, qy: 0, qw: b.width, qh: b.height } },
   };
 }

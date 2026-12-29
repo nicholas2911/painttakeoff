@@ -150,9 +150,8 @@ export default function HvacEstimateView(props: {
           <p className="we-note">
             {job.fittingsBy === 'count'
               ? `Fittings are counted from the plan: ${whole(fits.elbow)} elbows, ${whole(fits.branch)} branches and ${whole(fits.change)} size changes. Check them against the drawings.`
-              : `Fittings are priced as ${share}% on top of the straight duct.`}{' '}
-            Sizes are the ones typed for this job and gauges come from
-            the table in Rates: check both against the drawings and the specification.
+              : <span className="mine-only">Fittings are priced as {share}% on top of the straight duct.</span>}{' '}
+            Sizes are the ones typed for this job, and gauges come from your gauge table: check both against the drawings and the specification.
           </p>
         </>
       )}

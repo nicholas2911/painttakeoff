@@ -322,8 +322,11 @@ export function estimate(t: Takeoff, book: WallsPriceBook): Estimate {
   const scopes: Scope[] = [];
   /** One line for walls of the usual height, one for each kind of high. */
   const wallLab = (task: string, qty: (q: WallTypeQty) => ByBand, unit: string, rate: number, of: readonly WallTypeQty[] = t.walls): LabourLine[] =>
-    ([[0, '', 0], [1, `, over ${book.high.fromFt} ft high`, book.high.extra], [2, `, over ${book.high.topFt} ft high`, book.high.topExtra]] as const).map(([band, words, extra]) =>
-      lab(task + words, of.reduce((s, q) => s + qty(q)[band], 0), unit, rate / (1 + extra), book.labourRate));
+    ([[0, '', 0], [1, `, over ${book.high.fromFt} ft high`, book.high.extra], [2, `, over ${book.high.topFt} ft high`, book.high.topExtra]] as const).map(([band, words, extra]) => {
+      // High walls that take no longer are one line with the rest.
+      const has = (b: Band) => (b === band && (b === 0 || extra > 0)) || (band === 0 && ((b === 1 && !(book.high.extra > 0)) || (b === 2 && !(book.high.topExtra > 0))));
+      return lab(task + words, of.reduce((s, q) => s + ([0, 1, 2] as const).reduce<number>((x, b) => x + (has(b) ? qty(q)[b] : 0), 0), 0), unit, rate / (1 + extra), book.labourRate);
+    });
   const add = (id: ScopeId, name: string, qty: string, materials: MaterialLine[], labour: LabourLine[]) => {
     const m = materials.filter((l) => l.qty > 0);
     const l = labour.filter((x) => x.hours > 0);

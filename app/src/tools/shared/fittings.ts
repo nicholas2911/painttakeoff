@@ -24,6 +24,13 @@ export interface FitPrices extends Fits {
 }
 export const fitPrices = (elbow = 0, tee = 0, coupling = 0): FitPrices => ({ elbow, tee, coupling, more: noFits() });
 
+/** A pipe saved before fittings had prices: the ones it starts with, which
+ *  the user is then asked about. */
+export function withFitPrices<P extends FitPrices & { id: string }>(p: P, starters: readonly P[]): P {
+  const s = starters.find((x) => x.id === p.id);
+  return { ...fitPrices(s?.elbow, s?.tee, s?.coupling), ...p };
+}
+
 const BEND = Math.PI / 9; // 20°
 
 /** Bends along a traced run. A wobble under 20° isn't one, and neither is

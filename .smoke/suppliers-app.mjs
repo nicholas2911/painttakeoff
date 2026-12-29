@@ -69,7 +69,7 @@ check('…no hours, labour or fees among them', wrong.length === 0, wrong.join('
 await win.getByRole('tab', { name: 'Electrical' }).click();
 const row = (p) => win.locator(`.supplier-match[data-path="${p}"]`);
 const wire = row('wires/el-w1/price');
-check('14/2 NMD90 is matched to the 150 m roll: 492.13 ft in one, 20 cents a foot', /NMD90 14\/2 WHITE/.test(await wire.textContent()) && /\$0\.2 per ft/.test(await wire.textContent()) && (await wire.getByLabel(/How many in one/).inputValue()) === '492.13', (await wire.textContent()).slice(0, 160));
+check('14/2 NMD90 is matched to the 150 m roll: 492.13 ft in one, 20 cents a foot', /NMD90 14\/2 WHITE/.test(await wire.textContent()) && /\$0\.20 per ft/.test(await wire.textContent()) && (await wire.getByLabel(/How many in one/).inputValue()) === '492.13', (await wire.textContent()).slice(0, 160));
 check('…but doesn’t count until it’s ticked', !(await wire.getByRole('checkbox').isChecked()) && (await win.getByRole('button', { name: 'See the prices' }).isDisabled()));
 await wire.getByRole('checkbox').check();
 await row('devices/el-r/price').getByRole('checkbox').check();
@@ -107,7 +107,7 @@ check('the supplier is remembered', /Smith Supply/.test(await win.textContent())
 await shot('list');
 await pick('New price file…', feb);
 await table.waitFor();
-check('the next file goes straight to old and new', /\$0\.2\b/.test(await table.textContent()) && /\$0\.2134/.test(await table.textContent()) && /\+6\.7%/.test(await table.textContent()), await table.textContent());
+check('the next file goes straight to old and new', /\$0\.20/.test(await table.textContent()) && /\$0\.2134/.test(await table.textContent()) && /\+6\.7%/.test(await table.textContent()), await table.textContent());
 check('a price ten times higher is flagged and not ticked', (await table.locator('.supplier-odd input:checked').count()) === 0 && (await table.locator('.supplier-odd').count()) === 1);
 check('an item that’s gone from the file is named', /Not in this file.*Single box/.test(await win.textContent()));
 await shot('review');

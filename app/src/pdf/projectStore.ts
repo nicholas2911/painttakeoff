@@ -8,7 +8,7 @@
  * page index — untouched by this layer.
  */
 
-import type { BidInfo } from '../bids';
+import { readBid, type BidInfo } from '../bids';
 import type { Province } from '../invoice/business';
 import { keysOf, type PlanFile } from './planFiles';
 
@@ -61,7 +61,7 @@ function readList(key: string): { list: ProjectMeta[]; whole: boolean } | null {
   try {
     const parsed = JSON.parse(localStorage.getItem(key) ?? 'null') as ProjectMeta[] | null;
     if (!Array.isArray(parsed)) return null;
-    const list = parsed.filter((p) => p && typeof p.id === 'string' && typeof p.fingerprint === 'string' && Array.isArray(p.pages));
+    const list = parsed.filter((p) => p && typeof p.id === 'string' && typeof p.fingerprint === 'string' && Array.isArray(p.pages)).map((p) => ('bid' in p ? { ...p, bid: readBid(p.bid) } : p));
     return { list, whole: list.length === parsed.length };
   } catch {
     return null;

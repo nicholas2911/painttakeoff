@@ -1,6 +1,6 @@
 /* A bid marked as sent keeps the prices it went out with, per trade: new
  * usual prices change every other job but not it, its own rates window
- * changes only it, and "Not sent" brings it back to today's prices. The
+ * changes only it, and "Undo" brings it back to today's prices. The
  * General Contractor's bid holds every trade's.
  *   node sent-bid-app.mjs */
 import os from 'node:os';
@@ -74,7 +74,7 @@ await est.getByRole('button', { name: 'Client copy…' }).click();
 check('the client copy says the price is different from what was sent', /Sent at \$[\d,.]+, different now/.test(await copy.locator('.sent-note').textContent()));
 await copy.getByRole('button', { name: 'Mark as sent again' }).click();
 check('…and it can be sent again', Math.abs((await project()).bid.trades.walls - p1) < 0.01 && !/different/.test(await copy.locator('.sent-note').textContent()));
-await copy.getByRole('button', { name: 'Not sent' }).click();
+await copy.getByRole('button', { name: 'Undo' }).click();
 await page.keyboard.press('Escape');
 await page.waitForTimeout(300);
 const p2 = await estPrice();

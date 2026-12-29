@@ -60,7 +60,9 @@ await page.evaluate(({ W, H, plugs }) => {
     { id: 'n1', kind: 'count', label: 'Duplex receptacle', points: plugs[0], countAs: 'none', createdAt: at },
     { id: 'e1', kind: 'length', purpose: 'circuit', label: 'Circuit 1', points: [{ x: W * 0.5, y: H * 0.9 }, { x: W * 0.9, y: H * 0.9 }], totalMeters: 9, createdAt: at },
   ]));
-  localStorage.setItem(`pt:v1:measure:${key}:2`, JSON.stringify([{ ...wall, id: 'w2', label: 'Upstairs wall' }, { id: 'n2', kind: 'count', label: 'Duplex receptacle', points: plugs[1], countAs: 'none', createdAt: at }]));
+  localStorage.setItem(`pt:v1:measure:${key}:2`, JSON.stringify([{ ...wall, id: 'w2', label: 'Upstairs wall' }, { id: 'n2', kind: 'count', label: 'Duplex receptacle', points: plugs[1], countAs: 'none', createdAt: at },
+    // A room kept as a picture of only its own part of the sheet.
+    { id: 'a2', kind: 'area', label: 'Bedroom', floorAreaM2: 15, perimeterM: 16, wallHeightM: 2.4, wallAreaM2: 38, cutouts: [], maskDataUrl: (() => { const t = document.createElement('canvas'); t.width = 80; t.height = 40; const g = t.getContext('2d'); g.fillStyle = 'rgba(13,138,79,0.35)'; g.fillRect(0, 0, 80, 40); return t.toDataURL(); })(), maskRect: { qx: 0.7 * W, qy: 0.1 * H, qw: 0.2 * W, qh: 0.1 * H }, createdAt: at }]));
   localStorage.setItem(`pt:v1:pageprops:${key}`, JSON.stringify({ 2: { rotate: 90, label: 'Second floor' } }));
   return fp;
 }, { W, H, plugs });
@@ -117,6 +119,12 @@ check('the count marks its symbol, the circuit its run; empty paper stays white'
 // 90° clockwise: page point (x, y) is shown at (H − y, x).
 const [turnedWall, notWall] = await colours(all.sheets[1], W, [[(H - H * 0.5) / H, (W * 0.12) / W], [0.12, 0.5]]);
 check('…and on the turned sheet it turned with the drawing', near(turnedWall, '#1a66cc') && !near(notWall, '#1a66cc'), `${turnedWall} / ${notWall}`);
+{
+  const t = (x, y) => [(H - H * y) / H, x];
+  const [room, beside, opposite] = await colours(all.sheets[1], W, [t(0.72, 0.12), t(0.66, 0.12), t(0.28, 0.88)]);
+  const green = (c) => c[1] - c[0] > 25;
+  check('…a room’s colour too, on the room itself', green(room) && !green(beside) && !green(opposite), `${room} / ${beside} / ${opposite}`);
+}
 if (process.env.MARKED_SHOTS) all.sheets.forEach((s, i) => fs.writeFileSync(`${process.env.MARKED_SHOTS}/marked-${i + 1}.jpg`, s.jpeg));
 
 // Only one trade's, only one sheet.

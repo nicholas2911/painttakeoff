@@ -5,7 +5,7 @@
  */
 import { timesOf } from '../../areas';
 import * as XLSX from 'xlsx';
-import { choiceName, choiceOf } from '../../measure/choices';
+import { choiceName, choiceOf, shapeOf } from '../../measure/choices';
 import type { Measurement } from '../../measure/measureStore';
 import type { ToolPage } from '../types';
 import type { MaterialLine, Scope, Totals } from './lines';
@@ -45,7 +45,7 @@ function measurementRow(m: Measurement, page: string, pg: ToolPage): Cell[] {
   const c = choiceOf(m);
   const what = c ? choiceName(c) : KIND[m.kind as keyof typeof KIND];
   const row = (len: Cell, height: Cell, sf: Cell, count: Cell) => [page, m.label, what, len, height, sf, count];
-  if (m.kind === 'length') return row(num(m.totalMeters * FT_PER_M, 1), num((m.wallHeightM ?? pg.defaultHeightM) * FT_PER_M, 1), '', '');
+  if (m.kind === 'length') return row(num(m.totalMeters * FT_PER_M, 1), c && shapeOf(c) === 'wall' ? num((m.wallHeightM ?? pg.defaultHeightM) * FT_PER_M, 1) : '', '', '');
   if (m.kind === 'ceiling') return row(num(m.perimeterM * FT_PER_M, 1), '', num(m.areaM2 * SF_PER_M2, 1), '');
   if (m.kind === 'area') return row(num(m.perimeterM * FT_PER_M, 1), m.wallHeightM ? num(m.wallHeightM * FT_PER_M, 1) : '', num(m.floorAreaM2 * SF_PER_M2, 1), '');
   if (m.kind === 'opening') return row('', '', num(m.sfM2 * SF_PER_M2, 1), 1);

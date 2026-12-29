@@ -8,7 +8,7 @@ import type { CountMeasurement, Measurement } from '../../measure/measureStore';
 import { newId } from '../../measure/measureStore';
 import type { ThemeColor } from '../types';
 import { linkedLabel } from '../shared/counts';
-import { fitPrices, noFits, type FitPrices, type FittingsBy } from '../shared/fittings';
+import { fitPrices, noFits, withFitPrices, type FitPrices, type FittingsBy } from '../shared/fittings';
 import { HVAC_CHOICES, type DuctChoice, type HvacChoice, type MetalChoice, type PipeChoice } from './choices';
 import { isSize, type Size, type SizeUnit } from './size';
 
@@ -247,7 +247,7 @@ export function parseJob(raw: string | null): HvacJob {
       ...d,
       ...v,
       items: Array.isArray(v.items) ? v.items : d.items,
-      pipes: Array.isArray(v.pipes) ? v.pipes.map((p) => ({ ...fitPrices(), ...p })) : d.pipes,
+      pipes: Array.isArray(v.pipes) ? v.pipes.map((p) => withFitPrices(p, d.pipes)) : d.pipes,
       risers: Array.isArray(v.risers) ? v.risers : d.risers,
       usualSize,
       insul: { ...d.insul, ...(v.insul ?? {}) },

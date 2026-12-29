@@ -82,7 +82,7 @@ export function drawLabel(ctx: CanvasRenderingContext2D, x: number, y: number, t
   return { x: dx, y: by + 3, w: 18, h: 18 };
 }
 
-/** A room's tint (a picture of the whole page as it was stored), turned
+/** A room's tint (a picture of its part of the page as it was stored), turned
  *  with the page. `zoom`, `panX`, `panY` place the page on the canvas. */
 export function drawTint(
   ctx: CanvasRenderingContext2D,
@@ -101,7 +101,7 @@ export function drawTint(
     const side = rot === 90 || rot === 270;
     ctx.translate((side ? baseH : baseW) / 2, (side ? baseW : baseH) / 2);
     ctx.rotate((rot * Math.PI) / 180);
-    ctx.drawImage(source, -rect.qw / 2, -rect.qh / 2, rect.qw, rect.qh);
+    ctx.drawImage(source, rect.qx - baseW / 2, rect.qy - baseH / 2, rect.qw, rect.qh);
   }
   ctx.restore();
 }

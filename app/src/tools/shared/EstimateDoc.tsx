@@ -8,7 +8,7 @@ import { usePaper } from '../../invoice/paper';
 import { itemsFor } from '../../measure/choices';
 import { TOOLS } from '../registry';
 import ClientCopy from './ClientCopy';
-import CrewSheet from './CrewSheet';
+import CrewSheet, { isBrought } from './CrewSheet';
 import { estimateSheets, saveWorkbook } from './excel';
 import { amount, mergeMaterials, type Scope, type Totals, priceEach, qtyText, rateText } from './lines';
 
@@ -79,7 +79,7 @@ export default function EstimateDoc(props: {
 
   if (sheet === 'crew' && !empty) {
     return (
-      <CrewSheet trade={props.trade} toolId={props.toolId} projectName={props.projectName} client={props.client} tasks={labour} items={materials} onBack={back}>
+      <CrewSheet trade={props.trade} toolId={props.toolId} projectName={props.projectName} client={props.client} tasks={labour} items={materials.filter(isBrought)} onBack={back}>
         {props.children}
       </CrewSheet>
     );

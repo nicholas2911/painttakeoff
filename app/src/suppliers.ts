@@ -76,13 +76,28 @@ export function saveSuppliers(all: readonly Supplier[]): boolean {
 
 const text = (c: SheetCell | undefined) => String(c ?? '').trim();
 
-/** A price as written: 98.5, "$1,234.50", "12,75 $" (Quebec). NaN if not. */
-export function priceOf(c: SheetCell | undefined): number {
+const bare = (c: SheetCell | undefined) => text(c).replace(/CAD|USD|[$\s\u00a0]/gi, '');
+
+/** A price as written: 98.5, "$1,234.50", "12,75 $" (Quebec). NaN if not.
+ *  "2,985" alone is either: `comma` says how the rest of its column goes. */
+export function priceOf(c: SheetCell | undefined, comma = false): number {
   if (typeof c === 'number') return c;
-  let t = text(c).replace(/CAD|USD|[$\s\u00a0]/gi, '');
-  if (/^\d{1,3}(\.\d{3})*,\d{1,2}$|^\d+,\d{1,2}$/.test(t)) t = t.replace(/\./g, '').replace(',', '.');
+  let t = bare(c);
+  if (comma || /^\d{1,3}(\.\d{3})+,\d+$|^\d+,\d{1,2}$|^0?,\d+$/.test(t)) t = t.replace(/\./g, '').replace(',', '.');
   t = t.replace(/,(?=\d{3}(\D|$))/g, '');
   return /^\d*\.?\d+$/.test(t) ? parseFloat(t) : NaN;
+}
+
+/** Does this column write its cents after a comma? */
+export function commaCents(cells: readonly (SheetCell | undefined)[]): boolean {
+  let comma = false;
+  for (const c of cells) {
+    if (typeof c === 'number') continue;
+    const t = bare(c);
+    if (/\.\d{1,2}$|\.\d{4,}$|^0?\.\d+$|,\d{3}\./.test(t)) return false;
+    if (/^[\d.]+(,\d{1,2}|,\d{4,})$|^0?,\d+$|\.\d{3},\d+$/.test(t) || (/^\d+,\d+$/.test(t) && /\d\s*\$$/.test(text(c)))) comma = true;
+  }
+  return comma;
 }
 
 const WORDS: Record<keyof Columns, RegExp> = {
@@ -155,13 +170,21 @@ export function guessColumns(rows: readonly SheetCell[][]): Columns {
 /** The file's items: rows with a name (or code) and a price. With no code
  *  column, the name stands in for it. */
 export function itemsOf(rows: readonly SheetCell[][], c: Columns): Item[] {
-  const out = new Map<string, Item>();
-  for (const r of rows.slice(headerRow(rows) + 1)) {
-    const price = priceOf(r[c.price]);
+  const body = rows.slice(headerRow(rows) + 1);
+  const comma = commaCents(body.map((r) => r[c.price]));
+  const all = body.flatMap((r): Item[] => {
+    const price = priceOf(r[c.price], comma);
     const name = c.name >= 0 ? text(r[c.name]) : '';
     const code = (c.code >= 0 && text(r[c.code])) || name;
-    if (!code || !(price > 0) || out.has(code)) continue;
-    out.set(code, { code, name: name || code, unit: c.unit >= 0 ? text(r[c.unit]) : '', price });
+    return code && price > 0 ? [{ code, name: name || code, unit: c.unit >= 0 ? text(r[c.unit]) : '', price }] : [];
+  });
+  // One code by the box and by the piece: two items, told apart by the unit.
+  const units = new Map<string, Set<string>>();
+  for (const i of all) units.set(i.code, (units.get(i.code) ?? new Set()).add(i.unit.toLowerCase()));
+  const out = new Map<string, Item>();
+  for (const i of all) {
+    const code = units.get(i.code)!.size > 1 ? `${i.code} · ${i.unit || '?'}` : i.code;
+    if (!out.has(code)) out.set(code, { ...i, code });
   }
   return [...out.values()];
 }
@@ -225,9 +248,9 @@ export function perOf(ours: string, item: Pick<Item, 'unit' | 'name'>, oursName 
   }
   const packed = num(/(\d+)\s*(?:\/|per\s*)?\s*(?:pk|pack|pcs?|box|bx|ctn|pkg)\b/) ?? num(/(?:box|pack|pkg|carton|bag) of (\d+)/);
   if (one) return packed && packed > 1 ? null : 1;
-  // "Mud pail" by the pail.
-  if (u && simple(oursName).includes(u)) return 1;
   if (u === 'm' || u === 'c') return null;
+  // "Mud pail" by the pail.
+  if (u.length > 2 && simple(oursName).split(/[^a-z0-9]+/).includes(u)) return 1;
   return packed ?? (u ? null : 1);
 }
 

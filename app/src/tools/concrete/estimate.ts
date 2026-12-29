@@ -150,11 +150,13 @@ export function takeoff(pages: readonly ToolPage[], job: ConcreteJob, book: Pick
     return row;
   };
   const poured = () => ({ m3: 0, formSF: 0, steel: {} as Steel, cuts: [] as Cut[] });
-  /** `n` bars this long; one longer than a 20 ft length is several, lapped. */
-  const bars = (row: { type: { code: string }; steel: Steel; cuts: Cut[] }, size: BarSize, n: number, ft: number, what: string) => {
+  /** `n` bars this long; one longer than a 20 ft length is several, lapped.
+   *  `laps` false: the overlaps are on the cut list but not in the feet
+   *  priced (pads and cross bars, which are hardly ever that long). */
+  const bars = (row: { type: { code: string }; steel: Steel; cuts: Cut[] }, size: BarSize, n: number, ft: number, what: string, laps = true) => {
     if (n <= 0 || ft <= 0) return;
     const total = barFt(ft, size, book.lapDia);
-    addSteel(row.steel, size, n * total);
+    addSteel(row.steel, size, n * (laps ? total : ft));
     const cut = (inches: number, k: number) => addCut(row.cuts, { size, where: `${row.type.code} ${what}`, inches, n: k });
     const whole20 = up(total / BAR_FT) - 1;
     cut(BAR_FT * 12, n * whole20);
@@ -178,8 +180,8 @@ export function takeoff(pages: readonly ToolPage[], job: ConcreteJob, book: Pick
     if (type.forms) row.formSF += (2 * ft * type.depthIn) / 12;
     bars(row, type.bar, type.bars, ft, 'along');
     // Short bars stop 3 in. from each side.
-    bars(row, type.bar, barsAlong(ft, type.crossIn), (type.widthIn - 6) / 12, 'across');
-    bars(row, type.bar, barsAlong(ft, type.dowelIn), book.dowelFt, 'dowels');
+    bars(row, type.bar, barsAlong(ft, type.crossIn), (type.widthIn - 6) / 12, 'across', false);
+    bars(row, type.bar, barsAlong(ft, type.dowelIn), book.dowelFt, 'dowels', false);
   };
   /** The footing a wall type stands on. */
   const standOn = (id: string, ft: number) => {
@@ -199,10 +201,10 @@ export function takeoff(pages: readonly ToolPage[], job: ConcreteJob, book: Pick
     if (type.forms === 'tube') row.tubeFt += n * h;
     // A tie goes round 2 in. inside the face, plus 8 in. of hooks.
     const tie = Math.max(0, around - (round ? (Math.PI * 4) / 12 : 16 / 12)) + 8 / 12;
-    bars(row, type.bar, n * type.eachWay, l - 0.5, 'flat');
-    bars(row, type.bar, n * type.eachWay, w - 0.5, 'flat');
+    bars(row, type.bar, n * type.eachWay, l - 0.5, 'flat', false);
+    bars(row, type.bar, n * type.eachWay, w - 0.5, 'flat', false);
     bars(row, type.bar, n * type.upright, h, 'upright');
-    if (type.upright > 0) bars(row, type.bar, n * barsAlong(h, type.tieIn), tie, 'ties, before bending');
+    if (type.upright > 0) bars(row, type.bar, n * barsAlong(h, type.tieIn), tie, 'ties, before bending', false);
     return row;
   };
 

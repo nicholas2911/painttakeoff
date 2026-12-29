@@ -82,6 +82,9 @@ export interface DuctRow extends Lengths {
   /** Its straight duct: sheet metal, sq ft and lb, fittings not in it. */
   sf: number;
   lb: number;
+  /** One foot of it. */
+  sfFt: number;
+  lbFt: number;
   /** Fittings the plan shows. */
   fits: DuctFits;
 }
@@ -136,12 +139,13 @@ export function takeoff(pages: readonly ToolPage[], job: HvacJob, book: HvacPric
   };
 
   const layDuct = (kind: MetalChoice, size: Size, insul: Insul, from: Source, ft: number, elbows: number, branches = 0) => {
-    if (ft <= 0) return;
+    // Right on the duct: no duct of its own, but still a branch to cut in.
+    if (ft <= 0 && !(branches > 0 && job.fittingsBy === 'count')) return;
     const made = insul === 'liner' ? size.map((x) => x + 2 * book.insulation.linerIn) : size;
     const gauge = gaugeFor(made, book, job.heavier);
-    const r = row<DuctRow>(ducts, ductKey({ kind, size, insul }), () => ({ ...none(), kind, size, insul, gauge, sf: 0, lb: 0, fits: noDuctFits() }));
+    const r = row<DuctRow>(ducts, ductKey({ kind, size, insul }), () => ({ ...none(), kind, size, insul, gauge, sf: 0, lb: 0, sfFt: around(made) / 12, lbFt: (around(made) / 12) * lbPerSF(gauge), fits: noDuctFits() }));
     const sf = (around(made) / 12) * ft;
-    lay(r, from, ft);
+    if (ft > 0) lay(r, from, ft);
     r.sf += sf;
     r.lb += sf * lbPerSF(gauge);
     r.fits.elbow += elbows;
@@ -276,11 +280,12 @@ export function ductFitsOf(r: DuctRow, job: HvacJob): DuctFits {
   return { elbow: Math.max(0, r.fits.elbow + more.elbow), branch: Math.max(0, r.fits.branch + more.branch), change: Math.max(0, r.fits.change + more.change) };
 }
 
-/** Straight duct and its fittings, over the straight duct alone. */
-function withFittings(r: DuctRow, job: HvacJob, book: HvacPriceBook): number {
-  if (job.fittingsBy !== 'count') return 1 + job.fittings;
+/** Straight duct with its fittings: square feet and pounds. */
+function withFittings(r: DuctRow, job: HvacJob, book: HvacPriceBook): { sf: number; lb: number } {
+  if (job.fittingsBy !== 'count') return { sf: r.sf * (1 + job.fittings), lb: r.lb * (1 + job.fittings) };
   const n = ductFitsOf(r, job);
-  return 1 + (n.elbow * book.duct.elbowFt + n.branch * book.duct.branchFt + n.change * book.duct.changeFt) / r.ft;
+  const ft = n.elbow * book.duct.elbowFt + n.branch * book.duct.branchFt + n.change * book.duct.changeFt;
+  return { sf: r.sf + ft * r.sfFt, lb: r.lb + ft * r.lbFt };
 }
 
 /** The duct's metal by shape and gauge, thinnest first. */
@@ -290,8 +295,8 @@ export function metalOf(t: Takeoff, job: HvacJob, book: HvacPriceBook): MetalRow
     for (const gauge of STEPS) {
       const rows = t.ducts.filter((r) => r.gauge === gauge && (r.size.length === 1) === (shape === 'round'));
       if (!rows.length) continue;
-      const lb = sum(rows, (r) => r.lb * withFittings(r, job, book));
-      out.push({ shape, gauge, sf: sum(rows, (r) => r.sf * withFittings(r, job, book)), lb, orderLb: up(lb * (1 + book.duct.scrap)) });
+      const lb = sum(rows, (r) => withFittings(r, job, book).lb);
+      out.push({ shape, gauge, sf: sum(rows, (r) => withFittings(r, job, book).sf), lb, orderLb: up(lb * (1 + book.duct.scrap)) });
     }
   return out;
 }
@@ -344,7 +349,7 @@ export function estimate(t: Takeoff, job: HvacJob, book: HvacPriceBook): Estimat
     hangers('Flex duct straps', flexFt, book.hangers.flexFt, book.hangers.flex),
   ], [lab('Run and connect flex duct', sum(t.flex, (r) => r.pieces), 'pcs', each(book.flex.hours))]);
 
-  const covered = (insul: Insul) => sum(t.ducts.filter((r) => r.insul === insul), (r) => r.sf * withFittings(r, job, book));
+  const covered = (insul: Insul) => sum(t.ducts.filter((r) => r.insul === insul), (r) => withFittings(r, job, book).sf);
   const wrap = covered('wrap'), liner = covered('liner');
   add('insulation', 'Duct insulation', wrap + liner >= 0.5 ? `${whole(wrap + liner)} sq ft` : '', [
     mat('Duct wrap', up(wrap * (1 + book.insulation.waste)), 'sq ft', book.insulation.wrap),

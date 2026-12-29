@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { BookNotes, PriceBox, PriceNote } from '../../shared/prices';
+import { EveryJob, BookNotes, PriceBox, PriceNote } from '../../shared/prices';
 import { useEscape } from '../../../useEscape';
 import { bookAsks } from '../../shared/mine';
 import { GROUPS } from '../asks';
@@ -41,7 +41,7 @@ export default function GcRatesModal(props: { book: GcPriceBook; onChange(b: GcP
     <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && props.onClose()}>
       <div className="modal pricebook-modal walls-pricebook gc-pricebook" role="dialog" aria-label="General Contractor rates">
         <div className="modal-title">
-          General Contractor rates <span className="pb-sub">saved on this computer, for every job</span>
+          General Contractor rates <EveryJob />
         </div>
         <PriceNote paths={ASKS}>A bid can also change any of them for that job only.</PriceNote>
         <BookNotes suppliers={false} />

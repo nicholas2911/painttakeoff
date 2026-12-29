@@ -78,6 +78,11 @@ export function PriceNote(props: { paths: readonly string[]; children?: ReactNod
   );
 }
 
+/** Beside a rates window's title, unless it's a sent bid's own prices. */
+export function EveryJob() {
+  return useContext(Ctx)?.held ? null : <span className="pb-sub">saved on this computer, for every job</span>;
+}
+
 /** Under a rates window's title: whose prices these are, and the way to a
  *  supplier's file. */
 export function BookNotes(props: { suppliers?: boolean }) {
@@ -525,7 +530,7 @@ function PriceQuestions(props: FieldsProps & {
     <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && props.onClose()}>
       <div className="modal price-questions" role="dialog" aria-label={props.title} ref={root}>
         <div className="modal-title">
-          {props.title} <span className="pb-sub">saved on this computer, for every job</span>
+          {props.title} <EveryJob />
         </div>
         <div className="price-lead">
           {props.measured.length > 0 && (

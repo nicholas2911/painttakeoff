@@ -68,7 +68,7 @@ export default function NotesCard(props: {
 }
 
 /** Writing one, right where it is. */
-export function NoteEditor(props: { note: PlanNote; x: number; y: number; onSave(change: { text: string; color: NoteColor }): void; onDelete(): void; onClose(): void }) {
+export function NoteEditor(props: { note: PlanNote; x: number; y: number; onDraft(change: { text: string; color: NoteColor }): void; onDone(): void; onDelete(): void; onClose(): void }) {
   const movable = useMovable<HTMLDivElement>();
   const { note } = props;
   const [text, setText] = useState(note.text);
@@ -78,24 +78,32 @@ export function NoteEditor(props: { note: PlanNote; x: number; y: number; onSave
     box.current?.focus();
     box.current?.setSelectionRange(box.current.value.length, box.current.value.length);
   }, []);
-  // Whatever closes it, what was written stays.
-  const latest = useRef({ text, color });
-  latest.current = { text, color };
   const gone = useRef(false);
-  const save = useRef(props.onSave);
-  save.current = props.onSave;
+  const done = useRef(props.onDone);
+  done.current = props.onDone;
   useEffect(
     () => () => {
-      if (!gone.current) save.current(latest.current);
+      if (!gone.current) done.current();
     },
     [],
   );
+  const write = (change: Partial<{ text: string; color: NoteColor }>) => {
+    if (change.text !== undefined) setText(change.text);
+    if (change.color) setColor(change.color);
+    props.onDraft({ text, color, ...change });
+  };
   return (
     <div
       ref={movable}
       className="opening-popover note-editor movable"
       role="dialog"
       aria-label="Note"
+      onKeyDown={(e) => {
+        if (e.key !== 'Escape') return;
+        e.preventDefault();
+        e.stopPropagation();
+        props.onClose();
+      }}
       style={{ left: Math.max(8, Math.min(props.x, window.innerWidth - 300)), top: Math.max(8, Math.min(props.y, window.innerHeight - 320)) }}
     >
       <textarea
@@ -106,16 +114,16 @@ export function NoteEditor(props: { note: PlanNote; x: number; y: number; onSave
         aria-label="Note text"
         placeholder={note.w ? 'Write something about it (optional)' : 'Write a note…'}
         value={text}
-        onChange={(e) => setText(e.target.value)}
+        onChange={(e) => write({ text: e.target.value })}
         onKeyDown={(e) => {
-          if (e.key === 'Escape' || (e.key === 'Enter' && !e.shiftKey)) {
+          if (e.key === 'Enter' && !e.shiftKey) {
             e.preventDefault();
             e.stopPropagation();
             props.onClose();
           }
         }}
       />
-      <ColorChips value={color} onPick={setColor} />
+      <ColorChips value={color} onPick={(c) => write({ color: c })} />
       <div className="note-acts">
         <button
           className="tool"

@@ -1,5 +1,5 @@
 /* Where bids stand: dates, statuses and the counts.  node bids-unit.mjs */
-import { bidAmount, bidTotals, daysUntil, dueText, isOut, sentBid, unsentBid, waitedDays, withStatus, type BidInfo } from '../app/src/bids';
+import { bidAmount, bidTotals, daysUntil, dueText, isOut, keepsPrices, readBid, sentBid, unsentBid, waitedDays, withStatus, type BidInfo } from '../app/src/bids';
 let fails = 0;
 const check = (n: string, ok: boolean, d = '') => { if (!ok) fails++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${n}${d ? `  (${d})` : ''}`); };
 const at = (y: number, m: number, d: number, h = 12) => new Date(y, m - 1, d, h).getTime();
@@ -28,5 +28,15 @@ check('waited in whole days', waitedDays({ status: 'sent', sentOn: at(2027, 2, 2
 
 const t = bidTotals([undefined, { status: 'working', due: '2027-03-01' }, { status: 'working', due: '2027-03-17' }, { status: 'working', due: '2027-03-18' }, { status: 'sent', sentOn: at(2027, 1, 1), amount: 100 }, { status: 'sent', sentOn: now, trades: { walls: 50.25 } }, { status: 'won', answeredOn: at(2027, 1, 5), amount: 900 }, { status: 'won', answeredOn: at(2026, 12, 30), amount: 70000 }, { status: 'lost', answeredOn: at(2027, 2, 2) }, { status: 'off', amount: 5 }], now);
 check('the counts', JSON.stringify(t) === JSON.stringify({ working: 4, soon: 1, late: 1, waiting: 2, waitingAmount: 150.25, toCall: 1, won: 1, wonAmount: 900, lost: 1 }), JSON.stringify(t));
+check('sent last night is yesterday this morning', waitedDays({ status: 'sent', sentOn: at(2027, 3, 9, 22) }, at(2027, 3, 10, 7)) === 1);
+{
+  const all = withStatus(undefined, 'sent', now); // on the bids page: every trade
+  const one = sentBid(all, 'electrical', 900, now);
+  check('sent for the whole job, then one trade marked: the others keep their prices', keepsPrices(all, one, 'paint', true) && keepsPrices(all, one, 'electrical', true) && !keepsPrices(undefined, one, 'paint', false));
+  const two = sentBid(one, 'paint', 100, now);
+  check('…undoing one trade frees only that one', !keepsPrices(two, unsentBid(two, 'electrical'), 'electrical', true) && keepsPrices(two, unsentBid(two, 'electrical'), 'paint', true));
+  check('back to working frees all', !keepsPrices(one, withStatus(one, 'working', now), 'paint', true));
+  check('a damaged bid can’t stop the app', readBid({ status: 'sent', due: 5, trades: { a: 'x', b: 2 }, amount: 'lots' })?.trades?.b === 2 && readBid({ status: 'sent', due: 5 })?.due === undefined && readBid({ status: 'zz' }) === undefined && readBid('x') === undefined);
+}
 console.log(fails ? `\n${fails} FAILED` : '\nALL PASS');
 if (fails) process.exitCode = 1;

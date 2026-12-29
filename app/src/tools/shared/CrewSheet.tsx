@@ -13,6 +13,8 @@ export interface CrewTask {
   unit: string;
   hours: number;
 }
+/** Permits, cranes and testing are costs, not things to bring. */
+export const isBrought = (i: CrewItem): boolean => !(i.unit === 'lot' && !/fittings/.test(i.item)) && !/^(Testing and balancing|Concrete pump|Dump fees)/.test(i.item);
 export interface CrewItem {
   item: string;
   qty: number;
@@ -45,7 +47,7 @@ export default function CrewSheet(props: {
   return (
     <div className="modal-backdrop invoice-backdrop">
       <div className="modal invoice-modal proposal-modal" role="dialog" aria-label={`${props.trade} crew sheet`}>
-        <div className="invoice-doc proposal-doc walls-estimate">
+        <div className="invoice-doc proposal-doc walls-estimate crew-doc">
           <Letterhead title="CREW SHEET" short />
           <div className="inv-billto">
             <div>

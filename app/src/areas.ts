@@ -81,6 +81,9 @@ export const ownFloor = (page: number) => `sheet-${page}`;
 /** The floor a sheet is on. */
 export function floorOf(a: Areas, page: number, labelOf: (n: number) => string): Place {
   const id = a.sheets[page];
+  // The same floor as a sheet nothing was said about: that sheet's own.
+  const lead = /^sheet-(\d+)$/.exec(id ?? '');
+  if (lead && !a.floors.some((f) => f.id === id)) return { id, name: labelOf(Number(lead[1])), times: 1 };
   return (id !== undefined && a.floors.find((f) => f.id === id)) || a.floors.find((f) => f.id === ownFloor(page)) || { id: ownFloor(page), name: labelOf(page), times: 1 };
 }
 
@@ -138,6 +141,14 @@ export interface Part {
   times: number;
 }
 
+/** What to call a unit on lists. Two called the same still have to be told
+ *  apart: rows are added up by it. */
+function unitName(a: Areas, u: Unit): string {
+  const name = (x: Unit) => x.name.trim() || 'Unit';
+  const same = a.units.filter((x) => name(x) === name(u));
+  return same.length > 1 && same[0] !== u ? `${name(u)} (${same.indexOf(u) + 1})` : name(u);
+}
+
 export function partsOf(pages: readonly ToolPage[], a: Areas, labelOf: (n: number) => string): Part[] {
   if (!a.floors.length && !a.units.length) return pages.map((page) => ({ page, floor: floorOf(a, page.pageNum, labelOf), unit: null, times: 1 }));
   return pages.flatMap((page) => {
@@ -168,7 +179,7 @@ export function partsOf(pages: readonly ToolPage[], a: Areas, labelOf: (n: numbe
       .map(([id, items]): Part => {
         const unit = a.units.find((u) => u.id === id) ?? null;
         return {
-          page: groups.size === 1 ? { ...page, part: unit?.name } : { ...page, items, part: unit?.name },
+          page: { ...page, ...(groups.size === 1 ? {} : { items }), part: unit ? unitName(a, unit) : undefined },
           floor,
           unit,
           times: floor.times * (unit?.times ?? 1),
@@ -240,7 +251,7 @@ export function areaPrices(parts: readonly Part[], total: number, priceFor: (pag
   const units = new Map<string, PriceRow & { on: Set<string> }>();
   let rest = 0;
   parts.forEach((p, i) => {
-    if (p.times <= 0) return;
+    if (p.times <= 0 || !p.page.items.length) return;
     const f = floors.get(p.floor.id) ?? { id: p.floor.id, name: p.floor.name, times: p.floor.times, each: 0, total: 0, sf: p.floor.sf };
     f.total = cents(f.total + shares[i]);
     floors.set(f.id, f);

@@ -5,7 +5,13 @@ import { useEscape } from '../useEscape';
 import { AreaPriceTables } from './AreaPrices';
 import NumberBox from './NumberBox';
 
-const letter = (n: number) => (n < 26 ? String.fromCharCode(65 + n) : String(n + 1));
+/** "Unit A", then the first letter not taken. */
+function nextUnit(units: readonly Unit[]): string {
+  for (let n = 0; ; n++) {
+    const name = `Unit ${n < 26 ? String.fromCharCode(65 + n) : n + 1}`;
+    if (!units.some((u) => u.name.trim() === name)) return name;
+  }
+}
 
 /** Floors that repeat, units that repeat, and what each of them costs. */
 export default function AreasModal(props: {
@@ -169,7 +175,7 @@ export default function AreasModal(props: {
             </tbody>
           </table>
         )}
-        <button className="tool" onClick={() => props.onChange({ ...a, units: [...a.units, { id: newId(), name: `Unit ${letter(a.units.length)}`, times: 1, boxes: [] }] })}>
+        <button className="tool" onClick={() => props.onChange({ ...a, units: [...a.units, { id: newId(), name: nextUnit(a.units), times: 1, boxes: [] }] })}>
           + Add a unit
         </button>
         <p className="we-dim">

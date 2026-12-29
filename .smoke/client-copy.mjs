@@ -83,7 +83,8 @@ export async function checkClientCopy({ page, est, trade, id, check }) {
 
   // ---- the crew's sheet ----
   const hours = await est.locator('table[aria-label="Labour"] tbody tr').evaluateAll((rows) => rows.reduce((t, r) => t + Number(r.cells[3].textContent), 0));
-  const items = await est.locator('table[aria-label="Material list"] tbody tr').count();
+  const first = (t) => t.evaluateAll((rows) => rows.map((r) => r.cells[0].textContent));
+  const items = await first(est.locator('table[aria-label="Material list"] tbody tr'));
   await est.getByRole('button', { name: 'Crew sheet…' }).click();
   const crew = page.locator(`[aria-label="${trade} crew sheet"]`);
   await crew.waitFor({ timeout: 3000 });
@@ -93,7 +94,11 @@ export async function checkClientCopy({ page, est, trade, id, check }) {
   const [, sheet] = await printText(page);
   check('the crew sheet has no money on it', !/\$|\bcosts?:|markup/i.test(sheet) && /Park at the back/.test(sheet), sheet.match(/.{20}\$.{10}/)?.[0]);
   const planned = Number((await crew.locator('table[aria-label="What to do"] tfoot td').last().textContent()) ?? 'NaN');
-  check('…the hours and what to bring match your copy', Math.abs(planned - hours) < 0.11 * 10 && (await crew.locator('table[aria-label="What to bring"] tbody tr').count()) === items, `${planned} vs ${hours.toFixed(1)}; ${items} items`);
+  const bring = await crew.locator('table[aria-label="What to bring"] tbody tr').evaluateAll((rows) => rows.map((r) => [r.cells[0].textContent.replace(/^☐ /, ''), r.cells[1].textContent]));
+  const left = items.filter((x) => !bring.some((r) => r.includes(x)));
+  // Costs, not things: they have no place on a list of what to bring.
+  const NOT_BROUGHT = /permit|inspection|testing|concrete pump|dump fees|small-load|delivery|rental|crane|scaffold|slack|other costs/i;
+  check('…the hours and what to bring match your copy', Math.abs(planned - hours) < 0.11 * 10 && left.every((x) => NOT_BROUGHT.test(x)) && bring.length + left.length === items.length && !bring.some((r) => NOT_BROUGHT.test(r.join(' '))), `${planned} vs ${hours.toFixed(1)}; ${bring.length} of ${items.length}, without: ${left.join(', ') || 'nothing'}`);
   await page.keyboard.press('Escape');
   await page.waitForTimeout(200);
 

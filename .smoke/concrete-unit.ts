@@ -347,5 +347,13 @@ check('500 random jobs match a bar-by-bar count', !bad, bad);
   check('the footing’s list', cuts.length > 0 && e0.cuts.every((c) => /^F-|^W-|^S-|^P-|^B-/.test(c.where)), cuts.join('; '));
 }
 
+// Pads over 20 ft: overlaps are cut, but the price stays as released.
+{
+  const j = job();
+  const p = j.pads[0];
+  const big = take([], { ...j, pads: [{ ...p, shape: 'rect', lengthIn: 288, widthIn: 288, heightIn: 24, eachWay: 24, upright: 0, extra: 2 } as never] });
+  check('a 24 ft pad: the feet priced have no overlaps, the cut list does', big.pads.length === 0 || (near(big.pads[0].steel[p.bar]!, 2 * 24 * 2 * 23.5, 0.01) && big.pads[0].cuts.some((c) => c.inches === 240)), JSON.stringify([big.pads[0]?.steel, big.pads[0]?.cuts]));
+}
+
 console.log(fails ? `\n${fails} FAILED` : '\nALL PASS');
 if (fails) process.exitCode = 1;

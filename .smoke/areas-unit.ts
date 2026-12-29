@@ -1,7 +1,7 @@
 /* Floors and units that repeat: "× 24" must price exactly like measuring it
  * 24 times, in every trade; and the split must add up to the cent.
  *   node areas-unit.mjs */
-import { areaPrices, NO_AREAS, ownFloor, partsOf, readAreas, repeated, rowsOnce, timesOf, unitOf, type Areas } from '../app/src/areas';
+import { areaPrices, floorOf, NO_AREAS, ownFloor, partsOf, readAreas, repeated, rowsOnce, timesOf, unitOf, type Areas } from '../app/src/areas';
 import type { Measurement } from '../app/src/measure/measureStore';
 import type { ToolPage } from '../app/src/tools/types';
 import * as walls from '../app/src/tools/walls/estimate';
@@ -150,6 +150,21 @@ const pages = repeated(tp);
 for (const price of Object.values(PRICE)) price(pages);
 const ms = performance.now() - t0;
 check(`40 floors of 8 units, all nine trades`, ms < 1500, `${pages.length} parts, ${Math.round(ms)} ms`);
+
+// ---- found in the big audit of 0.14.2 ----
+{
+  const a = readAreas(JSON.stringify({ floors: [{ id: ownFloor(2), name: 'Two', times: 18 }], sheets: { 2: ownFloor(1) }, units: [], spots: {} }));
+  const f = floorOf(a, 2, (n) => `S${n}`);
+  check('the same floor as a sheet nothing was said about: counted with it, not × 18', f.id === ownFloor(1) && f.times === 1 && f.name === 'S1', JSON.stringify(f));
+  const u = (id: string, name: string) => ({ id, name, times: 1, boxes: [] });
+  const wall = (id: string, unit: string) => ({ id, unit, kind: 'length', purpose: 'wall', label: id, points: [{ x: 0, y: 0 }, { x: 9, y: 0 }], totalMeters: 5, createdAt: 1 }) as unknown as Measurement;
+  const pg = { pageNum: 1, items: [wall('a', 'u1'), wall('b', 'u2')], defaultHeightM: 2.4, deduct: true } as unknown as ToolPage;
+  const parts = partsOf([pg], { ...NO_AREAS, units: [u('u1', 'Unit B'), u('u2', 'Unit B')] }, () => 'S1');
+  check('two units with one name stay apart', new Set(parts.map((p) => p.page.part)).size === 2, parts.map((p) => p.page.part).join());
+  const empty = { ...pg, pageNum: 2, items: [] } as ToolPage;
+  const split = areaPrices(partsOf([pg, empty], { ...NO_AREAS, units: [u('u1', 'A'), u('u2', 'B')] }, (n) => `S${n}`), 100, (ps) => ps.reduce((s, p) => s + p.items.length, 0));
+  check('a floor with nothing for this trade isn’t listed at $0', split!.floors.length === 1 && split!.units.length === 2);
+}
 
 console.log(fails ? `\n${fails} FAILED` : '\nALL PASS');
 if (fails) process.exitCode = 1;

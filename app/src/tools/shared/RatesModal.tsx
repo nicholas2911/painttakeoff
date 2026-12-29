@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { useEscape } from '../../useEscape';
-import { BookNotes, PriceBox, PriceNote } from './prices';
+import { EveryJob, BookNotes, PriceBox, PriceNote } from './prices';
 import { rateAt, withRate, type RateGroup } from './rates';
 
 /** A trade's rates window, drawn from its list of rates. Prices start empty,
@@ -26,7 +26,7 @@ export default function RatesModal<B extends object>(props: {
     <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && props.onClose()}>
       <div className={`modal pricebook-modal walls-pricebook ${props.className}`} role="dialog" aria-label={props.title}>
         <div className="modal-title">
-          {props.title} <span className="pb-sub">saved on this computer, for every job</span>
+          {props.title} <EveryJob />
         </div>
         <PriceNote paths={props.groups.flatMap(([, rows]) => rows.map(([path]) => path))}>{props.note}</PriceNote>
         <BookNotes />

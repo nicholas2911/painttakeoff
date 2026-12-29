@@ -73,5 +73,18 @@ const { changes, missing } = changesFrom(
 check('new prices, and a big jump is flagged', changes.length === 2 && changes[0].price === 0.2 && !changes[0].odd && changes[1].odd);
 check('an item missing from the file is reported, not zeroed', missing.length === 1 && missing[0].path === 'gone');
 
+// ---- found in the big audit of 0.14.2 ----
+check('per 100 and per 1000 are asked, not taken as one', perOf('each', { unit: 'C', name: 'DUP RECEPT 15A' }, 'Duplex receptacle') === null && perOf('each', { unit: 'M', name: 'WIRE NUT' }, 'Lamp') === null && perOf('pail', { unit: 'pail', name: 'MUD' }, 'Mud pail') === 1);
+check('Quebec prices to three decimals', priceOf('0,985') === 0.985 && priceOf('1.234,567') === 1234.567 && priceOf('1,234') === 1234 && priceOf('2,985', true) === 2.985 && priceOf('1.234,50 $') === 1234.5);
+{
+  const cols = { code: 0, name: 1, unit: 2, price: 3 };
+  const one = (...p: string[]) => itemsOf([['Code', 'Description', 'Unit', 'Price'], ...p.map((x, i) => [`A${i}`, 'Thing', 'EA', x])], cols).map((x) => x.price).join();
+  check('…the rest of the column says which "2,985" is', one('2,985', '12,75') === '2.985,12.75' && one('2,985', '12.75') === '2985,12.75' && one('2,985', '1,200') === '2985,1200' && one('2,985 $', '3,100 $') === '2.985,3.1', one('2,985', '12,75'));
+  const two = itemsOf([['Code', 'Description', 'Unit', 'Price'], ['A1', 'Plate', 'BX', 150], ['A1', 'Plate', 'EA', 2], ['B', 'Box', 'EA', 1], ['B', 'Box', 'EA', 9]], cols);
+  check('one code by the box and by the piece: both are there', two.map((x) => `${x.code}=${x.price}`).join() === 'A1 · BX=150,A1 · EA=2,B=1', JSON.stringify(two));
+}
+check('a tab file with commas in its descriptions', JSON.stringify(parseCsv('Code\tName\tPrice\nA\tTee, copper, 1/2, wrot\t2.5\nB\tElbow, copper, 3/4, wrot, long\t3')[1]) === JSON.stringify(['A', 'Tee, copper, 1/2, wrot', '2.5']));
+check('a semicolon file with commas in quotes and in prices', JSON.stringify(parseCsv('Code;Nom;Prix\nA;"Té, cuivre, 1/2, a, b";2,50\nB;"Coude, cuivre, c, d";3,10')[1]) === JSON.stringify(['A', 'Té, cuivre, 1/2, a, b', '2,50']));
+
 console.log(errors.length ? `\n${errors.length} FAILED:\n${errors.join('\n')}` : '\nALL PASS');
 if (errors.length) process.exitCode = 1;

@@ -7,7 +7,7 @@ import type { CountMeasurement, Measurement } from '../../measure/measureStore';
 import { newId } from '../../measure/measureStore';
 import type { ThemeColor } from '../types';
 import { linkedLabel } from '../shared/counts';
-import { fitPrices, noFits, type FitPrices, type FittingsBy } from '../shared/fittings';
+import { fitPrices, noFits, withFitPrices, type FitPrices, type FittingsBy } from '../shared/fittings';
 import type { PlumbingChoice } from './choices';
 
 export type FixtureGroup = 'fixture' | 'outlet' | 'equipment';
@@ -228,7 +228,7 @@ export function parseJob(raw: string | null): PlumbingJob {
       ...d,
       ...v,
       fixtures: Array.isArray(v.fixtures) ? v.fixtures : d.fixtures,
-      pipes: Array.isArray(v.pipes) ? v.pipes.map((p) => ({ ...fitPrices(), ...p })) : d.pipes,
+      pipes: Array.isArray(v.pipes) ? v.pipes.map((p) => withFitPrices(p, d.pipes)) : d.pipes,
       risers: Array.isArray(v.risers) ? v.risers : d.risers,
       usual: { ...d.usual, ...(v.usual ?? {}) },
     };

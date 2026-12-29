@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { BookNotes, PriceBox, PriceNote } from '../../shared/prices';
+import { EveryJob, BookNotes, PriceBox, PriceNote } from '../../shared/prices';
 import { useEscape } from '../../../useEscape';
 import { bookAsks } from '../../shared/mine';
 import { GROUPS } from '../asks';
@@ -64,7 +64,7 @@ export default function FlooringPriceBookModal(props: {
     <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && props.onClose()}>
       <div className="modal pricebook-modal walls-pricebook flooring-pricebook">
         <div className="modal-title">
-          Flooring &amp; Tile rates <span className="pb-sub">saved on this computer, for every job</span>
+          Flooring &amp; Tile rates <EveryJob />
         </div>
         <PriceNote paths={ASKS}>Each product’s own price is on its floor finish.</PriceNote>
         <BookNotes />

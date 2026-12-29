@@ -41,10 +41,10 @@ export default function ChangesCard(props: {
   const movable = useMovable<HTMLDivElement>('changes');
   const { sheets, pages, page } = props;
   const sits = (s: SeenChanges) => (Math.hypot(s.dx, s.dy) >= 2 ? way(s.dx, s.dy) : '');
-  const changed = pages.filter((n) => sheets[n] && (sheets[n].spots.length > 0 || sheets[n].all || sits(sheets[n])));
+  const changed = pages.filter((n) => sheets[n] && (sheets[n].spots.length > 0 || sheets[n].all || sheets[n].resized || sits(sheets[n])));
   const same = pages.filter((n) => sheets[n] && !changed.includes(n)).length;
   const here = sheets[page];
-  const moved = here ? sits(here) : '';
+  const moved = here && !here.resized ? sits(here) : '';
   return (
     <div className="qa-card changes-card movable" ref={movable} role="region" aria-label="What changed">
       <div className="qa-title">What changed</div>
@@ -66,11 +66,12 @@ export default function ChangesCard(props: {
             <li key={n}>
               <button className={`ch-sheet ${n === page ? 'on' : ''}`} aria-current={n === page} onClick={() => props.onSheet(n)}>
                 <span>{props.labelOf(n)}</span>
-                <span className="we-dim">{s.all ? 'nearly all of it' : !s.spots.length ? 'moved on the paper' : todo === 0 ? '✓ looked at' : `${todo} ${todo === 1 ? 'place' : 'places'}`}</span>
+                <span className="we-dim">{s.all ? 'nearly all of it' : !s.spots.length ? (s.resized ? 'another paper size' : 'moved on the paper') : todo === 0 ? '✓ looked at' : `${todo} ${todo === 1 ? 'place' : 'places'}`}</span>
               </button>
               {n === page && (
                 <>
                   {s.all && <p className="we-dim">Nearly everything is different. It may be a scan, or another drawing: look it over yourself.</p>}
+                  {s.resized && <p className="we-dim">This version is printed at another size, so what you measured on the old one doesn’t fit it any more. Set the scale again and measure this sheet again.</p>}
                   {moved && (
                     <div className="ch-moved">
                       The drawing sits {moved} from where it was.
@@ -83,7 +84,7 @@ export default function ChangesCard(props: {
                   )}
                   <ol className="ch-spots">
                     {s.spots.map((spot, i) => {
-                      const on = props.measuredAt(spot);
+                      const on = s.resized ? [] : props.measuredAt(spot);
                       return (
                         <li key={i} className={s.seen.includes(i) ? 'seen' : ''}>
                           <input type="checkbox" checked={s.seen.includes(i)} aria-label={`Looked at ${i + 1}`} title="Looked at" onChange={(e) => props.onSeen(i, e.target.checked)} />

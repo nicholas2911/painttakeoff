@@ -7,6 +7,7 @@
  * A rate in the price book is "steep.to9"; a price on one of the job's own
  * things is "devices/el-r/price" (list / id / field).
  */
+import { heldPrices } from './held';
 import { rateAt, withRate, type RateGroup } from './rates';
 
 /** One number to ask for. */
@@ -206,7 +207,9 @@ export function openItems<J extends object>(kit: ItemKit<J>, projectId: string |
   const row = projectId ? read<unknown>(mineItemsPrefix(kit.tool) + projectId) : null;
   const mine = new Set(Array.isArray(row) ? listOf(row) : saved ? changedItems(kit, job) : []);
   let out = job;
-  for (const [path, v] of Object.entries(read<Record<string, number>>(usualKey(kit.tool)) ?? {})) {
+  // A bid that has gone out keeps what they paid then.
+  const usual = (projectId && heldPrices(kit.tool, projectId)?.usual) || read<Record<string, number>>(usualKey(kit.tool)) || {};
+  for (const [path, v] of Object.entries(usual)) {
     if (mine.has(path) || typeof v !== 'number' || itemAt(out, path) === undefined) continue;
     if (itemAt(out, path) !== v) out = withItemAt(out, path, v);
     mine.add(path);

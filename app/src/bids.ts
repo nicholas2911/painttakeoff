@@ -49,6 +49,32 @@ export function unsentBid(b: BidInfo, toolId: string): BidInfo {
 
 const backToWork = (b: BidInfo, status: BidStatus = 'working'): BidInfo => ({ status, ...(b.due ? { due: b.due } : {}), ...(b.note ? { note: b.note } : {}) });
 
+/** A saved one, without what a damaged file could have in it. */
+export function readBid(x: unknown): BidInfo | undefined {
+  if (!x || typeof x !== 'object') return undefined;
+  const b = x as Record<string, unknown>;
+  const status = BID_STATUSES.find(([s]) => s === b.status)?.[0];
+  if (!status) return undefined;
+  const num = (k: string) => (typeof b[k] === 'number' && Number.isFinite(b[k]) ? { [k]: b[k] } : {});
+  return {
+    status,
+    ...(typeof b.due === 'string' && /^\d{4}-\d\d-\d\d$/.test(b.due) ? { due: b.due } : {}),
+    ...num('sentOn'), ...num('answeredOn'), ...num('amount'),
+    ...(typeof b.note === 'string' ? { note: b.note } : {}),
+    ...(b.trades && typeof b.trades === 'object' ? { trades: Object.fromEntries(Object.entries(b.trades).filter((e): e is [string, number] => typeof e[1] === 'number')) } : {}),
+  };
+}
+
+/** Trades whose prices stay with the bid. One marked sent for the whole job
+ *  on the bids page keeps them all, and a trade sent after that lets none
+ *  of them go: only "Not sent" does. */
+export function keepsPrices(was: BidInfo | undefined, now: BidInfo, id: string, held: boolean): boolean {
+  if (!isOut(now)) return false;
+  if (!now.trades || 'gc' in now.trades || id in now.trades) return true;
+  const undone = was?.trades && (id in was.trades || 'gc' in was.trades);
+  return held && isOut(was) && !undone;
+}
+
 /** Its prices stay put from the day it goes out. */
 export const isOut = (b: BidInfo | undefined): boolean => b?.status === 'sent' || b?.status === 'won' || b?.status === 'lost';
 
@@ -81,7 +107,13 @@ export function dueText(due: string, now: number): string {
 
 /** Sent this long ago with no answer: worth a call. */
 export const CALL_AFTER_DAYS = 14;
-export const waitedDays = (b: BidInfo, now: number): number => Math.max(0, Math.floor((now - (b.sentOn ?? now)) / DAY));
+export function waitedDays(b: BidInfo, now: number): number {
+  const day = (t: number) => {
+    const d = new Date(t);
+    return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate());
+  };
+  return Math.max(0, Math.round((day(now) - day(b.sentOn ?? now)) / DAY));
+}
 
 export interface BidTotals {
   working: number;

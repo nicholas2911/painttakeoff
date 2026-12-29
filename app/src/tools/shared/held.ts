@@ -6,6 +6,8 @@
 export interface Held {
   book: unknown;
   mine: string[];
+  /** What the user paid for the things every job starts with. */
+  usual?: Record<string, number>;
 }
 
 const key = (tool: string, projectId: string) => `pt:v1:held:${tool}:${projectId}`;
@@ -22,21 +24,26 @@ export function heldPrices(tool: string, projectId: string): Held | null {
   return h && typeof h === 'object' && h.book && Array.isArray(h.mine) ? h : null;
 }
 
-export function saveHeld(tool: string, projectId: string, h: Held): void {
+export function saveHeld(tool: string, projectId: string, h: Held): boolean {
   try {
-    localStorage.setItem(key(tool, projectId), JSON.stringify(h));
+    localStorage.setItem(key(tool, projectId), JSON.stringify({ usual: heldPrices(tool, projectId)?.usual, ...h }));
+    return true;
   } catch {
-    /* storage full: the status bar says so */
+    return false;
   }
 }
 
-/** Keep today's prices with this bid. Ones held already stay as they are. */
-export function holdPrices(tools: readonly { id: string; bookKey: string }[], projectId: string): void {
-  for (const t of tools) {
-    if (heldPrices(t.id, projectId)) continue;
+/** Keep today's prices with this bid. Ones held already stay as they are.
+ *  False when there was no room for them: then none are. */
+export function holdPrices(tools: readonly { id: string; bookKey: string }[], projectId: string): boolean {
+  const fresh = tools.filter((t) => !heldPrices(t.id, projectId));
+  const ok = fresh.every((t) => {
     const mine = read(`pt:v1:mine:${t.id}`);
-    saveHeld(t.id, projectId, { book: read(t.bookKey) ?? {}, mine: Array.isArray(mine) ? mine : [] });
-  }
+    const usual = read(`pt:v1:usualitems:${t.id}`) as Held['usual'] | null;
+    return saveHeld(t.id, projectId, { book: read(t.bookKey) ?? {}, mine: Array.isArray(mine) ? mine : [], usual: usual ?? {} });
+  });
+  if (!ok) releasePrices(fresh, projectId);
+  return ok;
 }
 
 export function releasePrices(tools: readonly { id: string }[], projectId: string): void {

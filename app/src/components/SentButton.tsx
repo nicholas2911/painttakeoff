@@ -21,7 +21,7 @@ export default function SentButton(props: { toolId: string; amount: number }) {
     <span className="sent-note">
       {changed ? `Sent at ${fmtMoney(was)}, different now` : `Sent ${new Date(bid!.sentOn ?? Date.now()).toLocaleDateString('en-CA', { day: 'numeric', month: 'long' })}`}
       <button className="unit-switch" onClick={() => onUnsent(props.toolId)} title="Back to working on it, at your prices of today">
-        Not sent
+        Undo
       </button>
       {changed && send('Mark as sent again')}
     </span>

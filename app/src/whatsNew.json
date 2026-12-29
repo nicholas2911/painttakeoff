@@ -137,6 +137,20 @@
     "Estimates now have a client copy: the work, the price and the tax, with none of your costs, hours or markup. Open the estimate and click Client copy…. For every trade except Paint and General Contractor, which already had their own.",
     "The estimate with your costs now says “My copy” at the top, on paper too, so it doesn’t get sent by mistake.",
     "Put your logo on your paperwork: invoices, proposals, bids, estimates and work orders. Click “Add your logo” at the top of any of them.",
-    "Your business name, address and phone can now be changed from the top of any page, in every trade."
+    "Your business name, address and phone can now be changed from the top of any of your paperwork, in every trade.",
+    "Every trade now has a full proposal, an Excel file, and a sheet for the crew with no prices on it.",
+    "Save the plan as a PDF with your measurements drawn on it, to send with a bid.",
+    "Use your supplier’s price file: open it, match the items once, and see what changed before anything is saved.",
+    "Mark a bid as sent and its price stays put, even when your prices change later.",
+    "Split a job by floor, area or apartment, and see the price of each.",
+    "New drawings came in? The app shows what changed on each sheet since the last set.",
+    "Find a word on every sheet at once with Ctrl+F.",
+    "A page for all your bids: what’s due, what’s out, what you won and what it was worth.",
+    "Put notes and highlights on the plan.",
+    "Walls & Ceilings: extra labour for high walls. Flooring & Tile: stairs, and a picture of the carpet strips and seams.",
+    "Exterior: type a roof from a measuring report instead of tracing it. Concrete & Masonry: a rebar cut list.",
+    "Plumbing and HVAC: count each fitting, if you’d rather not add a share for them. General Contractor: a sheet to send subs asking for a quote.",
+    "Fixed: on a sheet you had turned, a room’s colour could sit in the wrong place.",
+    "Fixed: Esc could close the wrong window while the app was asking for your prices."
   ]
 }
