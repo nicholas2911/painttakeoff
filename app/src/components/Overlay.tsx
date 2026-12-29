@@ -88,6 +88,8 @@ interface OverlayProps {
   /** Count mode: a plain click (add / remove a symbol on the active count). */
   onCountClick?(p: PagePoint, tolPage: number): void;
   /** Drawings on this sheet at their own scale (stored page space). */
+  /** Words that were searched for. */
+  finds?: { x: number; y: number; w: number; h: number; on: boolean }[];
   scaleAreas?: { id: string; x: number; y: number; w: number; h: number; label: string; color?: string }[];
   /** Scale at a point (a drawing box's, else the page's). */
   pointsPerMeterAt?(p: PagePoint): number | null;
@@ -299,6 +301,23 @@ export default function Overlay(props: OverlayProps) {
       ctx.lineTo(x, y + 9);
       ctx.stroke();
     };
+
+    // Words that were searched for, marked like with a highlighter.
+    for (const f of props.finds ?? []) {
+      const a = { x: f.x - 1, y: f.y - 1 };
+      const b = { x: f.x + f.w + 1, y: f.y + f.h + 1 };
+      const x0 = Math.min(sx(a), sx(b));
+      const y0 = Math.min(sy(a), sy(b));
+      const w = Math.max(6, Math.abs(sx(b) - sx(a)));
+      const h = Math.max(6, Math.abs(sy(b) - sy(a)));
+      ctx.fillStyle = f.on ? 'rgba(255, 145, 0, 0.45)' : 'rgba(255, 214, 0, 0.4)';
+      ctx.fillRect(x0, y0, w, h);
+      if (f.on) {
+        ctx.strokeStyle = '#d35400';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(x0 - 2, y0 - 2, w + 4, h + 4);
+      }
+    }
 
     // Drawings at their own scale: dashed box + scale tag.
     for (const a of props.scaleAreas ?? []) {

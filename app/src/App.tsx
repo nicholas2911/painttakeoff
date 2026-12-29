@@ -114,6 +114,8 @@ import { areaPrices, loadAreas, NO_AREAS, partsOf, repeated, saveAreas, timesOf,
 import ChangesCard from './components/ChangesCard';
 import { movedBy, touches } from './pdf/planChanges';
 import { useDrawingChanges } from './pdf/useDrawingChanges';
+import FindCard from './components/FindCard';
+import type { Hit } from './pdf/findWords';
 import AreasModal from './components/AreasModal';
 import UnitBoxCard from './components/UnitBoxCard';
 import SupplierPrices from './components/SupplierPrices';
@@ -2807,6 +2809,10 @@ export default function App() {
           setMeasureMenu(null);
           e.preventDefault();
           setJumpOpen(true);
+        } else if (k === 'f' && plan) {
+          setMeasureMenu(null);
+          e.preventDefault();
+          setFindAsked((n) => (n ?? 0) + 1);
         } else if (k === 'o') {
           setMeasureMenu(null);
           e.preventDefault();
@@ -3236,7 +3242,33 @@ export default function App() {
   );
 
   /** Jump straight to an original 1-based page number (panel cross-page rows). */
+  // ---------- find words ----------
+  /** Null = closed; goes up with each Ctrl+F. */
+  const [findAsked, setFindAsked] = useState<number | null>(null);
+  const [found, setFound] = useState<{ hits: Hit[]; at: Hit | null }>({ hits: [], at: null });
+  const onHits = useCallback((hits: Hit[], at: Hit | null) => setFound({ hits, at }), []);
+  const finds = useMemo(() => found.hits.filter((h) => h.page === pageNum).map((h) => ({ x: h.x, y: h.y, w: h.w, h: h.h, on: h === found.at || (!!found.at && h.x === found.at.x && h.y === found.at.y && h.from === found.at.from) })), [found, pageNum]);
+  const findPages = useMemo(() => selectedPages.map((i) => i + 1), [selectedPages]);
+  const zoomRef = useRef(zoomToPoints);
+  zoomRef.current = zoomToPoints;
+  /** Go to a place on a sheet, once that sheet is there. */
+  const goingRef = useRef(0);
+  const goToPlace = useCallback((n: number, box: { x: number; y: number; w: number; h: number }) => {
+    const me = ++goingRef.current;
+    setPageNum(n);
+    let tries = 0;
+    const look = () => {
+      if (me !== goingRef.current) return;
+      if (viewerRef.current?.loadedPage() === n) {
+        // One more moment: its size is known with the next drawing.
+        requestAnimationFrame(() => requestAnimationFrame(() => me === goingRef.current && zoomRef.current([{ x: box.x, y: box.y }, { x: box.x + box.w, y: box.y + box.h }], 360)));
+      } else if (tries++ < 200) setTimeout(look, 25);
+    };
+    look();
+  }, []);
+  useEffect(() => setFindAsked(null), [currentProject?.id]);
   const gotoPageDirect = useCallback((n: number) => {
+    goingRef.current++;
     setPageNum(n);
     setSelectedId(null);
   }, []);
@@ -3854,6 +3886,7 @@ export default function App() {
         onOpenHistory={() => setHistoryOpen(true)}
         onMarkedPlan={() => setMarkedOpen(true)}
         onAreas={() => setAreasOpen(true)}
+        onFind={() => setFindAsked((n) => (n ?? 0) + 1)}
         onChanges={(() => {
           const f = plan?.files.find((x) => x.was);
           return f ? () => setChangesOf(f.key) : null;
@@ -3958,6 +3991,7 @@ export default function App() {
           countColor={countColor}
           onCountBox={handleCountBox}
           onCountClick={handleCountClick}
+          finds={finds}
           scaleAreas={planBoxes}
           pointsPerMeterAt={(p) => (scale ? pointsPerMeterAt(scale, p) : null)}
           onScaleAreaBox={handleScaleAreaBox}
@@ -3965,6 +3999,18 @@ export default function App() {
           finishSignal={finishSignal}
           chainUndoSignal={chainUndoSignal}
         />
+        {plan && findAsked !== null && (
+          <FindCard
+            doc={plan.doc}
+            pages={findPages}
+            page={pageNum}
+            labelOf={pageLabelOf}
+            asked={findAsked}
+            onHits={onHits}
+            onGo={(h) => goToPlace(h.page, h)}
+            onClose={() => setFindAsked(null)}
+          />
+        )}
         {plan && changes.file && changes.was && (
           <ChangesCard
             newName={changes.file.name}

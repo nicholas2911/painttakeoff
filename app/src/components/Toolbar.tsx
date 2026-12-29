@@ -75,6 +75,7 @@ interface ToolbarProps {
   onSaveTemplate?(): void;
   onMarkedPlan(): void;
   onAreas(): void;
+  onFind(): void;
   /** Null when no PDF here took over from an older one. */
   onChanges: (() => void) | null;
   /** Custom label for the current page ("" = default "Page N"). */
@@ -284,6 +285,15 @@ export default function Toolbar(props: ToolbarProps) {
                 title="A PDF of the drawing with what you measured coloured in. No prices."
               >
                 Save marked-up plan…
+              </button>
+              <button
+                onClick={() => {
+                  setMoreOpen(false);
+                  props.onFind();
+                }}
+                title="Search the words on every sheet (Ctrl+F)"
+              >
+                Find words on the plans…
               </button>
               <button
                 onClick={() => {

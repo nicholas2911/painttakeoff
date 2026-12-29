@@ -40,6 +40,8 @@ export interface ViewerHandle {
   getPageRaster(maxDim?: number): Promise<PageRaster | null>;
   /** Page size in page points (original orientation), or null. */
   pageSize(): { w: number; h: number } | null;
+  /** The page that is loaded: after a page change, the last one for a moment. */
+  loadedPage(): number;
   /** A small picture of this page, once all of it is on screen. */
   snapshot(pageNum: number, width: number): string | null;
 }
@@ -96,6 +98,8 @@ interface ViewerProps {
   countColor?(m: Measurement): string | undefined;
   onCountBox?(a: PagePoint, b: PagePoint): void;
   onCountClick?(p: PagePoint, tolPage: number): void;
+  /** Words that were searched for. */
+  finds?: { x: number; y: number; w: number; h: number; on: boolean }[];
   scaleAreas?: { id: string; x: number; y: number; w: number; h: number; label: string; color?: string }[];
   pointsPerMeterAt?(p: PagePoint): number | null;
   onScaleAreaBox?(a: PagePoint, b: PagePoint): void;
@@ -237,6 +241,7 @@ const Viewer = forwardRef<ViewerHandle, ViewerProps>(function Viewer(props, ref)
       const dims = baseDimsRef.current;
       return pageRef.current && dims.w > 0 ? { w: dims.w, h: dims.h } : null;
     },
+    loadedPage: () => pageLoaded.current,
     snapshot(page: number, width: number) {
       const r = renderInfo.current;
       const dims = dimsRef.current;
@@ -681,6 +686,7 @@ const Viewer = forwardRef<ViewerHandle, ViewerProps>(function Viewer(props, ref)
           countColor={props.countColor}
           onCountBox={props.onCountBox}
           onCountClick={props.onCountClick}
+          finds={props.finds}
           scaleAreas={props.scaleAreas}
           pointsPerMeterAt={props.pointsPerMeterAt}
           onScaleAreaBox={props.onScaleAreaBox}

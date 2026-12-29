@@ -406,6 +406,7 @@ export function ShortcutsModal(props: { onClose(): void }) {
         ['←  →  (or Page Up / Page Down)', 'Previous / next page'],
         ['Home · End', 'First / last page'],
         ['G (or Ctrl + G)', 'Go to a sheet by number or name'],
+        ['Ctrl + F', 'Find words on every sheet · Enter goes to the next one'],
         ['Ctrl + O', 'Open another project'],
       ],
     ],
