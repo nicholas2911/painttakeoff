@@ -206,7 +206,7 @@ export interface ToolSession {
    *  user hasn't given: our own numbers never count. */
   jobPrice: number | null;
   /** What it still needs from the user, and the windows that ask. */
-  prices: Pick<Prices, 'needs' | 'basicsMissing' | 'basics'>;
+  prices: Pick<Prices, 'needs' | 'basicsMissing' | 'basics' | 'buys' | 'takePrices'>;
   /** Invoice lines for the job as it stands; none without a price. */
   buildInvoiceLines(): InvoiceLine[];
   /** The owner pays no sales tax on this job. */
@@ -233,6 +233,8 @@ export interface CardPage {
 
 export interface TradeTool {
   id: ToolId;
+  /** Where its price book is saved, for every job. */
+  bookKey: string;
   name: string;
   /** For its tab when many tools are on. */
   shortName?: string;

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { PriceBox, PriceNote } from '../../shared/prices';
+import { BookNotes, PriceBox, PriceNote } from '../../shared/prices';
 import { useEscape } from '../../../useEscape';
 import { bookAsks } from '../../shared/mine';
 import { GROUPS } from '../asks';
@@ -44,6 +44,7 @@ export default function GcRatesModal(props: { book: GcPriceBook; onChange(b: GcP
           General Contractor rates <span className="pb-sub">saved on this computer, for every job</span>
         </div>
         <PriceNote paths={ASKS}>A bid can also change any of them for that job only.</PriceNote>
+        <BookNotes suppliers={false} />
         <div className="pb-grid">
           <div className="pb-group">
             <div className="pb-group-title">Markup</div>

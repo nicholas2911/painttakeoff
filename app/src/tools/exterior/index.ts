@@ -1,6 +1,7 @@
 /** The Exterior tool: siding, soffit and fascia, gutters and pitched
  *  roofing. It prices the siding, soffit and fascia Paint already uses,
  *  plus gables, roof slopes by pitch, roof edges and gutters. */
+import { EXTERIOR_BOOK_KEY } from './priceBook';
 import type { TradeTool } from '../types';
 import { mineItemsPrefix } from '../shared/mine';
 import { formatArea } from '../../measure/units';
@@ -9,6 +10,7 @@ import { describeJob, EXTERIOR_PREFIX, jobForTemplate, productIdOf } from './job
 
 export const exteriorTool: TradeTool = {
   id: 'exterior',
+  bookKey: EXTERIOR_BOOK_KEY,
   name: 'Exterior',
   blurb: 'Siding with its trims and corners, soffit and fascia, gutters, and roofing by pitch.',
   startHint: 'Pick what to measure, then trace it on an elevation or the roof plan.',

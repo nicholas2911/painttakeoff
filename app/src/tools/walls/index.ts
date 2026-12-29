@@ -2,6 +2,7 @@
  *  ceilings, priced from the walls, rooms and ceilings already measured.
  *  Wall types say how each wall is built; the estimate turns them into
  *  sheets, studs, mud and tape, batts, tile and grid, and labour. */
+import { WALLS_BOOK_KEY } from './priceBook';
 import type { TradeTool } from '../types';
 import { formatLength } from '../../measure/units';
 import { CORE_CEILING, CORE_WALL } from '../coreChoices';
@@ -9,6 +10,7 @@ import { describeWallTypes, WALL_TYPES_PREFIX } from './wallTypes';
 
 export const wallsTool: TradeTool = {
   id: 'walls',
+  bookKey: WALLS_BOOK_KEY,
   name: 'Walls & Ceilings',
   shortName: 'Walls',
   blurb: 'Uses the walls you already measured: studs, board, mud and tape, insulation and ceiling grid.',

@@ -24,7 +24,7 @@ const FT_PER_M = 1 / 0.3048; // exact
 export function usePlumbingTool(host: ToolHost): ToolSession {
   const { plan, currentProject, quotePages, pageMeasurements, defaultHeightM, deduct, units, editMeasurement } = host;
   const rates = useBook({
-    tool: 'plumbing', key: PLUMBING_BOOK_KEY, load: loadPlumbingPriceBook, save: savePlumbingPriceBook, defaults: PLUMBING_DEFAULTS, groups: GROUPS, standard: STANDARD,
+    tool: 'plumbing', project: currentProject, key: PLUMBING_BOOK_KEY, load: loadPlumbingPriceBook, save: savePlumbingPriceBook, defaults: PLUMBING_DEFAULTS, groups: GROUPS, standard: STANDARD,
   });
   const book = rates.book;
   const items = useJobItems({ kit: KIT, project: currentProject, prefix: PLUMBING_PREFIX, load: loadJob, save: saveJob });

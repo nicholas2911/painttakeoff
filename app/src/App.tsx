@@ -108,6 +108,9 @@ import { COUNT_ALIKE_MAX, COUNT_DEFAULT_STEP, COUNT_STEPS, CountSheet, countSymb
 import { readRoomPlan } from './pdf/wallPicture';
 import { followCount } from './measure/foundCounts';
 import OpeningPopover from './components/OpeningPopover';
+import { sentBid, unsentBid, type BidInfo } from './bids';
+import { holdPrices, releasePrices } from './tools/shared/held';
+import SupplierPrices from './components/SupplierPrices';
 import MarkedPlanModal from './components/MarkedPlanModal';
 import { markedPlanPdf } from './pdf/markedPlan';
 import HistoryPanel from './components/HistoryPanel';
@@ -131,7 +134,7 @@ import ZoomBar from './components/ZoomBar';
 import TemplateModal from './components/TemplateModal';
 import { applyTemplate, saveTemplateFrom } from './templates';
 import { choiceName, itemsFor, measureChoices, shapeOf, takesOpenings, toolKnows, type MeasureChoice } from './measure/choices';
-import { activeTool, choiceDef, setActiveTool, setToolsInUse, toolsInUse } from './tools/registry';
+import { TOOLS, activeTool, choiceDef, setActiveTool, setToolsInUse, toolsInUse } from './tools/registry';
 import type { CardPage, ToolHost, ToolSession, TradePrice } from './tools/types';
 import { needWords } from './tools/shared/prices';
 import { setAsked, wasAsked } from './tools/shared/mine';
@@ -284,6 +287,7 @@ export default function App() {
   const [history, setHistory] = useState<Record<string, { items: Measurement[]; at: number }[]>>({});
   const [historyOpen, setHistoryOpen] = useState(false);
   const [markedOpen, setMarkedOpen] = useState(false);
+  const [suppliersOpen, setSuppliersOpen] = useState(false);
   const [pagePropsMap, setPagePropsMap] = useState<PagePropsMap>({});
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [panelOpen, setPanelOpen] = useState<boolean>(() => loadPanelOpen());
@@ -2523,6 +2527,23 @@ export default function App() {
     },
     [currentProject],
   );
+  /** Where a project's bid stands. Out the door, its trades' prices are kept
+   *  with it (the General Contractor's has every trade's in it); back to
+   *  working, it follows today's again. */
+  const setBid = useCallback((id: string, change: (b: BidInfo | undefined) => BidInfo) => {
+    const p = loadProjects().find((x) => x.id === id);
+    if (!p) return;
+    const bid = change(p.bid);
+    const out = bid.status !== 'working';
+    const all = !bid.trades || 'gc' in bid.trades;
+    const holds = (t: { id: string }) => out && (all || t.id in bid.trades!);
+    holdPrices(ON_TOOLS.filter(holds), id);
+    releasePrices(TOOLS.filter((t) => !holds(t) && (!out || ON_TOOLS.includes(t))), id);
+    const next = loadProjects().map((x) => (x.id === id ? { ...x, bid } : x));
+    saveProjects(next);
+    setProjects(next);
+    setCurrentProject((c) => (c?.id === id ? { ...c, bid } : c));
+  }, []);
   const toolHost: Omit<ToolHost, 'trades'> = {
     plan,
     currentProject,
@@ -3173,6 +3194,14 @@ export default function App() {
       saveDocPdf,
       fileName: (suffix, ext) => `${fileBase(currentProject?.name)}-${suffix}-${localDay(new Date())}.${ext}`,
       showToast,
+      openSuppliers: () => setSuppliersOpen(true),
+      bid: currentProject?.bid,
+      onSent: (toolId, amount) => {
+        if (!currentProject) return;
+        setBid(currentProject.id, (b) => sentBid(b, toolId, amount, Date.now()));
+        showToast('Marked as sent. This bid keeps these prices.');
+      },
+      onUnsent: (toolId) => currentProject && setBid(currentProject.id, (b) => (b ? unsentBid(b, toolId) : { status: 'working' })),
     }),
     [business, onPaperBusiness, jobProvince, setJobProvince, currentProject, quotePages, pageLabelOf, saveDocPdf, showToast],
   );
@@ -3958,6 +3987,19 @@ export default function App() {
           onClose={() => setHistoryOpen(false)}
         />
       )}
+      {suppliersOpen && (
+        <SupplierPrices
+          buys={sessions.flatMap((s, i) => s.prices.buys().map((b) => ({ ...b, tool: ON_TOOLS[i].id, toolName: ON_TOOLS[i].name })))}
+          onUse={(changes) => {
+            sessions.forEach((s, i) => {
+              const own = changes.filter((c) => c.tool === ON_TOOLS[i].id);
+              if (own.length) s.prices.takePrices(own);
+            });
+            showToast(`${changes.length} price${changes.length === 1 ? '' : 's'} updated.`);
+          }}
+          onClose={() => setSuppliersOpen(false)}
+        />
+      )}
       {plan && markedOpen && (
         <MarkedPlanModal
           sheets={quotePages.map((p) => ({ pageNum: p.pageNum, label: pageLabelOf(p.pageNum), count: p.items.length }))}
@@ -3994,6 +4036,7 @@ export default function App() {
       {!plan && !welcomeOpen && homePage === 'activity' && <ActivityPage onBack={() => setHomePage('home')} />}
       {!plan && !welcomeOpen && homePage === 'home' && (
         <Dashboard
+          onOpenSuppliers={() => setSuppliersOpen(true)}
           onTutorial={() => void startTour()}
           onOpenTools={() => setHomePage('tools')}
           onOpenActivity={() => setHomePage('activity')}

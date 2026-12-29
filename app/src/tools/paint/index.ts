@@ -1,5 +1,6 @@
 /** The Paint tool: walls, trim, ceilings and outside work, priced from the
  *  painter's price book into a quote, proposal, work order and invoice. */
+import { PAINT_BOOK_KEY } from './priceBook';
 import type { TradeTool } from '../types';
 import { formatArea } from '../../measure/units';
 import { pageTotals } from './quote';
@@ -9,6 +10,7 @@ import { migratePaintCode } from './paintCodes';
 
 export const paintTool: TradeTool = {
   id: 'paint',
+  bookKey: PAINT_BOOK_KEY,
   name: 'Paint',
   blurb: 'Walls, trim, ceilings and outside work. Quotes, proposals and work orders.',
   startHint: 'Pick what to measure, or use Quick Area to fill a whole room.',

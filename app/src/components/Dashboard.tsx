@@ -61,6 +61,7 @@ export default function Dashboard(props: {
   onDeleteProject(id: string): void;
   /** The Tools page: what's on, what's coming. */
   onOpenTools(): void;
+  onOpenSuppliers(): void;
   /** The tutorial, on our sample house. */
   onTutorial(): void;
   /** Who is testing: only offered to the app's owner. */
@@ -106,6 +107,9 @@ export default function Dashboard(props: {
         <div className="dash-inner">
           <div className="dash-account">
             {props.account && <span>{[props.account.name || props.account.email, props.account.company].filter(Boolean).join(' · ')}</span>}
+            <button type="button" className="dash-more-link" onClick={props.onOpenSuppliers} title="Update your prices from a supplier’s Excel or CSV file">
+              Supplier prices
+            </button>
             <button type="button" className="dash-more-link" onClick={props.onTutorial} title="A quick tour of the buttons, on a sample house">
               Tutorial
             </button>

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { PriceBox, PriceNote } from '../../shared/prices';
+import { BookNotes, PriceBox, PriceNote } from '../../shared/prices';
 import { useEscape } from '../../../useEscape';
 import { bookAsks } from '../../shared/mine';
 import { GROUPS } from '../asks';
@@ -98,6 +98,7 @@ export default function PriceBookModal(props: {
       <div className="modal pricebook-modal">
         <div className="modal-title">Price Book <span className="pb-sub">your rates, saved on this computer</span></div>
         <PriceNote paths={ASKS} />
+        <BookNotes />
 
         <div className="pb-group pb-group-wide pb-business">
           <div className="pb-group-title">Your business</div>

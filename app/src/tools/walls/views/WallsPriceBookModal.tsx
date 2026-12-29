@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { PriceBox, PriceNote } from '../../shared/prices';
+import { BookNotes, PriceBox, PriceNote } from '../../shared/prices';
 import { useEscape } from '../../../useEscape';
 import { bookAsks } from '../../shared/mine';
 import { GROUPS } from '../asks';
@@ -67,6 +67,7 @@ export default function WallsPriceBookModal(props: {
           Walls &amp; Ceilings rates <span className="pb-sub">saved on this computer, for every job</span>
         </div>
         <PriceNote paths={ASKS} />
+        <BookNotes />
 
         <div className="pb-grid">
           <div className="pb-group">

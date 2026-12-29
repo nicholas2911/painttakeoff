@@ -36,7 +36,7 @@ export function useWallsTool(host: ToolHost): ToolSession {
   const { plan, currentProject, quotePages, pageMeasurements, defaultHeightM, deduct, units, editMeasurement } =
     host;
   const rates = useBook({
-    tool: 'walls', key: WALLS_BOOK_KEY, load: loadWallsPriceBook, save: saveWallsPriceBook, defaults: WALLS_DEFAULTS, groups: GROUPS,
+    tool: 'walls', project: currentProject, key: WALLS_BOOK_KEY, load: loadWallsPriceBook, save: saveWallsPriceBook, defaults: WALLS_DEFAULTS, groups: GROUPS,
   });
   const book = rates.book;
   const [types, setTypesState] = useState<WallTypes>(() => starterTypes());

@@ -2755,6 +2755,134 @@ body {
   flex-basis: 100%;
   height: 0;
 }
+.supplier-modal {
+  max-width: 640px;
+}
+.supplier-modal.wide {
+  width: min(1040px, 96vw);
+  max-width: none;
+}
+.supplier-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 0;
+  border-top: 1px solid var(--border);
+}
+.supplier-row > div {
+  flex: 1;
+}
+.supplier-name {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 10px 0;
+}
+.supplier-name input,
+.supplier-name select,
+.supplier-find input {
+  flex: 1;
+  max-width: 340px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--bg-panel);
+  color: inherit;
+  font: inherit;
+}
+.supplier-scroll {
+  max-height: min(56vh, 560px);
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+}
+.supplier-modal .inv-table {
+  margin-top: 0;
+}
+.supplier-modal .inv-table th,
+.supplier-modal .inv-table td {
+  padding-left: 10px;
+  padding-right: 10px;
+}
+.sent-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--text-dim, #6d6a60);
+  font-size: 13.5px;
+}
+.supplier-modal .inv-table th {
+  color: inherit;
+  background: var(--bg-panel);
+}
+.supplier-modal .inv-table td {
+  color: inherit;
+}
+.supplier-preview td {
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+}
+.supplier-preview select.on {
+  font-weight: 700;
+  border-color: var(--accent-strong);
+}
+.supplier-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 10px 0;
+}
+.supplier-match {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
+}
+.supplier-match.on {
+  background: color-mix(in srgb, var(--go) 10%, transparent);
+}
+.supplier-match-line {
+  display: grid;
+  grid-template-columns: 20px minmax(180px, 2fr) 3fr;
+  gap: 10px;
+  align-items: baseline;
+}
+.supplier-per {
+  margin: 6px 0 0 30px;
+  font-size: 13.5px;
+}
+.supplier-per input {
+  width: 90px;
+}
+.supplier-flag {
+  color: var(--warn, #b45309);
+  font-size: 12.5px;
+}
+.supplier-find {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  margin: 8px 0 0 30px;
+}
+.supplier-find button {
+  padding: 5px 8px;
+  border: none;
+  border-radius: 5px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.supplier-find button:hover,
+.supplier-find button:focus-visible {
+  background: color-mix(in srgb, var(--go) 14%, transparent);
+}
+.supplier-open {
+  margin: 0 0 12px;
+}
 .marked-modal {
   max-width: 560px;
 }

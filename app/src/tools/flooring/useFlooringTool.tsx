@@ -37,7 +37,7 @@ export function useFlooringTool(host: ToolHost): ToolSession {
   const { plan, currentProject, quotePages, pageMeasurements, defaultHeightM, deduct, units, editMeasurement } =
     host;
   const rates = useBook({
-    tool: 'flooring', key: FLOORING_BOOK_KEY, load: loadFlooringPriceBook, save: saveFlooringPriceBook, defaults: FLOORING_DEFAULTS, groups: GROUPS,
+    tool: 'flooring', project: currentProject, key: FLOORING_BOOK_KEY, load: loadFlooringPriceBook, save: saveFlooringPriceBook, defaults: FLOORING_DEFAULTS, groups: GROUPS,
   });
   const book = rates.book;
   const items = useJobItems({ kit: KIT, project: currentProject, prefix: FLOOR_CODES_PREFIX, load: loadJob, save: saveJob });

@@ -8,6 +8,7 @@
  * page index — untouched by this layer.
  */
 
+import type { BidInfo } from '../bids';
 import type { Province } from '../invoice/business';
 import { filesOf, type PlanFile } from './planFiles';
 
@@ -31,6 +32,8 @@ export interface ProjectMeta {
   createdAt: number;
   modifiedAt: number;
   openedAt?: number;
+  /** Where its bid stands; none = still being worked on. */
+  bid?: BidInfo;
 }
 
 export const newId = (): string => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;

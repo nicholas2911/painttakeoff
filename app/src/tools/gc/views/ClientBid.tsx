@@ -1,3 +1,4 @@
+import SentButton from '../../../components/SentButton';
 import Letterhead from '../../../components/Letterhead';
 import { fmtMoney } from '../../../money';
 import { useEscape } from '../../../useEscape';
@@ -203,6 +204,7 @@ export default function ClientBid(props: {
           <button className="tool" onClick={props.onClose}>
             Back to the bid
           </button>
+          <SentButton toolId="gc" amount={p.price} />
           <button className="tool go-button" onClick={props.onSavePdf}>
             Save as PDF
           </button>

@@ -26,7 +26,7 @@ const FT_PER_M = 1 / 0.3048; // exact
 export function useHvacTool(host: ToolHost): ToolSession {
   const { plan, currentProject, quotePages, pageMeasurements, defaultHeightM, deduct, units, editMeasurement } = host;
   const rates = useBook({
-    tool: 'hvac', key: HVAC_BOOK_KEY, load: loadHvacPriceBook, save: saveHvacPriceBook, defaults: HVAC_DEFAULTS, groups: GROUPS, standard: STANDARD,
+    tool: 'hvac', project: currentProject, key: HVAC_BOOK_KEY, load: loadHvacPriceBook, save: saveHvacPriceBook, defaults: HVAC_DEFAULTS, groups: GROUPS, standard: STANDARD,
   });
   const book = rates.book;
   const items = useJobItems({ kit: KIT, project: currentProject, prefix: HVAC_PREFIX, load: loadJob, save: saveJob });

@@ -20,6 +20,24 @@ export interface Ask {
   row?: string;
 }
 
+/** Materials a supplier sells, out of everything asked for: not hours,
+ *  speeds, shares, or what the user charges for their own work. */
+export const isBought = (a: Ask): boolean =>
+  !a.kind &&
+  /\$/.test(a.group + a.label) &&
+  !/\/hr|hour|labour|permit|inspection|small parts|charge|everything included|own work|rent|disposal|dump|deliver|engineer|test|pump|truck|crane|saw cut|adder|winter|small.load|m³ short|up to \(|each inch|balanc|sealer|nails|roofing screws|staples|forms, ties/i.test(`${a.group} ${a.label}`);
+
+/** "14/2 NMD90, per ft" → what it is and what the price is per. */
+export function boughtName(a: Ask): { name: string; unit: string } {
+  const label = a.label.replace(/\s*\(\$\)/, '').replace(/\(\$(?:\/|\s*per )([^)]+)\)/, 'per $1');
+  // "Siding ($ per length)" says it for the whole group; a roll is a roll.
+  const all = / roll$/i.test(label) ? undefined : /\(\$ per ([^)]+)\)/.exec(a.group)?.[1];
+  const unit = /\bper ([^,]+?)\s*$/.exec(label)?.[1] ?? all ?? 'each';
+  const words = label.replace(/,?\s*\bper [^,]+$/, '').replace(/,?\s*\beach$/i, '').trim();
+  const name = a.row ? (/^price\b/i.test(words) || !words ? a.row : `${a.row}: ${words.charAt(0).toLowerCase()}${words.slice(1)}`) : words;
+  return { name, unit: unit === 'sq ft of floor' ? 'sq ft' : unit };
+}
+
 /** What to ask about each thing in one of the job's lists. */
 export interface ItemSpec {
   list: string;
@@ -59,6 +77,9 @@ export function itemAt(job: object, path: string): number | undefined {
   const v = rowsOf(job, list).find((r) => r.id === id)?.[field];
   return typeof v === 'number' ? v : undefined;
 }
+
+/** Another field of the thing a price is on (a wire's kind). */
+export const fieldAt = (job: object, path: string, field: string): unknown => rowsOf(job, path.split('/')[0]).find((r) => r.id === path.split('/')[1])?.[field];
 
 export function withItemAt<J extends object>(job: J, path: string, v: number): J {
   const [list, id, field] = path.split('/');
@@ -208,6 +229,9 @@ function changedItems<J extends object>(kit: ItemKit<J>, job: J): string[] {
 }
 
 export const saveMineItems = (tool: string, projectId: string, mine: ReadonlySet<string>): void => write(mineItemsPrefix(tool) + projectId, [...mine]);
+
+export const usualItems = (tool: string): Record<string, number> => read<Record<string, number>>(usualKey(tool)) ?? {};
+export const mineItemsOf = (tool: string, projectId: string): string[] => listOf(read<unknown>(mineItemsPrefix(tool) + projectId));
 
 /** Next job's price for something every job starts with. */
 export function rememberItem<J extends object>(kit: ItemKit<J>, path: string, v: number): void {

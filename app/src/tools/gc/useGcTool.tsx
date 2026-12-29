@@ -39,7 +39,7 @@ export function useGcTool(host: ToolHost): ToolSession {
   const toolIds = useMemo(() => trades.map((t) => t.id), []); // eslint-disable-line react-hooks/exhaustive-deps
   const { fileName } = usePaper();
   const rates = useBook({
-    tool: 'gc', key: GC_BOOK_KEY, load: loadGcPriceBook, save: saveGcPriceBook, defaults: GC_DEFAULTS, groups: GROUPS,
+    tool: 'gc', project: currentProject, key: GC_BOOK_KEY, load: loadGcPriceBook, save: saveGcPriceBook, defaults: GC_DEFAULTS, groups: GROUPS,
   });
   const book = rates.book;
   const [bid, setBidState] = useState<Bid>(() => starterBid(toolIds));

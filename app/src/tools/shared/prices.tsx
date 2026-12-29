@@ -9,8 +9,14 @@ import NumberBox from '../../components/NumberBox';
 import { useEscape } from '../../useEscape';
 import {
   bookAsks, forgetItem, isItemPath, itemAsks, itemAt, loadMine, openItems, rememberItem, saveMine, saveMineItems, stillNeeded, withItemAt,
+  boughtName, fieldAt, isBought, mineItemsOf, usualItems,
   type Ask, type ItemKit,
 } from './mine';
+import { usePaper } from '../../invoice/paper';
+import { filled, heldPrices, saveHeld } from './held';
+import type { BidInfo } from '../../bids';
+import { loadProjects } from '../../pdf/projectStore';
+import type { Buy } from '../../suppliers';
 import { rateAt, withRate, type RateGroup } from './rates';
 
 // ---------- a number box that starts empty ----------
@@ -21,6 +27,7 @@ interface PriceCtx {
   has(path: string): boolean;
   add(path: string): void;
   drop(path: string): void;
+  held: boolean;
 }
 const Ctx = createContext<PriceCtx | null>(null);
 
@@ -71,6 +78,27 @@ export function PriceNote(props: { paths: readonly string[]; children?: ReactNod
   );
 }
 
+/** Under a rates window's title: whose prices these are, and the way to a
+ *  supplier's file. */
+export function BookNotes(props: { suppliers?: boolean }) {
+  const held = useContext(Ctx)?.held;
+  const { openSuppliers } = usePaper();
+  return (
+    <>
+      {held && (
+        <p className="we-note we-warn">
+          This bid has gone out, so it keeps the prices it was made with. Changes here are for this bid only.
+        </p>
+      )}
+      {props.suppliers !== false && !held && (
+        <button type="button" className="unit-switch supplier-open" onClick={openSuppliers}>
+          Update from a supplier’s price file…
+        </button>
+      )}
+    </>
+  );
+}
+
 // ---------- a trade's price book and its job, with what's the user's ----------
 
 export interface BookState<B extends object> {
@@ -82,6 +110,17 @@ export interface BookState<B extends object> {
   drop(path: string): void;
   /** Every rate back to empty. */
   clear(): void;
+  /** The open bid has gone out: these are the prices it went with, and
+   *  changing them changes only that bid. */
+  held: boolean;
+  /** The user's usual prices, whatever the open bid holds. */
+  usual(): { book: B; mine: ReadonlySet<string> };
+  setUsual(changes: readonly PriceChange[]): void;
+}
+
+export interface PriceChange {
+  path: string;
+  v: number;
 }
 
 export function useBook<B extends object>(o: {
@@ -92,26 +131,56 @@ export function useBook<B extends object>(o: {
   defaults: B;
   groups: readonly RateGroup[];
   standard?: readonly string[];
+  /** The open project: a bid that has gone out has prices of its own. */
+  project: { id: string; bid?: BidInfo } | null;
 }): BookState<B> {
-  const [state, setState] = useState(() => {
+  const projectId = o.project?.id ?? null;
+  const usual = () => {
     const book = o.load();
     return { book, mine: loadMine(o.tool, o.key, book, o.defaults, bookAsks(o.groups, o.standard).map((a) => a.path)) };
-  });
+  };
+  const open = (): { book: B; mine: Set<string>; held: string | null } => {
+    const h = projectId ? heldPrices(o.tool, projectId) : null;
+    return h ? { book: filled(o.defaults, h.book), mine: new Set(h.mine), held: projectId } : { ...usual(), held: null };
+  };
+  const [state, setState] = useState(open);
   // Two changes in one click (the number, then that it's theirs) must both
   // land, so the latest is kept here too.
   const now = useRef(state);
-  const put = (next: { book: B; mine: Set<string> }) => {
+  // A bid that has gone out opens with the prices it went with.
+  const bid = o.project?.bid;
+  const seen = useRef({ projectId, bid });
+  useEffect(() => {
+    if (seen.current.projectId === projectId && seen.current.bid === bid) return;
+    seen.current = { projectId, bid };
+    now.current = open();
+    setState(now.current);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [projectId, bid]);
+  const put = (change: { book?: B; mine?: Set<string> }) => {
+    const next = { ...now.current, ...change };
     now.current = next;
     setState(next);
+    if (next.held) return saveHeld(o.tool, next.held, { book: next.book, mine: [...next.mine] });
     o.save(next.book);
     saveMine(o.tool, next.mine);
   };
-  const add = (path: string) => put({ ...now.current, mine: new Set(now.current.mine).add(path) });
+  const add = (path: string) => put({ mine: new Set(now.current.mine).add(path) });
   return {
     ...state,
-    setBook: (book) => put({ ...now.current, book }),
+    held: state.held !== null,
+    usual,
+    setUsual: (changes) => {
+      const from = now.current.held ? usual() : now.current;
+      const book = changes.reduce((b, c) => withRate(b, c.path, c.v), from.book);
+      const mine = new Set([...from.mine, ...changes.map((c) => c.path)]);
+      if (!now.current.held) return put({ book, mine });
+      o.save(book);
+      saveMine(o.tool, mine);
+    },
+    setBook: (book) => put({ book }),
     set: (path, v) => {
-      put({ ...now.current, book: withRate(now.current.book, path, v) });
+      put({ book: withRate(now.current.book, path, v) });
       add(path);
     },
     add,
@@ -132,6 +201,8 @@ export interface ItemState<J extends object> {
   set(path: string, v: number): void;
   add(path: string): void;
   drop(path: string): void;
+  /** Where each project's row is saved (before its id). */
+  prefix?: string;
 }
 
 /** The open project's job for a trade: what's saved, or its starting lists
@@ -181,6 +252,7 @@ export function useJobItems<J extends object>(o: {
   return {
     ...state,
     kit,
+    prefix: o.prefix,
     setJob: (job) => put({ ...now.current, job }),
     set: (path, v) => {
       put({ ...now.current, job: withItemAt(now.current.job, path, v) });
@@ -217,6 +289,11 @@ export interface Prices {
   gate(open: boolean, onClose: () => void, main: () => ReactNode, extra?: ReactNode): ReactNode;
   /** The questions on their own (the bid sheet has a button for them). */
   questions(onDone: () => void, onClose: () => void, extra?: ReactNode): ReactNode;
+  /** The materials it prices, with the user's usual price for each. */
+  buys(): Omit<Buy, 'tool' | 'toolName'>[];
+  /** New usual prices (a supplier's file): for every job that hasn't gone
+   *  out, but not where a job was given a different price of its own. */
+  takePrices(changes: readonly PriceChange[]): void;
 }
 
 export function usePrices<B extends object, J extends object>(o: {
@@ -265,6 +342,7 @@ export function usePrices<B extends object, J extends object>(o: {
     has,
     add: (path) => (isItemPath(path) ? items?.add(path) : book.add(path)),
     drop: (path) => (isItemPath(path) ? items?.drop(path) : book.drop(path)),
+    held: book.held,
   };
   const provide = (children: ReactNode) => <Ctx.Provider value={ctx}>{children}</Ctx.Provider>;
   const field = (a: Ask) => ({
@@ -288,9 +366,38 @@ export function usePrices<B extends object, J extends object>(o: {
       />,
     );
 
+  const buys: Prices['buys'] = () => {
+    const { book: usualBook, mine } = book.usual();
+    const kit = items?.prefix ? items.kit : null;
+    const usualOf = kit ? usualItems(kit.tool) : {};
+    return [
+      ...rateAsks.filter(isBought).map((a) => ({ path: a.path, group: a.group.replace(/\s*\(.*\)/, ''), ...boughtName(a), price: mine.has(a.path) ? rateAt(usualBook, a.path) : null })),
+      ...(kit ? itemAsks(kit.starter(), kit.specs) : [])
+        // Loose wires are bought for pipe, not for cable.
+        .filter((a) => isBought(a) && !(a.path.endsWith('/wirePrice') && fieldAt(kit!.starter(), a.path, 'kind') === 'cable'))
+        .map((a) => ({ path: a.path, group: a.group.replace(/ on this job$/, ''), ...boughtName(a), price: usualOf[a.path] ?? null })),
+    ];
+  };
+  const takePrices: Prices['takePrices'] = (changes) => {
+    const rates = changes.filter((c) => !isItemPath(c.path));
+    if (rates.length) book.setUsual(rates);
+    if (!items?.prefix) return;
+    const { kit, prefix } = items;
+    const was = usualItems(kit.tool);
+    const list = changes.filter((c) => isItemPath(c.path));
+    for (const c of list) {
+      rememberItem(kit, c.path, c.v);
+      const here = itemAt(items.job, c.path);
+      if (here !== undefined && !book.held && (!items.mine.has(c.path) || here === was[c.path])) items.set(c.path, c.v);
+    }
+    if (list.length) repriceJobs(kit.tool, prefix, list.filter((c) => was[c.path] !== undefined), was);
+  };
+
   const open = useRef(false);
   return {
     needs,
+    buys,
+    takePrices,
     only: (price) => (needs.length ? null : price),
     known: (run) =>
       stillNeeded({ asks: rateAsks, has, book: book.book, run: (b) => run(b as never) }).length === 0,
@@ -307,6 +414,23 @@ export function usePrices<B extends object, J extends object>(o: {
       return needs.length || asking ? questions(() => setAsking(false), onClose, extra) : main();
     },
   };
+}
+
+/** Other jobs still being worked on that have the old usual price. */
+function repriceJobs(tool: string, prefix: string, changes: readonly PriceChange[], was: Record<string, number>): void {
+  for (const p of loadProjects()) {
+    if (heldPrices(tool, p.id)) continue;
+    try {
+      const raw = localStorage.getItem(prefix + p.id);
+      if (!raw) continue;
+      const mine = new Set(mineItemsOf(tool, p.id));
+      const job = JSON.parse(raw) as object;
+      const next = changes.reduce((j, c) => (mine.has(c.path) && itemAt(j, c.path) === was[c.path] ? withItemAt(j, c.path, c.v) : j), job);
+      if (next !== job) localStorage.setItem(prefix + p.id, JSON.stringify(next));
+    } catch {
+      /* a damaged row stays as it is */
+    }
+  }
 }
 
 /** "hourly rate, markup and 4 more" */

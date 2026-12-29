@@ -1,6 +1,7 @@
 /** The General Contractor tool: one bid from the trade tools' prices,
  *  subcontractor quotes, own work and site costs, with contingency,
  *  overhead and profit on top. */
+import { GC_BOOK_KEY } from './priceBook';
 import type { TradeTool } from '../types';
 import { formatArea } from '../../measure/units';
 import { bidForTemplate, describeBid, GC_BID_PREFIX } from './bid';
@@ -8,6 +9,7 @@ import { GC_CHOICES, GC_GROUPS } from './choices';
 
 export const gcTool: TradeTool = {
   id: 'gc',
+  bookKey: GC_BOOK_KEY,
   name: 'General Contractor',
   shortName: 'GC',
   blurb: 'One bid from your trade tools, sub quotes, own work and site costs, with overhead and profit on top.',

@@ -63,7 +63,7 @@ export function usePaintTool(host: ToolHost): ToolSession {
     editMeasurement,
   } = host;
   const rates = useBook({
-    tool: 'paint', key: PAINT_BOOK_KEY, load: loadPriceBook, save: savePriceBook, defaults: ONTARIO_DEFAULTS, groups: GROUPS,
+    tool: 'paint', project: currentProject, key: PAINT_BOOK_KEY, load: loadPriceBook, save: savePriceBook, defaults: ONTARIO_DEFAULTS, groups: GROUPS,
   });
   const priceBook = rates.book;
   const [priceBookOpen, setPriceBookOpen] = useState(false);

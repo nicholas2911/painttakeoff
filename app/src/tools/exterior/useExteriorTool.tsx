@@ -26,7 +26,7 @@ const FT_PER_M = 1 / 0.3048; // exact
 export function useExteriorTool(host: ToolHost): ToolSession {
   const { plan, currentProject, quotePages, pageMeasurements, defaultHeightM, deduct, units, editMeasurement } = host;
   const rates = useBook({
-    tool: 'exterior', key: EXTERIOR_BOOK_KEY, load: loadExteriorPriceBook, save: saveExteriorPriceBook, defaults: EXTERIOR_DEFAULTS, groups: GROUPS, standard: STANDARD,
+    tool: 'exterior', project: currentProject, key: EXTERIOR_BOOK_KEY, load: loadExteriorPriceBook, save: saveExteriorPriceBook, defaults: EXTERIOR_DEFAULTS, groups: GROUPS, standard: STANDARD,
   });
   const book = rates.book;
   const items = useJobItems({ kit: KIT, project: currentProject, prefix: EXTERIOR_PREFIX, load: loadJob, save: saveJob });

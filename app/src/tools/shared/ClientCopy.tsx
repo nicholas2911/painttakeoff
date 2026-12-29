@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import JobProvince from '../../components/JobProvince';
+import SentButton from '../../components/SentButton';
 import Letterhead from '../../components/Letterhead';
 import { taxRowsFor } from '../../invoice/business';
 import { ratePct, taxOn } from '../../invoice/invoiceModel';
@@ -177,6 +178,7 @@ export default function ClientCopy(props: {
           <button className="tool" onClick={props.onBack}>
             Back to my copy
           </button>
+          <SentButton toolId={props.toolId} amount={props.price} />
           <button className="tool go-button" onClick={() => void saveDocPdf(`${props.toolId}-${full ? 'proposal' : 'estimate'}`, full ? 'Proposal' : 'Client copy')}>
             Save as PDF
           </button>

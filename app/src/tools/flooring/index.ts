@@ -3,6 +3,7 @@
  *  floors and tile walls drawn for it. Finish codes say what goes down;
  *  the estimate turns them into cartons, rolls, setting materials, base
  *  and labour. */
+import { FLOORING_BOOK_KEY } from './priceBook';
 import type { TradeTool } from '../types';
 import { mineItemsPrefix } from '../shared/mine';
 import { formatArea } from '../../measure/units';
@@ -11,6 +12,7 @@ import { describeFloorCodes, FLOOR_CODES_PREFIX } from './floorCodes';
 
 export const flooringTool: TradeTool = {
   id: 'flooring',
+  bookKey: FLOORING_BOOK_KEY,
   name: 'Flooring & Tile',
   shortName: 'Flooring',
   blurb: 'Uses the rooms you already measured: cartons, carpet off the roll, tile and setting materials, base and transitions.',

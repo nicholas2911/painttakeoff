@@ -25,7 +25,7 @@ const FT_PER_M = 1 / 0.3048; // exact
 export function useElectricalTool(host: ToolHost): ToolSession {
   const { plan, currentProject, quotePages, pageMeasurements, defaultHeightM, deduct, units, editMeasurement } = host;
   const rates = useBook({
-    tool: 'electrical', key: ELECTRICAL_BOOK_KEY, load: loadElectricalPriceBook, save: saveElectricalPriceBook, defaults: ELECTRICAL_DEFAULTS, groups: GROUPS, standard: STANDARD,
+    tool: 'electrical', project: currentProject, key: ELECTRICAL_BOOK_KEY, load: loadElectricalPriceBook, save: saveElectricalPriceBook, defaults: ELECTRICAL_DEFAULTS, groups: GROUPS, standard: STANDARD,
   });
   const book = rates.book;
   const items = useJobItems({ kit: KIT, project: currentProject, prefix: ELECTRICAL_PREFIX, load: loadJob, save: saveJob });

@@ -1,6 +1,7 @@
 /** The Plumbing tool: symbol counts become fixtures with their parts, pipe
  *  hookups and labour; traced runs become pipe, with the ups and downs the
  *  plan doesn't show. */
+import { PLUMBING_BOOK_KEY } from './priceBook';
 import type { TradeTool } from '../types';
 import { mineItemsPrefix } from '../shared/mine';
 import { PLUMBING_CHOICES, PLUMBING_GROUPS } from './choices';
@@ -8,6 +9,7 @@ import { describeJob, jobForTemplate, PLUMBING_PREFIX, tagsOf } from './job';
 
 export const plumbingTool: TradeTool = {
   id: 'plumbing',
+  bookKey: PLUMBING_BOOK_KEY,
   name: 'Plumbing',
   blurb: 'Fixtures from symbol counts, with water, drain, vent and gas pipe by size.',
   startHint: 'Count the fixtures, then trace the pipe between them.',

@@ -1,0 +1,52 @@
+/**
+ * The prices a bid went out with. The price books are shared by every job,
+ * so a bid marked sent keeps its own copy: tomorrow's prices don't change
+ * what the client was told.
+ */
+export interface Held {
+  book: unknown;
+  mine: string[];
+}
+
+const key = (tool: string, projectId: string) => `pt:v1:held:${tool}:${projectId}`;
+const read = (k: string): unknown => {
+  try {
+    return JSON.parse(localStorage.getItem(k) ?? 'null');
+  } catch {
+    return null;
+  }
+};
+
+export function heldPrices(tool: string, projectId: string): Held | null {
+  const h = read(key(tool, projectId)) as Held | null;
+  return h && typeof h === 'object' && h.book && Array.isArray(h.mine) ? h : null;
+}
+
+export function saveHeld(tool: string, projectId: string, h: Held): void {
+  try {
+    localStorage.setItem(key(tool, projectId), JSON.stringify(h));
+  } catch {
+    /* storage full: the status bar says so */
+  }
+}
+
+/** Keep today's prices with this bid. Ones held already stay as they are. */
+export function holdPrices(tools: readonly { id: string; bookKey: string }[], projectId: string): void {
+  for (const t of tools) {
+    if (heldPrices(t.id, projectId)) continue;
+    const mine = read(`pt:v1:mine:${t.id}`);
+    saveHeld(t.id, projectId, { book: read(t.bookKey) ?? {}, mine: Array.isArray(mine) ? mine : [] });
+  }
+}
+
+export function releasePrices(tools: readonly { id: string }[], projectId: string): void {
+  for (const t of tools) localStorage.removeItem(key(t.id, projectId));
+}
+
+/** Saved values over the starting ones, whatever their kind: a book from an
+ *  older version gets what was added since. */
+export function filled<T>(base: T, saved: unknown): T {
+  if (base === null || typeof base !== 'object' || Array.isArray(base)) return (typeof saved === typeof base && saved !== null ? saved : base) as T;
+  const s = (saved && typeof saved === 'object' ? saved : {}) as Record<string, unknown>;
+  return Object.fromEntries(Object.entries(base).map(([k, v]) => [k, filled(v, s[k])])) as T;
+}

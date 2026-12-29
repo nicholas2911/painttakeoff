@@ -1,3 +1,4 @@
+import SentButton from '../../../components/SentButton';
 import Letterhead from '../../../components/Letterhead';
 import { EditableBlock, EditableItems, OptionsList, SignBlock } from '../../../components/proposalParts';
 import { useEscape } from '../../../useEscape';
@@ -143,6 +144,7 @@ export default function ProposalView(props: {
           <button className="tool" onClick={props.onClose}>
             Close
           </button>
+          <SentButton toolId="paint" amount={props.totalPrice} />
           <button className="tool go-button" onClick={props.onSavePdf}>
             Save as PDF
           </button>

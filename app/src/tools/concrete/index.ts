@@ -1,6 +1,7 @@
 /** The Concrete & Masonry tool: footings, walls, slabs and pads by the
  *  drawings' own schedules, turned into concrete, forms and rebar; block and
  *  brick into units, mortar and core fill. */
+import { CONCRETE_BOOK_KEY } from './priceBook';
 import type { TradeTool } from '../types';
 import { mineItemsPrefix } from '../shared/mine';
 import { formatArea } from '../../measure/units';
@@ -9,6 +10,7 @@ import { choiceIn, CONCRETE_PREFIX, describeJob, jobForTemplate, typeIdOf } from
 
 export const concreteTool: TradeTool = {
   id: 'concrete',
+  bookKey: CONCRETE_BOOK_KEY,
   name: 'Concrete & Masonry',
   shortName: 'Concrete',
   blurb: 'Footings, walls, slabs and pads into concrete, forms and rebar; block and brick into units and mortar.',

@@ -25,7 +25,7 @@ const SF_PER_M2 = 1 / 0.09290304; // exact
 export function useConcreteTool(host: ToolHost): ToolSession {
   const { plan, currentProject, quotePages, pageMeasurements, defaultHeightM, deduct, units, editMeasurement } = host;
   const rates = useBook({
-    tool: 'concrete', key: CONCRETE_BOOK_KEY, load: loadConcretePriceBook, save: saveConcretePriceBook, defaults: CONCRETE_DEFAULTS, groups: GROUPS, standard: STANDARD,
+    tool: 'concrete', project: currentProject, key: CONCRETE_BOOK_KEY, load: loadConcretePriceBook, save: saveConcretePriceBook, defaults: CONCRETE_DEFAULTS, groups: GROUPS, standard: STANDARD,
   });
   const book = rates.book;
   const items = useJobItems({ kit: KIT, project: currentProject, prefix: CONCRETE_PREFIX, load: loadJob, save: saveJob });

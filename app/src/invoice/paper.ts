@@ -1,4 +1,5 @@
 import { createContext, useContext } from 'react';
+import type { BidInfo } from '../bids';
 import type { ToolPage } from '../tools/types';
 import { EMPTY_BUSINESS, type BusinessProfile, type Province } from './business';
 
@@ -18,6 +19,12 @@ export interface Paper {
   /** A file name for this project: "Smith House-electrical-2026-12-28.xlsx". */
   fileName(suffix: string, ext: string): string;
   showToast(msg: string): void;
+  /** Where this project's bid stands, and that a trade's price went out. */
+  bid?: BidInfo;
+  onSent(toolId: string, amount: number): void;
+  onUnsent(toolId: string): void;
+  /** The supplier price files window. */
+  openSuppliers(): void;
 }
 
 export const PaperContext = createContext<Paper>({
@@ -31,6 +38,9 @@ export const PaperContext = createContext<Paper>({
   saveDocPdf: async () => {},
   fileName: (s, ext) => `${s}.${ext}`,
   showToast: () => {},
+  openSuppliers: () => {},
+  onSent: () => {},
+  onUnsent: () => {},
 });
 
 export const usePaper = () => useContext(PaperContext);

@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { useEscape } from '../../useEscape';
-import { PriceBox, PriceNote } from './prices';
+import { BookNotes, PriceBox, PriceNote } from './prices';
 import { rateAt, withRate, type RateGroup } from './rates';
 
 /** A trade's rates window, drawn from its list of rates. Prices start empty,
@@ -29,6 +29,7 @@ export default function RatesModal<B extends object>(props: {
           {props.title} <span className="pb-sub">saved on this computer, for every job</span>
         </div>
         <PriceNote paths={props.groups.flatMap(([, rows]) => rows.map(([path]) => path))}>{props.note}</PriceNote>
+        <BookNotes />
         <div className="pb-grid">
           {props.groups.map(([title, rows]) => (
             <div className="pb-group" key={title}>
