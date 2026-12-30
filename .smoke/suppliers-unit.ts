@@ -1,5 +1,5 @@
 import { readSheetFile, parseCsv } from '../app/src/sheetFile';
-import { changesFrom, guessColumns, itemsOf, ItemSearch, perOf, perUnit, priceOf, type Buy } from '../app/src/suppliers';
+import { changesFrom, costOf, guessColumns, itemsOf, ItemSearch, monthsOld, newSupplier, offersFor, perOf, perUnit, priceOf, sourceOf, withCosts, withoutCost, type Buy, type Cost } from '../app/src/suppliers';
 
 const errors: string[] = [];
 const check = (n: string, ok: boolean, d = '') => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${n}${d ? `  (${d})` : ''}`); if (!ok) errors.push(n); };
@@ -85,6 +85,27 @@ check('Quebec prices to three decimals', priceOf('0,985') === 0.985 && priceOf('
 }
 check('a tab file with commas in its descriptions', JSON.stringify(parseCsv('Code\tName\tPrice\nA\tTee, copper, 1/2, wrot\t2.5\nB\tElbow, copper, 3/4, wrot, long\t3')[1]) === JSON.stringify(['A', 'Tee, copper, 1/2, wrot', '2.5']));
 check('a semicolon file with commas in quotes and in prices', JSON.stringify(parseCsv('Code;Nom;Prix\nA;"Té, cuivre, 1/2, a, b";2,50\nB;"Coude, cuivre, c, d";3,10')[1]) === JSON.stringify(['A', 'Té, cuivre, 1/2, a, b', '2,50']));
+
+// ---- saved costs, side by side ----
+{
+  const buy = (price: number | null): Buy => ({ tool: 'walls', toolName: 'Walls', path: 'a.b', name: 'Board', group: 'Board', unit: 'sheet', price });
+  const c = (price: number, per = 1, path = 'a.b', on = 5): Cost => ({ tool: 'walls', path, price, per, on });
+  const who = (id: string, ...costs: Cost[]) => ({ ...newSupplier(id, { name: id }), costs });
+  const low = (price: number | null, ...v: number[]) => { const { by, apart } = offersFor(buy(price), v.map((x, i) => who(`s${i}`, c(x)))); return `${[...by].filter(([, o]) => o.lowest).map(([id]) => id).join()}${apart ? ' apart' : ''}`; };
+  check('the lowest of three', low(null, 15, 14, 16) === 's1');
+  check('one cost alone, or all the same, isn’t “lowest”', low(null, 15) === '' && low(null, 15, 15) === '');
+  check('two that tie for lowest are both marked', low(null, 14, 15, 14) === 's0,s2');
+  check('a roll beside a foot: far apart, so neither is called lowest', low(null, 0.2, 98.43) === ' apart');
+  check('one that’s far off your price isn’t compared', low(15, 14, 15, 3) === 's0 apart', low(15, 14, 15, 3));
+  check('by the roll, compared by the foot', costOf(c(98.43, 492.13)) === 0.2 && (() => { const { by } = offersFor(buy(null), [who('a', c(98.43, 492.13)), who('b', c(0.21))]); return by.get('a')!.lowest && !by.get('b')!.lowest; })());
+  const s = withCosts(who('a', c(1), c(2, 1, 'x.y')), [c(3, 1, 'a.b', 9)]);
+  check('a new cost takes the old one’s place; the others keep theirs and their day', s.costs.length === 2 && s.costs.find((x) => x.path === 'a.b')!.price === 3 && s.costs.find((x) => x.path === 'x.y')!.on === 5);
+  check('taking one out leaves the rest', withoutCost(s, buy(null)).costs.map((x) => x.path).join() === 'x.y');
+  const used = { 'walls|a.b': { supplier: 'a', v: 3, on: 1 } };
+  check('whose price it is, until you type another over it or they’re removed', sourceOf(buy(3), used, [s])?.id === 'a' && sourceOf(buy(3.5), used, [s]) === null && sourceOf(buy(null), used, [s]) === null && sourceOf(buy(3), used, []) === null);
+  const DAY = 86400000;
+  check('old after three months', monthsOld(0, 80 * DAY) === 0 && monthsOld(0, 95 * DAY) === 3 && monthsOld(0, 200 * DAY) === 6);
+}
 
 console.log(errors.length ? `\n${errors.length} FAILED:\n${errors.join('\n')}` : '\nALL PASS');
 if (errors.length) process.exitCode = 1;

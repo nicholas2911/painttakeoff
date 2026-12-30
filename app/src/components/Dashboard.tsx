@@ -120,7 +120,7 @@ export default function Dashboard(props: {
         <div className="dash-inner">
           <div className="dash-account">
             {props.account && <span>{[props.account.name || props.account.email, props.account.company].filter(Boolean).join(' · ')}</span>}
-            <button type="button" className="dash-more-link" onClick={props.onOpenSuppliers} title="Update your prices from a supplier’s Excel or CSV file">
+            <button type="button" className="dash-more-link" onClick={props.onOpenSuppliers} title="What each supplier charges, side by side">
               Supplier prices
             </button>
             <button type="button" className="dash-more-link" onClick={props.onTutorial} title="A quick tour of the buttons, on a sample house">

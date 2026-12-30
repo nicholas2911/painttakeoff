@@ -173,12 +173,13 @@ export function tourParts(trade: TradeTool, manyTrades: boolean): TourPart[] {
   if (trade.id !== 'gc')
     parts.push({
       id: 'supplier',
-      title: 'Your supplier’s prices',
-      text: 'Ask your supplier for your price list as an Excel or CSV file. Click $, then “Update from a supplier’s price file”. You match their items to yours once, and you see every old and new price before anything changes.',
+      title: 'Your suppliers’ prices',
+      text: 'Click $, then Supplier prices. Add the places you buy from and type what they charge, or load their price list if it’s an Excel or CSV file. You see their costs side by side, and click Use to make one your price.',
       points: ['prices'],
       faq: [
-        ['They sent me a PDF.', 'Ask them for Excel or CSV. The app can’t read prices from a PDF.'],
-        ['They sell by the box or roll.', 'The app asks how many are in one, and works out the price of each.'],
+        ['They sent me a PDF.', 'Ask them for Excel or CSV, or type the costs in. The app can’t read prices from a PDF.'],
+        ['They sell by the box or roll.', 'Click ⋯ beside the cost and type how much is in one. The app works out the price of each.'],
+        ['Does saving a cost change my prices?', 'No. Your price only changes when you click Use.'],
       ],
     });
   parts.push({

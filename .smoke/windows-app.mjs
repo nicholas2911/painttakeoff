@@ -66,11 +66,23 @@ check('…Esc closes it, not the estimate', (await page.locator('.areas-modal').
 await est.getByRole('button', { name: /^Rates/ }).first().click();
 await page.locator('.pricebook-modal').waitFor();
 check('the rates say they’re for every job', /for every job/.test(await page.locator('.pricebook-modal .modal-title').textContent()));
-await page.getByRole('button', { name: /supplier’s price file/ }).click();
+await page.getByRole('button', { name: 'Supplier prices…' }).click();
 await page.locator('.supplier-modal').waitFor();
+await page.getByRole('button', { name: '+ Add a supplier' }).click();
+await page.getByRole('dialog', { name: 'Add a supplier' }).getByLabel('Name').fill('Example Supply');
+await page.keyboard.press('Enter');
+await page.locator('.supplier-compare').waitFor();
 check('Supplier prices opens over the rates', await onTop('.supplier-modal'));
 check('…and Tab stays in it', (await tabsStay('.supplier-modal')) === '');
 await shot('supplier');
+{
+  const line = page.locator('.suppliers-window tr[data-path]', { hasText: '½ in. regular' }).first();
+  await line.locator('input').fill('15.37');
+  await line.locator('input').press('Enter');
+  await line.getByRole('button', { name: /^Use/ }).click();
+  await settle();
+  check('Use inside a plan changes the rate behind it', /\$15\.37.*from Example Supply/.test(await line.locator('.supplier-yours').textContent()) && (await page.locator('.pricebook-modal input').evaluateAll((l) => l.some((i) => i.value === '15.37'))));
+}
 await page.keyboard.press('Escape');
 await settle();
 check('…Esc closes it, not the rates', (await page.locator('.supplier-modal').count()) === 0 && (await page.locator('.pricebook-modal').count()) === 1);

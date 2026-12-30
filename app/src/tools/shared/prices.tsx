@@ -84,7 +84,7 @@ export function EveryJob() {
 }
 
 /** Under a rates window's title: whose prices these are, and the way to a
- *  supplier's file. */
+ *  suppliers' costs. */
 export function BookNotes(props: { suppliers?: boolean }) {
   const held = useContext(Ctx)?.held;
   const { openSuppliers } = usePaper();
@@ -97,7 +97,7 @@ export function BookNotes(props: { suppliers?: boolean }) {
       )}
       {props.suppliers !== false && !held && (
         <button type="button" className="unit-switch supplier-open" onClick={openSuppliers}>
-          Update from a supplier’s price file…
+          Supplier prices…
         </button>
       )}
     </>

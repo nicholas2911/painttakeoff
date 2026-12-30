@@ -178,5 +178,10 @@
     "Two sheets side by side: press B to see the same sheet with nothing drawn on it and spot what you missed, or pick another sheet, like a detail.",
     "Sheet numbers on the plan are now links. In Move Around, click one that’s underlined in blue to go to that sheet, then Back to return. If a number can’t be read, the app counts from the sheets around it and tells you so.",
     "The tutorial has two new parts: “Two sheets at once” and “After you win the job”."
+  ],
+  "0.14.6": [
+    "Supplier prices, on Home, now keeps what each of your suppliers charges. Type their costs in or load their price file, see them side by side with the lowest marked, and click Use to make one your price. Each cost has its date, so you can tell when it’s old.",
+    "Saving a supplier’s costs never changes your own prices by itself.",
+    "PDFs now ask where to save, like Excel files and backups. The app starts in the folder you used last."
   ]
 }

@@ -1,8 +1,9 @@
 /**
- * Supplier price files: which column is which, which of their items is which
- * of the user's prices, and what a new file would change. The matches are
+ * The user's suppliers and what each one charges: typed in, or read from
+ * their price file. For a file: which column is which, which of their items
+ * is which of the user's prices, and what it would change. The matches are
  * kept by the supplier's item code, so the next file needs no matching.
- * Nothing here changes a price: the user accepts them in the window.
+ * Nothing here changes a price: the user picks whose cost to use.
  */
 import type { SheetCell } from './sheetFile';
 
@@ -34,9 +35,26 @@ export interface Link {
   per: number;
 }
 
+/** What one supplier charges for one thing the user buys. */
+export interface Cost {
+  tool: string;
+  path: string;
+  /** As they sell it: $98.43 a roll. */
+  price: number;
+  /** How many of our unit that buys: 492.13 (ft). */
+  per: number;
+  /** When it was typed or loaded. */
+  on: number;
+  /** What their file calls it. */
+  item?: string;
+}
+
 export interface Supplier {
   id: string;
   name: string;
+  phone?: string;
+  notes?: string;
+  costs: Cost[];
   columns: Columns;
   /** The header row they were picked on: the same one again needs no asking. */
   header: string;
@@ -57,11 +75,21 @@ const KEY = 'pt:v1:suppliers';
 export function loadSuppliers(): Supplier[] {
   try {
     const all = JSON.parse(localStorage.getItem(KEY) ?? '[]') as Supplier[];
-    return Array.isArray(all) ? all.filter((s) => s && typeof s.id === 'string' && Array.isArray(s.links) && s.columns) : [];
+    if (!Array.isArray(all)) return [];
+    return all
+      .filter((s) => s && typeof s.id === 'string' && Array.isArray(s.links) && s.columns)
+      // Suppliers from before costs were kept have none yet.
+      .map((s) => ({ ...s, name: String(s.name ?? ''), costs: Array.isArray(s.costs) ? s.costs.filter(goodCost) : [] }));
   } catch {
     return [];
   }
 }
+
+const goodCost = (c: Cost) => !!c && typeof c.tool === 'string' && typeof c.path === 'string' && Number.isFinite(c.on) && c.price > 0 && c.per > 0 && costOf(c) > 0;
+
+export const newSupplier = (id: string, about: { name: string; phone?: string; notes?: string }): Supplier => ({
+  id, ...about, costs: [], columns: { code: -1, name: -1, unit: -1, price: -1 }, header: '', links: [], file: '', on: 0,
+});
 
 export function saveSuppliers(all: readonly Supplier[]): boolean {
   try {
@@ -336,7 +364,90 @@ export function changesFrom(links: readonly Link[], items: readonly Item[], buys
     }
     const price = perUnit(item.price, l.per);
     const by = buy.price ? price / buy.price - 1 : null;
-    changes.push({ buy, item, per: l.per, price, by, odd: by !== null && (by > 0.5 || by < -0.35) });
+    changes.push({ buy, item, per: l.per, price, by, odd: isOdd(price, buy.price) });
   }
   return { changes, missing };
+}
+
+// ---------- saved costs, side by side ----------
+
+/** A supplier's cost for one of our unit. */
+export const costOf = (c: Pick<Cost, 'price' | 'per'>) => perUnit(c.price, c.per);
+
+/** The supplier with these costs in place of what they had for the same
+ *  things. Anything not named keeps its cost, and the day it's from. */
+export function withCosts(s: Supplier, costs: readonly Cost[]): Supplier {
+  const fresh = new Set(costs.map(buyKey));
+  return { ...s, costs: [...s.costs.filter((c) => !fresh.has(buyKey(c))), ...costs] };
+}
+export const withoutCost = (s: Supplier, b: { tool: string; path: string }): Supplier => ({ ...s, costs: s.costs.filter((c) => buyKey(c) !== buyKey(b)) });
+
+/** So far off the user's own price that the size is probably wrong. */
+export const isOdd = (v: number, price: number | null) => !!price && (v / price - 1 > 0.5 || v / price - 1 < -0.35);
+
+/** Whose cost a price of the user's came from. It holds only while the
+ *  price is still that number: type another over it and it's their own. */
+export type Used = Record<string, { supplier: string; v: number; on: number }>;
+const USED = 'pt:v1:supplier-used';
+
+export function loadUsed(): Used {
+  try {
+    const all = JSON.parse(localStorage.getItem(USED) ?? '{}') as Used;
+    return all && typeof all === 'object' && !Array.isArray(all) ? Object.fromEntries(Object.entries(all).filter(([, u]) => u && typeof u.supplier === 'string' && Number.isFinite(u.v))) : {};
+  } catch {
+    return {};
+  }
+}
+
+export function saveUsed(all: Used): boolean {
+  try {
+    localStorage.setItem(USED, JSON.stringify(all));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** The supplier a price came from, or null. */
+export function sourceOf(buy: Buy, used: Used, suppliers: readonly Supplier[]): Supplier | null {
+  const key = buyKey(buy);
+  const u = Object.prototype.hasOwnProperty.call(used, key) ? used[key] : undefined;
+  if (!u || buy.price === null || Math.abs(u.v - buy.price) > 1e-6) return null;
+  return suppliers.find((s) => s.id === u.supplier) ?? null;
+}
+
+export interface Offer {
+  cost: Cost;
+  v: number;
+  odd: boolean;
+  lowest: boolean;
+}
+
+/** Costs this many times apart aren't for the same thing. */
+const APART = 3;
+
+/** What each supplier (by id) charges for one thing. The lowest is marked
+ *  only when there's something to compare and nothing looks wrong. */
+export function offersFor(buy: Buy, suppliers: readonly Supplier[]): { by: Map<string, Offer>; apart: boolean } {
+  const key = buyKey(buy);
+  const by = new Map<string, Offer>();
+  for (const s of suppliers) {
+    const cost = s.costs.find((c) => buyKey(c) === key);
+    if (!cost) continue;
+    const v = costOf(cost);
+    by.set(s.id, { cost, v, odd: isOdd(v, buy.price), lowest: false });
+  }
+  const sure = [...by.values()].filter((o) => !o.odd);
+  const min = Math.min(...sure.map((o) => o.v));
+  const max = Math.max(...sure.map((o) => o.v));
+  const all = [...by.values()].map((o) => o.v);
+  const apart = all.length > 1 && Math.max(...all) > APART * Math.min(...all);
+  if (sure.length > 1 && max > min && max <= APART * min) for (const o of sure) o.lowest = o.v === min;
+  return { by, apart };
+}
+
+/** Months since a cost was typed or loaded, once it's old enough to ask. */
+export function monthsOld(on: number, now: number): number {
+  const months = Math.floor((now - on) / (30.44 * 86400000));
+  return months >= 3 ? months : 0;
 }

@@ -1,15 +1,14 @@
-import { useMemo, useRef, useState } from 'react';
-import { newId } from '../pdf/projectStore';
+import { useMemo, useState } from 'react';
 import { fmtMoney } from '../money';
-import { readSheetFile, SheetError, type Sheet } from '../sheetFile';
+import type { Sheet } from '../sheetFile';
 import {
-  buyKey, changesFrom, guessColumns, headerRow, headerText, itemsOf, ItemSearch, loadSuppliers, perOf, perUnit, saveSuppliers,
-  type Buy, type Columns, type Item, type Link, type Supplier,
+  buyKey, changesFrom, guessColumns, headerRow, headerText, itemsOf, ItemSearch, perOf, perUnit, withCosts,
+  type Buy, type Change, type Columns, type Item, type Link, type Supplier,
 } from '../suppliers';
 import { useEscape } from '../useEscape';
 import NumberBox from './NumberBox';
 
-type Step = 'list' | 'columns' | 'match' | 'review';
+type Step = 'columns' | 'match' | 'review';
 const COLS: readonly (readonly [keyof Columns, string])[] = [
   ['code', 'Item code'],
   ['name', 'Description'],
@@ -17,103 +16,66 @@ const COLS: readonly (readonly [keyof Columns, string])[] = [
   ['price', 'Your price'],
 ];
 /** $0.0985 a foot matters; $98.50 a box doesn't need more. */
-const each = (x: number) => (x < 1 ? `$${x.toFixed(4).replace(/0{1,2}$/, '')}` : fmtMoney(x));
+export const each = (x: number) => (x < 1 ? `$${x.toFixed(4).replace(/0{1,2}$/, '')}` : fmtMoney(x));
 /** Every word of ours, or nearly: "GFCI receptacle" isn't any receptacle. */
 const GOOD_MATCH = 0.7;
 
 /**
- * Prices from a supplier's file. Once per supplier: say which column is
- * which and which of their items is which of yours. After that a new file
- * goes straight to the old and new prices, and nothing changes until the
- * user says so.
+ * A supplier's price file. Once per supplier: say which column is which and
+ * which of their items is which of yours. After that a new file goes
+ * straight to the old and new prices. Their costs are saved with them; your
+ * own prices change only where you say so.
  */
-export default function SupplierPrices(props: {
+export default function PriceFile(props: {
   buys: readonly Buy[];
-  onUse(changes: readonly { tool: string; path: string; v: number }[]): void;
+  supplier: Supplier;
+  sheets: readonly Sheet[];
+  file: string;
+  /** Whose cost a price of the user's came from, if it's another supplier's. */
+  otherSource(b: Buy): string | null;
+  onKeep(s: Supplier): void;
+  /** Their costs are saved; these are to become the user's prices too. */
+  onSave(s: Supplier, saved: number, use: readonly Change[]): void;
   onClose(): void;
 }) {
-  const { buys } = props;
-  const [suppliers, setSuppliers] = useState(loadSuppliers);
-  const [step, setStep] = useState<Step>('list');
-  const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [file, setFile] = useState('');
-  const [sheets, setSheets] = useState<Sheet[]>([]);
-  const [sheetAt, setSheetAt] = useState(0);
-  const [who, setWho] = useState<Supplier | null>(null);
+  const { buys, sheets, file } = props;
+  // The sheet laid out like last time, else the one that looks most like a
+  // price list.
+  const [start] = useState(() => {
+    const known = props.supplier;
+    const same = known.header !== '' ? sheets.findIndex((s) => headerText(s.rows) === known.header) : -1;
+    const size = (x: Sheet) => (headerRow(x.rows) >= 0 ? 1e6 : 0) + x.rows.length;
+    const best = sheets.reduce((b, s, i) => (size(s) > size(sheets[b]) ? i : b), 0);
+    const at = same >= 0 ? same : best;
+    const rows = sheets[at].rows;
+    const who: Supplier = { ...known, columns: same >= 0 ? known.columns : guessColumns(rows), header: headerText(rows), file };
+    return { at, who, known: same >= 0 && known.links.length > 0 };
+  });
+  const [step, setStep] = useState<Step>(start.known ? 'review' : 'columns');
+  const [sheetAt, setSheetAt] = useState(start.at);
+  const [who, setWho] = useState(start.who);
   const [tool, setTool] = useState('');
-  const [off, setOff] = useState<ReadonlySet<string>>(new Set());
-  const input = useRef<HTMLInputElement>(null);
-  /** The supplier whose new file is being picked; null = a new supplier. */
-  const forWho = useRef<Supplier | null>(null);
   useEscape(props.onClose);
 
-  const rows = sheets[sheetAt]?.rows ?? [];
-  const items = useMemo(() => (who && who.columns.price >= 0 ? itemsOf(rows, who.columns) : []), [rows, who]);
-  const { changes, missing } = useMemo(() => changesFrom(who?.links ?? [], items, buys), [who?.links, items, buys]);
+  const rows = sheets[sheetAt].rows;
+  const items = useMemo(() => (who.columns.price >= 0 ? itemsOf(rows, who.columns) : []), [rows, who.columns]);
+  const { changes, missing } = useMemo(() => changesFrom(who.links, items, buys), [who.links, items, buys]);
+  // Not ticked to begin with: a price that looks wrong, and one the user
+  // already gets from somebody else.
+  const unticked = (list: readonly Change[]) => new Set(list.filter((c) => c.odd || props.otherSource(c.buy)).map((c) => buyKey(c.buy)));
+  const [off, setOff] = useState<ReadonlySet<string>>(() => unticked(changes));
 
   const keep = (s: Supplier) => {
-    const had = suppliers.some((x) => x.id === s.id);
-    const next = had ? suppliers.map((x) => (x.id === s.id ? s : x)) : [...suppliers, s];
     setWho(s);
-    setSuppliers(next);
-    if (!saveSuppliers(next)) setError('The computer’s storage for this app is full, so this wasn’t saved.');
+    props.onKeep(s);
   };
-
-  const toReview = (s: Supplier, list: readonly Item[]) => {
-    const found = changesFrom(s.links, list, buys).changes;
-    setOff(new Set(found.filter((c) => c.odd).map((c) => buyKey(c.buy))));
+  const toReview = () => {
+    setOff(unticked(changes));
     setStep('review');
-  };
-
-  const open = async (f: File) => {
-    setError('');
-    setBusy(true);
-    try {
-      const all = await readSheetFile(f);
-      // The sheet laid out like last time, else the one that looks most
-      // like a price list.
-      const known = forWho.current;
-      const same = known ? all.findIndex((s) => known.header !== '' && headerText(s.rows) === known.header) : -1;
-      const best = all.reduce((b, s, i) => {
-        const size = (x: Sheet) => (headerRow(x.rows) >= 0 ? 1e6 : 0) + x.rows.length;
-        return size(s) > size(all[b]) ? i : b;
-      }, 0);
-      const at = same >= 0 ? same : best;
-      setSheets(all);
-      setSheetAt(at);
-      setFile(f.name);
-      const s: Supplier = {
-        ...(known ?? { id: newId(), name: '', links: [], on: 0 }),
-        columns: same >= 0 && known ? known.columns : guessColumns(all[at].rows),
-        header: headerText(all[at].rows),
-        file: f.name,
-      };
-      setWho(s);
-      if (same >= 0 && s.links.length) toReview(s, itemsOf(all[at].rows, s.columns));
-      else setStep('columns');
-    } catch (e) {
-      setError(e instanceof SheetError ? e.message : 'The app couldn’t read that file. Try saving it as CSV.');
-    }
-    setBusy(false);
-  };
-  const pick = (s: Supplier | null) => {
-    forWho.current = s;
-    input.current?.click();
-  };
-
-  const [removing, setRemoving] = useState('');
-  const remove = (s: Supplier) => {
-    if (removing !== s.id) return setRemoving(s.id);
-    const next = suppliers.filter((x) => x.id !== s.id);
-    setSuppliers(next);
-    saveSuppliers(next);
-    setRemoving('');
   };
 
   const width = Math.min(12, Math.max(0, ...rows.slice(0, 30).map((r) => r.length)));
   const setCol = (col: number, role: string) => {
-    if (!who) return;
     const c = { ...who.columns };
     for (const [k] of COLS) if (c[k] === col) c[k] = -1;
     if (role) c[role as keyof Columns] = col;
@@ -122,66 +84,19 @@ export default function SupplierPrices(props: {
 
   const used = changes.filter((c) => !off.has(buyKey(c.buy)) && c.price !== c.buy.price);
   const moved = changes.filter((c) => c.price !== c.buy.price);
-  const use = () => {
-    if (!who) return;
-    props.onUse(used.map((c) => ({ tool: c.buy.tool, path: c.buy.path, v: c.price })));
-    keep({ ...who, on: Date.now() });
-    setStep('list');
+  const save = (use: readonly Change[]) => {
+    const on = Date.now();
+    const costs = changes.map((c) => ({ tool: c.buy.tool, path: c.buy.path, price: c.item.price, per: c.per, on, item: c.item.name }));
+    props.onSave({ ...withCosts(who, costs), on }, costs.length, use);
   };
 
-  const title = step === 'list' ? 'Supplier prices' : who?.name || 'New supplier';
   return (
     <div className="modal-backdrop">
-      <div className={`modal supplier-modal${step === 'list' ? '' : ' wide'}`} role="dialog" aria-label="Supplier prices">
-        <input
-          ref={input}
-          type="file"
-          accept=".xlsx,.xlsm,.csv,.txt,.xls,.pdf"
-          data-testid="supplier-file"
-          style={{ display: 'none' }}
-          onChange={(e) => {
-            const f = e.target.files?.[0];
-            e.target.value = '';
-            if (f) void open(f);
-          }}
-        />
-        <div className="modal-title">{title}</div>
-        {error && <p className="we-note we-warn" role="alert">{error}</p>}
+      <div className="modal supplier-modal wide" role="dialog" aria-label={`Price file from ${who.name}`}>
+        <div className="modal-title">Price file from {who.name}</div>
 
-        {step === 'list' && (
+        {step === 'columns' && (
           <>
-            <p>
-              Ask your supplier for your price list as an Excel or CSV file. The first time, you say which of their items are
-              the ones you use. After that, a new file shows you the old and new price of each, and nothing changes until you
-              say so.
-            </p>
-            {suppliers.map((s) => (
-              <div className="supplier-row" key={s.id}>
-                <div>
-                  <strong>{s.name || 'No name'}</strong>
-                  <div className="we-dim">
-                    {s.links.length} item{s.links.length === 1 ? '' : 's'} matched
-                    {s.on ? ` · prices last used ${new Date(s.on).toLocaleDateString('en-CA', { day: 'numeric', month: 'long', year: 'numeric' })}` : ' · prices not used yet'}
-                  </div>
-                </div>
-                <button className="tool" disabled={busy} onClick={() => pick(s)}>
-                  New price file…
-                </button>
-                <button className={`tool ${removing === s.id ? 'danger-button' : ''}`} onClick={() => remove(s)} onBlur={() => setRemoving('')} title="Forget this supplier and its matches. Your prices stay as they are.">
-                  {removing === s.id ? 'Remove? Click again' : 'Remove'}
-                </button>
-              </div>
-            ))}
-            {buys.length === 0 && <p className="we-note we-warn">None of your tools uses materials with a price yet.</p>}
-          </>
-        )}
-
-        {step === 'columns' && who && (
-          <>
-            <label className="supplier-name">
-              Supplier’s name
-              <input value={who.name} autoFocus placeholder="e.g. your local supply house" onChange={(e) => setWho({ ...who, name: e.target.value })} />
-            </label>
             {sheets.length > 1 && (
               <label className="supplier-name">
                 Which sheet has the prices?
@@ -242,15 +157,18 @@ export default function SupplierPrices(props: {
           </>
         )}
 
-        {step === 'match' && who && <Matches buys={buys} items={items} supplier={who} onChange={keep} tool={tool} onTool={setTool} />}
+        {step === 'match' && <Matches buys={buys} items={items} supplier={who} onChange={keep} tool={tool} onTool={setTool} />}
 
-        {step === 'review' && who && (
+        {step === 'review' && (
           <>
             {moved.length === 0 ? (
-              <p>{changes.length ? 'Every matched price is the same as the one you use now.' : 'None of your matched items are in this file.'}</p>
+              <p>{changes.length ? 'Every matched price is the same as the one you use now. Save to keep today’s date on them.' : 'None of your matched items are in this file.'}</p>
             ) : (
               <>
-                <p>Nothing has changed yet. Untick any you don’t want. Bids you marked as sent keep the prices they went out with.</p>
+                <p>
+                  Nothing is saved yet. Ticked ones become your own prices. The rest are only saved as what {who.name} charges.
+                  Bids you marked as sent keep the prices they went out with.
+                </p>
                 <div className="supplier-scroll">
                   <table className="inv-table we-table" aria-label="Price changes">
                     <thead>
@@ -283,6 +201,7 @@ export default function SupplierPrices(props: {
                             </td>
                             <td>
                               {c.buy.name} <span className="we-dim">{c.buy.toolName}</span>
+                              {!c.odd && props.otherSource(c.buy) && <div className="we-dim">Yours is from {props.otherSource(c.buy)}</div>}
                               {c.odd && <div className="supplier-flag">Big change. Check how many are in one, or that it’s the right item.</div>}
                             </td>
                             <td className="we-dim">
@@ -305,7 +224,7 @@ export default function SupplierPrices(props: {
             )}
             {missing.length > 0 && (
               <p className="we-note we-warn">
-                Not in this file, so they keep your price: {missing.map((b) => b.name).join(', ')}.
+                Not in this file, so nothing changes for them: {missing.map((b) => b.name).join(', ')}.
               </p>
             )}
           </>
@@ -315,29 +234,24 @@ export default function SupplierPrices(props: {
           <button className="tool" onClick={props.onClose}>
             Close
           </button>
-          {step === 'list' && (
-            <button className="tool go-button" disabled={busy || !buys.length} onClick={() => pick(null)}>
-              {busy ? 'Reading the file…' : suppliers.length ? 'Add another supplier…' : 'Pick a price file…'}
-            </button>
-          )}
-          {step === 'columns' && who && (
+          {step === 'columns' && (
             <button
               className="tool go-button"
-              disabled={!who.name.trim() || !items.length || who.columns.name < 0}
+              disabled={!items.length || who.columns.name < 0}
               onClick={() => {
-                keep({ ...who, name: who.name.trim() });
+                keep(who);
                 setStep('match');
               }}
             >
               Next: match your items
             </button>
           )}
-          {step === 'match' && who && (
+          {step === 'match' && (
             <>
               <button className="tool" onClick={() => setStep('columns')}>
                 Back
               </button>
-              <button className="tool go-button" disabled={!who.links.length} onClick={() => toReview(who, items)}>
+              <button className="tool go-button" disabled={!who.links.length} onClick={toReview}>
                 {who.links.length ? `See the prices (${who.links.length} matched)` : 'See the prices'}
               </button>
             </>
@@ -347,8 +261,13 @@ export default function SupplierPrices(props: {
               <button className="tool" onClick={() => setStep('match')}>
                 Match more items
               </button>
-              <button className="tool go-button" disabled={!used.length} onClick={use}>
-                Use {used.length === 1 ? 'this price' : used.length ? `these ${used.length} prices` : 'these prices'}
+              {used.length > 0 && (
+                <button className="tool" title="Your own prices stay as they are" onClick={() => save([])}>
+                  Only save their costs
+                </button>
+              )}
+              <button className="tool go-button" disabled={!changes.length} onClick={() => save(used)}>
+                {used.length ? `Save, and use ${used.length === 1 ? 'this price' : `these ${used.length} prices`}` : 'Save their costs'}
               </button>
             </>
           )}

@@ -48,7 +48,7 @@ await est.getByRole('button', { name: 'Rates…' }).click();
 const rates = page.locator('.walls-pricebook');
 const labour = rates.locator('label', { hasText: 'Labour rate ($/hr)' }).locator('input');
 await labour.fill('60'); await labour.press('Tab');
-check('before it’s sent, the rates are the usual ones', !(await rates.textContent()).includes('has gone out') && /supplier’s price file/.test(await rates.textContent()));
+check('before it’s sent, the rates are the usual ones', !(await rates.textContent()).includes('has gone out') && /Supplier prices…/.test(await rates.textContent()));
 await rates.getByRole('button', { name: 'Done' }).click();
 const p0 = await estPrice();
 check('the wall has a price', p0 > 0, String(p0));

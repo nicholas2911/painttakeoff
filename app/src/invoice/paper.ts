@@ -34,7 +34,7 @@ export interface Paper {
   bid?: BidInfo;
   onSent(toolId: string, amount: number): void;
   onUnsent(toolId: string): void;
-  /** The supplier price files window. */
+  /** The window with each supplier's costs. */
   openSuppliers(): void;
   /** A trade's order list, change orders or real cost, in place of its own
    *  window. */

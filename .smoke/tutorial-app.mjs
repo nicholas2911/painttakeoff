@@ -32,7 +32,7 @@ async function tour() {
   const parts = [
     ['Your plans', ['plans']], ['Set the scale', ['scale', 'scale-list', 'scale-read']], ['Measure walls, trim and ceilings', ['measure']], ['Quick Area', ['quickarea']],
     ['Doors and windows', ['openings']], ['Count symbols', ['count']], ['Switch trades', ['trades']], ['Your prices and your quote', ['prices', 'main']],
-    ['Send it to your client', ['main']], ['Floors and apartments that repeat', ['edit']], ['Find words and leave notes', ['edit']], ['Two sheets at once', ['edit']], ['Your supplier’s prices', ['prices']], ['Keep track of your bids', ['home']], ['After you win the job', ['main']],
+    ['Send it to your client', ['main']], ['Floors and apartments that repeat', ['edit']], ['Find words and leave notes', ['edit']], ['Two sheets at once', ['edit']], ['Your suppliers’ prices', ['prices']], ['Keep track of your bids', ['home']], ['After you win the job', ['main']],
   ];
   for (const [i, [name, points]] of parts.entries()) {
     const where = await placed(p);
@@ -142,8 +142,8 @@ async function words9() {
     await p.locator('.tour-exit').click();
     await p.locator('[data-tour="prices"]').click();
     await p.locator('.pricebook-modal').waitFor();
-    const link = await p.getByRole('button', { name: 'Update from a supplier’s price file…' }).count();
-    check(`${t}: the supplier part only where there’s such a button`, link === (gc ? 0 : 1) && seen.at(-1).includes('Your supplier’s prices') === !gc, String(link));
+    const link = await p.getByRole('button', { name: 'Supplier prices…' }).count();
+    check(`${t}: the supplier part only where there’s such a button`, link === (gc ? 0 : 1) && seen.at(-1).includes('Your suppliers’ prices') === !gc, String(link));
     await p.keyboard.press('Escape');
   }
   const priced = seen.map((s) => s.find((x) => /^Your prices and/.test(x)));

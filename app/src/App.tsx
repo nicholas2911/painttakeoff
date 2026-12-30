@@ -127,7 +127,7 @@ import RealCost from './components/RealCost';
 import { approved, changeName, changePrice, loadChanges } from './tools/shared/changeOrders';
 import { loadRealCost } from './tools/shared/jobCost';
 import UnitBoxCard from './components/UnitBoxCard';
-import SupplierPrices from './components/SupplierPrices';
+import SuppliersPage, { SuppliersWindow } from './components/SuppliersPage';
 import MarkedPlanModal from './components/MarkedPlanModal';
 import { markedPlanPdf } from './pdf/markedPlan';
 import HistoryPanel from './components/HistoryPanel';
@@ -455,7 +455,7 @@ export default function App() {
     };
   }, []);
   /** Home, or the Tools page. */
-  const [homePage, setHomePage] = useState<'home' | 'tools' | 'activity' | 'bids'>('home');
+  const [homePage, setHomePage] = useState<'home' | 'tools' | 'activity' | 'bids' | 'suppliers'>('home');
   /** PDFs just opened, while their pages are being picked: a new project, or
    *  more PDFs for the open one. */
   const [pending, setPending] = useState<{ plan: LoadedPlan; picked: Picked[]; create?: { project: Omit<ProjectMeta, 'pages'>; templateId?: string; twin: ProjectMeta | null } } | null>(null);
@@ -4045,6 +4045,17 @@ export default function App() {
     }
   }
 
+  /** Every trade's materials, for the suppliers' costs. */
+  const supplierProps = () => ({
+    buys: sessions.flatMap((s, i) => s.prices.buys().map((b) => ({ ...b, tool: ON_TOOLS[i].id, toolName: ON_TOOLS[i].name }))),
+    toolId: tradeTool.id,
+    onUse: (changes: readonly { tool: string; path: string; v: number }[]) =>
+      sessions.forEach((s, i) => {
+        const own = changes.filter((c) => c.tool === ON_TOOLS[i].id);
+        if (own.length) s.prices.takePrices(own);
+      }),
+    showToast,
+  });
   return (
     <PaperContext.Provider value={paper}>
     <div
@@ -4590,9 +4601,10 @@ export default function App() {
       {!plan && !welcomeOpen && homePage === 'tools' && <ToolsPage onBack={() => setHomePage('home')} />}
       {!plan && !welcomeOpen && homePage === 'activity' && <ActivityPage onBack={() => setHomePage('home')} />}
       {!plan && !welcomeOpen && homePage === 'bids' && <BidsPage projects={homeProjects} onBid={setBid} onOpen={(id) => void openProject(id)} onRealCost={(id, tool) => void openRealCost(id, tool)} showToast={showToast} onBack={() => setHomePage('home')} />}
+      {!plan && !welcomeOpen && homePage === 'suppliers' && <SuppliersPage {...supplierProps()} onBack={() => setHomePage('home')} />}
       {!plan && !welcomeOpen && homePage === 'home' && (
         <Dashboard
-          onOpenSuppliers={() => setSuppliersOpen(true)}
+          onOpenSuppliers={() => setHomePage('suppliers')}
           onTutorial={() => void startTour()}
           onOpenTools={() => setHomePage('tools')}
           onOpenActivity={() => setHomePage('activity')}
@@ -4990,19 +5002,7 @@ export default function App() {
         <Fragment key={ON_TOOLS[i].id}>{s.windows}</Fragment>
       ))}
       {/* Opened from the trades' windows, so they go over them. */}
-      {suppliersOpen && (
-        <SupplierPrices
-          buys={sessions.flatMap((s, i) => s.prices.buys().map((b) => ({ ...b, tool: ON_TOOLS[i].id, toolName: ON_TOOLS[i].name })))}
-          onUse={(changes) => {
-            sessions.forEach((s, i) => {
-              const own = changes.filter((c) => c.tool === ON_TOOLS[i].id);
-              if (own.length) s.prices.takePrices(own);
-            });
-            showToast(`${changes.length} price${changes.length === 1 ? '' : 's'} updated.`);
-          }}
-          onClose={() => setSuppliersOpen(false)}
-        />
-      )}
+      {suppliersOpen && <SuppliersWindow {...supplierProps()} onClose={() => setSuppliersOpen(false)} />}
       {plan && paperOpen && currentProject?.id === paperOpen.projectId &&
         (() => {
           const i = ON_TOOLS.findIndex((t) => t.id === paperOpen.toolId);
@@ -5127,7 +5127,7 @@ export default function App() {
       {reportOpen && (
         <ReportModal
           trade={tradeTool.name}
-          place={invoiceDraft ? 'the invoice' : plan ? 'a plan open' : homePage === 'tools' ? 'the Tools page' : homePage === 'activity' ? 'the Activity page' : homePage === 'bids' ? 'the Bids page' : 'Home'}
+          place={invoiceDraft ? 'the invoice' : plan ? 'a plan open' : homePage === 'tools' ? 'the Tools page' : homePage === 'activity' ? 'the Activity page' : homePage === 'bids' ? 'the Bids page' : homePage === 'suppliers' ? 'the Supplier prices page' : 'Home'}
           onClose={() => setReportOpen(false)}
         />
       )}
