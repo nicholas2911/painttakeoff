@@ -128,8 +128,8 @@ interface ViewerProps {
   chainUndoSignal: number;
 }
 
-const MIN_ZOOM = 0.05;
-const MAX_ZOOM = 16;
+export const MIN_ZOOM = 0.05;
+export const MAX_ZOOM = 16;
 /** Max device pixels for one rendered region (visible window + margin). */
 const PIXEL_BUDGET = 36_000_000;
 const MARGIN = 0.35; // extra rendered beyond each visible edge (fraction)
@@ -303,7 +303,16 @@ const Viewer = forwardRef<ViewerHandle, ViewerProps>(function Viewer(props, ref)
   useEffect(() => {
     const el = containerRef.current;
     if (!el) return;
-    const ro = new ResizeObserver(() => {
+    // (The window it's in: the second sheet can have its own, on a monitor
+    // with another sharpness.)
+    const home = (el.ownerDocument.defaultView ?? window) as Window & typeof globalThis;
+    let sharp = home.devicePixelRatio;
+    const ro = new home.ResizeObserver(() => {
+      if (home.devicePixelRatio !== sharp) {
+        sharp = home.devicePixelRatio;
+        cache.current.clear();
+        renderInfo.current = null;
+      }
       const r = el.getBoundingClientRect();
       setSize({ w: r.width, h: r.height });
       followTop(r.top);
@@ -480,7 +489,7 @@ const Viewer = forwardRef<ViewerHandle, ViewerProps>(function Viewer(props, ref)
     (region: RenderedRegion, pageKey: string) => {
       const canvas = canvasRef.current;
       if (!canvas) return;
-      const dpr = window.devicePixelRatio || 1;
+      const dpr = canvas.ownerDocument.defaultView?.devicePixelRatio || 1;
       canvas.width = region.canvas.width;
       canvas.height = region.canvas.height;
       const ctx = canvas.getContext('2d');
@@ -503,7 +512,7 @@ const Viewer = forwardRef<ViewerHandle, ViewerProps>(function Viewer(props, ref)
     const page = pageRef.current;
     const currentPlan = planRef.current;
     if (!page || pageLoaded.current !== pageNum || !currentPlan || dimsRef.current.w === 0) return;
-    const dpr = window.devicePixelRatio || 1;
+    const dpr = containerRef.current?.ownerDocument.defaultView?.devicePixelRatio || 1;
     const v = viewRef.current;
 
     let rect = expandAndClamp(visibleRect(), MARGIN);

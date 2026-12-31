@@ -20,6 +20,10 @@ const ROW_SLANTED = 5;
 /** Widest spacing (m). Stair treads are 0.25 m or more, and stay. */
 const SPACING_M = 0.2;
 const SPACING_SLANTED_M = 0.6;
+/** Tiles and ceiling grids are wider, but run both ways: this many lines each
+ *  way, crossing, no further apart than this (m). */
+const GRID = 4;
+const SPACING_GRID_M = 0.65;
 /** Tightest spacing (points): nearer lines are the two edges of one. */
 const SPACING_MIN = 0.8;
 /** How evenly they are spaced (points). */
@@ -52,11 +56,10 @@ export function hatchLines(segs: Seg[], pointsPerMeter: number): Set<Seg> {
     g.push({ s, at: ((s.y0 + s.y1) / 2) * ux - ((s.x0 + s.x1) / 2) * uy, a: Math.min(p0, p1), b: Math.max(p0, p1) });
   }
   const out = new Set<Seg>();
+  const grid = new Map<number, Line[]>();
   for (const [deg, g] of byAngle) {
     const straight = deg === 0 || deg === 90;
-    const need = straight ? ROW : ROW_SLANTED;
-    if (g.length <= need) continue;
-    const widest = (straight ? SPACING_M : SPACING_SLANTED_M) * pointsPerMeter;
+    if (g.length < GRID) continue;
     const rows = new Map<number, Line[]>();
     const key = (at: number) => Math.round(at / EVEN);
     for (const l of g) {
@@ -81,8 +84,9 @@ export function hatchLines(segs: Seg[], pointsPerMeter: number): Set<Seg> {
       }
       return false;
     };
-    const inRow = (l: Line) => {
-      for (let d = Math.ceil(SPACING_MIN / EVEN); d * EVEN <= widest; d++)
+    /** Is it in an even row with `need` more, spaced from–to points? */
+    const inRow = (l: Line, need: number, from: number, to: number) => {
+      for (let d = Math.ceil(from / EVEN); d * EVEN <= to; d++)
         for (const side of [1, -1]) {
           const near = rows.get(key(l.at) + side * d)?.find((o) => o.b >= l.a - SLACK && o.a <= l.b + SLACK);
           if (!near) continue;
@@ -94,8 +98,24 @@ export function hatchLines(segs: Seg[], pointsPerMeter: number): Set<Seg> {
         }
       return false;
     };
-    for (const l of g) if (inRow(l)) out.add(l.s);
+    const need = straight ? ROW : ROW_SLANTED;
+    const widest = (straight ? SPACING_M : SPACING_SLANTED_M) * pointsPerMeter;
+    if (g.length > need) for (const l of g) if (inRow(l, need, SPACING_MIN, widest)) out.add(l.s);
+    if (straight) grid.set(deg, g.filter((l) => !out.has(l.s) && inRow(l, GRID - 1, widest, SPACING_GRID_M * pointsPerMeter)));
   }
+  // A line of a grid runs right through lines of the other way. The wall round
+  // it doesn't: they stop there.
+  const [across, down] = [grid.get(0) ?? [], grid.get(90) ?? []];
+  // (`at` is y for a line across, and -x for one down.)
+  const through = (l: Line, lAt: number, others: Line[], sign: 1 | -1) => {
+    let n = 0;
+    for (const o of others) {
+      const at = o.at * sign;
+      if (at > l.a + 1 && at < l.b - 1 && o.a < lAt - 1 && o.b > lAt + 1 && ++n >= GRID - 1) return true;
+    }
+    return false;
+  };
+  for (const l of [...across.filter((l) => through(l, l.at, down, -1)), ...down.filter((l) => through(l, -l.at, across, 1))]) out.add(l.s);
   return out;
 }
 
@@ -146,6 +166,33 @@ export function loneLines(segs: Seg[], pointsPerMeter: number): Set<Seg> {
       }
       if (covered < (l.b - l.a) / 2) out.add(l.s);
     }
+  }
+  // The short line across the end of a wall, beside a door, is wall: it joins
+  // the ends of two faces.
+  const faces = segs.filter((s) => !out.has(s) && Math.hypot(s.x1 - s.x0, s.y1 - s.y0) >= lo);
+  const endsAt = lookup(
+    faces.flatMap((s) => [
+      { x: s.x0, y: s.y0, dx: s.x1 - s.x0, dy: s.y1 - s.y0 },
+      { x: s.x1, y: s.y1, dx: s.x0 - s.x1, dy: s.y0 - s.y1 },
+    ]),
+    (e) => [e.x, e.y],
+    4,
+  );
+  for (const s of [...out]) {
+    const [dx, dy] = [s.x1 - s.x0, s.y1 - s.y0];
+    const len = Math.hypot(dx, dy);
+    if (len < lo || len > hi) continue;
+    /** Which side the face that ends here runs off to: 1, -1, or 0 for none. */
+    const side = (x: number, y: number) => {
+      for (const e of endsAt(x, y)) {
+        if (Math.hypot(e.x - x, e.y - y) > 0.5) continue;
+        const l = Math.hypot(e.dx, e.dy);
+        if (Math.abs(e.dx * dx + e.dy * dy) < 0.1 * l * len) return Math.sign(dx * e.dy - dy * e.dx);
+      }
+      return 0;
+    };
+    const a = side(s.x0, s.y0);
+    if (a && a === side(s.x1, s.y1)) out.delete(s);
   }
   return out;
 }

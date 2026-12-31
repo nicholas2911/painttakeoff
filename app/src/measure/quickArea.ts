@@ -13,9 +13,11 @@ import {
   erodeMask,
   fillFromPixel,
   floodFillFromBarrier,
+  floorColour,
   growWithin,
   interiorPockets,
   maskPixelCount,
+  notFloorMap,
   outlinePerimeterPx,
   wallIslands,
   perimeterEdges,
@@ -164,12 +166,13 @@ const DOOR_SEAL_M = 1;
 function sealSteps(pointsPerPixel: number, pointsPerMeter?: number): number[] {
   if (!pointsPerMeter || !(pointsPerMeter > 0)) return [6, 12, 18];
   const pxPerM = pointsPerMeter / pointsPerPixel;
-  const d = Math.min(24, Math.max(4, Math.round((DOOR_SEAL_M / 2) * pxPerM)));
+  const d = Math.min(SEAL_MAX / 2, Math.max(4, Math.round((DOOR_SEAL_M / 2) * pxPerM)));
   return [d, Math.round(d * 1.5), d * 2];
 }
 
-/** A fill covering a quarter of the sheet and spanning most of it escaped
- *  the building (open plan edge, site diagram) — not a room. */
+/** A fill covering a quarter of the sheet and spanning most of it, right out to
+ *  its margins, escaped the building (open plan edge, site diagram) — not a
+ *  room. One big room drawn to fill the sheet keeps clear of the margins. */
 function isSheetLeak(m: FillMask): boolean {
   let n = 0;
   let x0 = m.width, x1 = 0, y0 = m.height, y1 = 0;
@@ -183,12 +186,17 @@ function isSheetLeak(m: FillMask): boolean {
     if (y < y0) y0 = y;
     if (y > y1) y1 = y;
   }
-  return n >= m.width * m.height * 0.25 && (x1 - x0 >= m.width * 0.8 || y1 - y0 >= m.height * 0.8);
+  if (n < m.width * m.height * 0.25 || (x1 - x0 < m.width * 0.8 && y1 - y0 < m.height * 0.8)) return false;
+  const [mx, my] = [m.width * MARGIN, m.height * MARGIN];
+  return [x0 < mx, y0 < my, x1 > m.width - mx, y1 > m.height - my].filter(Boolean).length > 1;
 }
 
-/** Deepest doorway seal any click can ask for (2 × the 24 px cap; the
- *  no-scale fallback tops out at 18). */
-const SEAL_MAX = 48;
+/** A sheet's margin, of its width or height. */
+const MARGIN = 0.05;
+
+/** Deepest doorway seal any click can ask for: enough for a house at 1:48 on
+ *  letter paper, where a metre is 120 pixels. */
+const SEAL_MAX = 120;
 
 /** Quick Area for one page raster. The work that doesn't depend on where
  *  you click — cleaning the wall map, measuring how far every pixel is from
@@ -250,11 +258,11 @@ interface Mark {
 
 /** A wall map, and how many dilation passes reach each pixel from a wall:
  *  every seal width (and the 2 px barrier) is a threshold of that one map. */
-function wallMap(img: ImageData, notWalls: PixelLine[]) {
+function wallMap(img: ImageData, notWalls: PixelLine[], floor?: [number, number, number]) {
   const { width: w, height: h } = img;
   // Clean the map first: text, tags, fixture outlines and dashes must not act
   // as walls, or the fill splits around them.
-  const all = barrierMap(img, 0);
+  const all = floor ? notFloorMap(img, floor) : barrierMap(img, 0);
   if (notWalls.length) eraseLines(all, w, h, notWalls);
   const { cleaned } = cleanBarrierMap(all, w, h);
   const depth = dilationDepth(cleaned, w, h, SEAL_MAX);
@@ -269,10 +277,33 @@ function wallMap(img: ImageData, notWalls: PixelLine[]) {
 
 /** `img`: the page's walls (see pdf/wallPicture), or just the page. */
 export function prepareRoomFinder(img: ImageData, facts: PlanFacts = {}): RoomFinder {
+  const dark = finderOn(img, facts);
+  let pale: { key: string; finder: RoomFinder } | null = null;
+  const marks = facts.marks ?? [];
+  return {
+    fillAt(bx, by, pointsPerPixel, pointsPerMeter) {
+      const room = dark.fillAt(bx, by, pointsPerPixel, pointsPerMeter);
+      const names = (r: RoomFill) => marksIn(marks, r.area.data, img.width, img.height).length;
+      if (room && names(room) < 2) return room;
+      // No closed room, or two of them in one: the walls may be drawn in light
+      // grey, or in white on a dark sheet. Look again for anything that isn't
+      // the colour of the floor.
+      const floor = floorColour(img, bx, by);
+      const key = floor.join();
+      if (pale?.key !== key) pale = { key, finder: finderOn(img, facts, floor) };
+      const again = pale.finder.fillAt(bx, by, pointsPerPixel, pointsPerMeter);
+      return room && !(again && names(again) === 1) ? room : again;
+    },
+  };
+}
+
+/** `floor`: its colour, to take everything else for a wall; without it, what
+ *  is drawn dark. */
+function finderOn(img: ImageData, facts: PlanFacts, floor?: [number, number, number]): RoomFinder {
   const w = img.width;
   const h = img.height;
   const { notWalls = [], open, marks = [], labelled = false } = facts;
-  const { cleaned, sealedAt } = wallMap(img, notWalls);
+  const { cleaned, sealedAt } = wallMap(img, notWalls, floor);
   const barrier = sealedAt(2);
   // Thick lines only (3 px+), for the furniture pass — built on first use.
   let thickDepth: Uint8Array | null = null;
@@ -285,7 +316,7 @@ export function prepareRoomFinder(img: ImageData, facts: PlanFacts = {}): RoomFi
     }
     return depthWithin(thickDepth, D);
   };
-  const beyondLines = open ? wallMap(open, notWalls) : null;
+  const beyondLines = open ? wallMap(open, notWalls, floor) : null;
   let bigBarrier: Uint8Array | null = null;
 
   return {

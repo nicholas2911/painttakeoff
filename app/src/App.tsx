@@ -133,6 +133,7 @@ import { markedPlanPdf } from './pdf/markedPlan';
 import HistoryPanel from './components/HistoryPanel';
 import CardActionSheet from './components/CardActionSheet';
 import SidePane, { type Beside } from './components/SidePane';
+import { openSideWindow } from './components/sideWindow';
 import { BackChip, CountedSheet } from './components/SheetJump';
 import { useSheetLinks } from './pdf/useSheetLinks';
 import { sheetKey, type SheetLink } from './pdf/sheetLinks';
@@ -317,6 +318,7 @@ export default function App() {
   const [customScaleOpen, setCustomScaleOpen] = useState(false);
   const [qa, setQa] = useState<QaSession | null>(null);
   /** Quick Area's prepared page (~20 MB of masks) — dropped on page change. */
+  const moveSideRef = useRef<() => void>(() => {});
   const roomFinderRef = useRef<{ raster: PageRaster; ppm: number | null; finder: RoomFinder } | null>(null);
   /** Room areas printed on the current page (read once per page). */
   const areaLabelsRef = useRef<{ key: string; labels: Promise<AreaLabel[]>; lines: Promise<TextLine[]> } | null>(null);
@@ -2995,7 +2997,8 @@ export default function App() {
           if (plan) pageOffset(10000);
           break;
         case 'b':
-          if (plan) setBeside((b) => (b === null ? 'same' : null));
+          if (plan && e.shiftKey) moveSideRef.current();
+          else if (plan) setBeside((b) => (b === null ? 'same' : null));
           break;
         case 'g':
           // preventDefault: the G must not land in the box that opens.
@@ -3437,6 +3440,50 @@ export default function App() {
   useEffect(() => {
     if (beside === null) setBeside(null);
   }, [beside]);
+  /** The window it's in, when it isn't beside the plan. */
+  const [sideWin, setSideWin] = useState<Window | null>(null);
+  const moveSideOut = () => {
+    if (sideWin) {
+      setSideWin(null);
+      return;
+    }
+    const win = openSideWindow();
+    if (!win) {
+      showToast('The second window couldn’t open. Your browser may be blocking it.');
+      return;
+    }
+    setBeside((b) => b ?? 'same');
+    setSideWin(win);
+  };
+  moveSideRef.current = moveSideOut;
+  const sideOpen = beside !== null && !!plan;
+  useEffect(() => {
+    if (!sideOpen) setSideWin(null);
+  }, [sideOpen]);
+  const lastSide = useRef<Window | null>(null);
+  useEffect(() => {
+    if (lastSide.current !== sideWin) lastSide.current?.close();
+    lastSide.current = sideWin;
+    if (!sideWin) return;
+    // Closed with its own ×: so is the second sheet.
+    let done = false;
+    const gone = () => {
+      if (done || !sideWin.closed) return;
+      done = true;
+      setSideWin(null);
+      setBeside(null);
+    };
+    const timer = window.setInterval(gone, 300);
+    const leaving = () => window.setTimeout(gone, 20);
+    sideWin.addEventListener('pagehide', leaving);
+    const close = () => sideWin.close();
+    window.addEventListener('pagehide', close);
+    return () => {
+      done = true;
+      window.clearInterval(timer);
+      window.removeEventListener('pagehide', close);
+    };
+  }, [sideWin]);
   const nameOfPage = useCallback((n: number) => pagePropsMap[n]?.label ?? '', [pagePropsMap]);
   const sheetLinks = useSheetLinks(plan, pageNum, nameOfPage);
   const [asking, setAsking] = useState<SheetLink | null>(null);
@@ -4167,6 +4214,8 @@ export default function App() {
         onFind={() => setFindAsked((n) => (n ?? 0) + 1)}
         onBeside={() => setBeside((b) => (b === null ? 'same' : null))}
         besideOpen={beside !== null}
+        onBesideOut={moveSideOut}
+        besideOut={!!sideWin}
         onNotes={() => changeMode('note')}
         onChanges={(() => {
           const f = plan?.files.find((x) => x.was);
@@ -4286,7 +4335,7 @@ export default function App() {
             if (link?.counted) setAsking(link);
             else if (link) followLink(link.page, link.no);
           }}
-          split={beside !== null}
+          split={beside !== null && !sideWin}
           scaleAreas={planBoxes}
           pointsPerMeterAt={(p) => (scale ? pointsPerMeterAt(scale, p) : null)}
           onScaleAreaBox={handleScaleAreaBox}
@@ -4549,6 +4598,9 @@ export default function App() {
           onLockedNudge={onLockedNudge}
           onWhat={setBeside}
           onClose={() => setBeside(null)}
+          key={sideWin ? 'out' : 'in'}
+          win={sideWin}
+          onMoveOut={moveSideOut}
         />
       )}
       </div>

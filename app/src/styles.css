@@ -6945,6 +6945,13 @@ input.price-empty::placeholder {
   display: flex;
   border-left: 3px solid var(--accent);
 }
+/* In its own window. */
+.side-pane.alone {
+  position: fixed;
+  inset: 0;
+  border-left: 0;
+  background: var(--bg);
+}
 .side-bar {
   position: absolute;
   top: 10px;

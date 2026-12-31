@@ -7,7 +7,7 @@
  * origins break module workers, which is the classic pdf.js-in-Electron
  * failure.
  */
-const { app, BrowserWindow, Menu, protocol, net, ipcMain, shell, dialog } = require('electron');
+const { app, BrowserWindow, Menu, protocol, net, ipcMain, shell, dialog, screen } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const fsp = require('node:fs/promises');
@@ -73,6 +73,60 @@ if (!gotLock) app.quit();
 
 let mainWin = null;
 
+// ---------- the second sheet in its own window ----------
+// The page opens it (src/components/sideWindow.ts) and draws in it; here it
+// gets its place: where it was last time, or on the other monitor.
+const sidePlaceFile = () => path.join(app.getPath('userData'), 'second-window.json');
+function sidePlace(main) {
+  const areas = screen.getAllDisplays().map((d) => d.workArea);
+  try {
+    const p = JSON.parse(fs.readFileSync(sidePlaceFile(), 'utf8'));
+    const ok = [p.x, p.y, p.width, p.height].every(Number.isInteger) && p.width >= 480 && p.height >= 360;
+    // Only where there's still a monitor: enough of its top edge to drag.
+    const seen = areas.some((a) => p.x + p.width - 120 > a.x && p.x + 120 < a.x + a.width && p.y >= a.y - 10 && p.y + 40 < a.y + a.height);
+    if (ok && seen) return { x: p.x, y: p.y, width: p.width, height: p.height, full: !!p.full };
+  } catch {
+    /* the first time */
+  }
+  const here = screen.getDisplayMatching(main.getBounds());
+  const other = screen.getAllDisplays().find((d) => d.id !== here.id);
+  const a = (other ?? here).workArea;
+  const [width, height] = [Math.round(a.width * 0.7), Math.round(a.height * 0.8)];
+  return { x: a.x + Math.round((a.width - width) / (other ? 2 : 1)), y: a.y + Math.round((a.height - height) / 2), width, height, full: !!other };
+}
+
+function allowSideWindow(win) {
+  let full = false;
+  win.webContents.setWindowOpenHandler(({ url, frameName }) => {
+    if (frameName !== 'second-sheet' || (url && url !== 'about:blank')) return { action: 'deny' };
+    const { full: f, ...place } = sidePlace(win);
+    full = f;
+    return {
+      action: 'allow',
+      overrideBrowserWindowOptions: { ...place, frame: true, minWidth: 480, minHeight: 360, minimizable: true, maximizable: true, resizable: true, autoHideMenuBar: true, title: 'Second sheet', backgroundColor: '#e8ecf1' },
+    };
+  });
+  win.webContents.on('did-create-window', (side) => {
+    side.removeMenu();
+    if (full) side.maximize();
+    // It shows a sheet and nothing else.
+    side.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    side.webContents.on('will-navigate', (e) => e.preventDefault());
+    // The main window draws for both: it must not doze off when it's covered.
+    win.webContents.setBackgroundThrottling(false);
+    side.on('close', () => {
+      try {
+        fs.writeFileSync(sidePlaceFile(), JSON.stringify({ ...side.getNormalBounds(), full: side.isMaximized() }));
+      } catch {
+        /* it opens in the usual place next time */
+      }
+    });
+    side.on('closed', () => {
+      if (!win.isDestroyed()) win.webContents.setBackgroundThrottling(true);
+    });
+  });
+}
+
 function createWindow() {
   const win = new BrowserWindow({
     width: 1440,
@@ -92,6 +146,8 @@ function createWindow() {
       nodeIntegration: false,
     },
   });
+
+  allowSideWindow(win);
 
   // Keep the renderer's maximize/restore button icon in sync.
   win.on('maximize', () => win.webContents.send('window-maximize-change', true));

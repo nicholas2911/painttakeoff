@@ -285,7 +285,7 @@ export default function Overlay(props: OverlayProps) {
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    const dpr = window.devicePixelRatio || 1;
+    const dpr = canvas.ownerDocument.defaultView?.devicePixelRatio || 1;
     canvas.width = Math.max(1, Math.round(size.w * dpr));
     canvas.height = Math.max(1, Math.round(size.h * dpr));
     const ctx = canvas.getContext('2d');

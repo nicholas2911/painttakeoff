@@ -1,4 +1,5 @@
-/* Copy a job, two sheets side by side, and sheet numbers that can be clicked.
+/* Copy a job, two sheets side by side (or one in its own window), and sheet
+ * numbers that can be clicked.
  *   BESIDE_SHOTS=dir node beside-app.mjs */
 import fs from 'node:fs';
 import { checker, launch, line, newPerson, openSample, trade, words } from './fresh.mjs';
@@ -264,9 +265,127 @@ async function links(b) {
   fs.rmSync('.beside-none.pdf');
   return page;
 }
+/** The second sheet in a window of its own. */
+async function ownWindow(b) {
+  const page = await newPerson(b, { tools: ['walls'], rows });
+  await openSample(page);
+  await trade(page, 'Walls & Ceilings').catch(() => {});
+  await line(page, [9, 10], [9, 21], [24, 21]);
+  const main = page.locator('.viewer');
+  const wide = (await main.boundingBox()).width;
+  const out = async (how) => {
+    const [w] = await Promise.all([page.waitForEvent('popup'), how()]);
+    w.on('pageerror', (e) => page.errors.push(`second window: ${e.message}`));
+    await w.locator('.viewer').waitFor();
+    await page.waitForTimeout(900);
+    return w;
+  };
+  /** The spot of the sheet in the middle of a window, and how much is in view. */
+  const seen = (p) => p.locator('.viewer').evaluate((v) => {
+    const [, x, y, , k] = v.querySelector('.page-layer').style.transform.match(/-?[\d.]+/g).map(Number);
+    const c = v.querySelector('.pdf-canvas');
+    const z = c.width && parseFloat(c.style.width) * k; // the whole sheet's width, as drawn
+    return { x: (v.clientWidth / 2 - x) / z, y: (v.clientHeight / 2 - y) / z, wide: v.clientWidth / z, high: v.clientHeight / z };
+  });
+  const together = async (w) => { const [a, c] = [await seen(page), await seen(w)]; return { ok: Math.abs(a.x - c.x) < 0.01 && Math.abs(a.y - c.y) < 0.01 && c.wide > a.wide - 0.01 && c.high > a.high - 0.01, say: JSON.stringify([a, c]) }; };
+
+  let w = await out(() => page.keyboard.press('Shift+B'));
+  check('Shift+B: the second sheet in its own window', (await w.locator('.viewer').count()) === 1 && (await main.count()) === 1);
+  check('…and the plan keeps all its room', Math.abs((await main.boundingBox()).width - wide) < 1);
+  check('…the drawing on it, and none of my lines', (await drawn(w, 0)) > 200 && (await ink(w, 0)) === 0 && (await ink(page, 0)) > 200, `${await drawn(w, 0)} ${await ink(w, 0)}`);
+  check('…its title says which sheet', /second sheet$/.test(await w.title()), await w.title());
+  const vb = await w.locator('.viewer').boundingBox();
+  const port = await w.evaluate(() => [innerWidth, innerHeight]);
+  check('…the sheet fills the window', Math.abs(vb.width - port[0]) < 1 && Math.abs(vb.height - port[1]) < 1, JSON.stringify([vb, port]));
+  let t = await together(w);
+  check('both show the same part', t.ok, t.say);
+  if (DIR) await w.screenshot({ path: `${DIR}/beside-own-window.png` });
+  const m = await main.boundingBox();
+  await page.mouse.move(m.x + 300, m.y + 250);
+  await page.keyboard.down('Shift');
+  await page.mouse.wheel(0, -600);
+  await page.keyboard.up('Shift');
+  await page.waitForTimeout(700);
+  t = await together(w);
+  check('zoom the plan: the other follows', t.ok, t.say);
+  const was = await seen(page);
+  await w.mouse.move(vb.width / 2, vb.height / 2);
+  await w.mouse.down();
+  await w.mouse.move(vb.width / 2 - 90, vb.height / 2 - 60, { steps: 5 });
+  await w.mouse.up();
+  await w.waitForTimeout(500);
+  t = await together(w);
+  check('drag the other: the plan follows', t.ok && Math.abs((await seen(page)).x - was.x) > 0.01, t.say);
+  await w.mouse.move(vb.width / 2, vb.height / 2);
+  await w.mouse.wheel(0, 0);
+  const dot = await page.locator('.side-dot').boundingBox();
+  check('the mouse on one shows as a ring on the other', dot && Math.abs(dot.x + dot.width / 2 - (m.x + m.width / 2)) < 3 && Math.abs(dot.y + dot.height / 2 - (m.y + m.height / 2)) < 3, JSON.stringify([dot, m]));
+  await page.mouse.move(m.x + m.width / 2, m.y + m.height / 2);
+  const back = await w.locator('.side-dot').boundingBox();
+  check('…both ways', back && Math.abs(back.x + back.width / 2 - vb.width / 2) < 3 && Math.abs(back.y + back.height / 2 - vb.height / 2) < 3, JSON.stringify([back, vb]));
+
+  const total = await words(page, '.totals-bar');
+  await w.mouse.click(300, 300);
+  await w.keyboard.press('Delete');
+  await w.keyboard.press('m');
+  await w.keyboard.press('Control+z');
+  check('nothing done there changes the job', (await words(page, '.totals-bar')) === total && (await ink(page, 0)) > 200);
+  await w.keyboard.press('f');
+  await page.waitForTimeout(600);
+  t = await together(w);
+  check('F there fits both', t.ok && (await seen(page)).wide > 0.95, t.say);
+  await w.setViewportSize({ width: 700, height: 500 });
+  await page.waitForTimeout(700);
+  t = await together(w);
+  check('make the window smaller: still the same part', t.ok, t.say);
+  await line(page, [30, 10], [30, 21]);
+  check('measuring goes on in the main one', (await words(page, '.totals-bar')) !== total && (await ink(w, 0)) === 0);
+  await page.getByRole('button', { name: /dark/i }).first().click().catch(() => {});
+  const theme = () => page.evaluate(() => document.documentElement.dataset.theme);
+  check('it has the app’s colours', (await w.evaluate(() => document.documentElement.dataset.theme)) === (await theme()));
+
+  await w.getByRole('button', { name: 'Put it beside the plan' }).click();
+  await until(page, () => document.querySelectorAll('.viewer').length === 2);
+  await page.waitForTimeout(500);
+  check('“Put it beside the plan”: back in the app, and its window is gone', w.isClosed() && (await main.count()) === 2 && (await lay(page, 0)) === (await lay(page, 1)));
+  w = await out(() => page.getByRole('button', { name: 'Own window' }).click());
+  check('“Own window” takes it out again', (await main.count()) === 1);
+  await w.close();
+  await page.waitForTimeout(500);
+  check('closed with its ×: so is the second sheet', (await page.locator('.side-dot').count()) === 0);
+  await page.keyboard.press('b');
+  await page.getByRole('region', { name: 'Second sheet' }).waitFor();
+  check('…and B opens it beside the plan again', (await main.count()) === 2);
+  w = await out(() => page.keyboard.press('Shift+B'));
+  await page.keyboard.press('b');
+  await w.waitForEvent('close', { timeout: 5000 }).catch(() => {});
+  check('B in the main one closes it', w.isClosed() && (await page.locator('.side-pane').count()) === 0);
+  w = await out(() => page.keyboard.press('Shift+B'));
+  await page.reload({ waitUntil: 'networkidle' });
+  await page.waitForTimeout(600);
+  check('leaving the plan closes it', w.isClosed());
+
+  // ---- another sheet in it ----
+  fs.writeFileSync('.beside-own.pdf', sheetPdf([{ no: 'A1', text: 'FIRST' }, { no: 'A2', text: 'SECOND' }, { no: 'A3', text: 'THIRD' }], 'be51e1'));
+  await openPdf(page, '.beside-own.pdf');
+  await page.waitForTimeout(1200);
+  w = await out(() => page.keyboard.press('Shift+B'));
+  await w.getByLabel('Sheet in this window').selectOption('3');
+  await w.waitForTimeout(800);
+  const mine = await lay(page, 0);
+  await w.mouse.move(300, 300);
+  await w.mouse.wheel(0, 200);
+  await w.waitForTimeout(400);
+  check('another sheet in it moves by itself', (await drawn(w, 0)) > 20 && (await lay(page, 0)) === mine);
+  await w.keyboard.press('PageDown');
+  await page.waitForTimeout(700);
+  check('Page Down there turns the plan’s page, and it stays on its own sheet', (await page.locator('.page-input').inputValue()) === '2' && (await w.getByLabel('Sheet in this window').inputValue()) === '3');
+  fs.rmSync('.beside-own.pdf');
+  return page;
+}
 const only = process.argv[2];
 const b = await launch();
-const pages = await Promise.all([only !== 'links' && copyAndClean(b), only !== 'copy' && links(b)].filter(Boolean).map((p) => p.catch((e) => { check('it ran to the end', false, e.stack); })));
+const pages = await Promise.all([(!only || only === 'copy') && copyAndClean(b), (!only || only === 'links') && links(b), (!only || only === 'window') && ownWindow(b)].filter(Boolean).map((p) => p.catch((e) => { check('it ran to the end', false, e.stack); })));
 for (const p of pages) if (p) check('no errors on the page', p.errors.length === 0, p.errors.join(' | '));
 await b.close();
 done();

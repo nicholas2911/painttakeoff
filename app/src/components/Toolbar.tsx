@@ -78,6 +78,9 @@ interface ToolbarProps {
   onFind(): void;
   onBeside(): void;
   besideOpen: boolean;
+  /** The second sheet into its own window, or back. */
+  onBesideOut(): void;
+  besideOut: boolean;
   onNotes(): void;
   /** Null when no PDF here took over from an older one. */
   onChanges: (() => void) | null;
@@ -315,6 +318,15 @@ export default function Toolbar(props: ToolbarProps) {
                 title="The same sheet with nothing drawn on it, or another one, beside the plan (B)"
               >
                 {props.besideOpen ? 'Close the second sheet' : 'Two sheets side by side'}
+              </button>
+              <button
+                onClick={() => {
+                  setMoreOpen(false);
+                  props.onBesideOut();
+                }}
+                title="A window of its own, to put on another monitor (Shift+B)"
+              >
+                {props.besideOut ? 'Put the second sheet beside the plan' : 'Second sheet in its own window'}
               </button>
               <button
                 onClick={() => {

@@ -160,9 +160,10 @@ export function tourParts(trade: TradeTool, manyTrades: boolean): TourPart[] {
     {
       id: 'beside',
       title: 'Two sheets at once',
-      text: 'Press B to see the same sheet beside yours with nothing drawn on it. Both move together, so you can spot what you missed. Pick another sheet from its list to see a detail beside the plan.',
+      text: 'Press B to see the same sheet beside yours with nothing drawn on it. Both move together, so you can spot what you missed. Pick another sheet from its list to see a detail beside the plan. Got two monitors? Click Own window and drag it over.',
       points: ['edit'],
       faq: [
+        ['Can I measure on the second one?', 'No, it’s for looking. You measure in the main window, and the second one stays clean.'],
         ['What are the blue underlines?', 'Sheet numbers. In Move Around, click one to go to that sheet. A button takes you back.'],
         ['It asks “Is this sheet A3?”', 'The number on that sheet can’t be read, so the app counted from the sheets around it. Say yes, or pick the right one and it remembers.'],
         ['I don’t see any underlines.', 'That sheet is a scan, or it doesn’t mention another sheet in your plans.'],

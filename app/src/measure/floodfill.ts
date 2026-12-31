@@ -134,6 +134,38 @@ export function barrierMap(img: ImageData, dilationPasses: number): Uint8Array {
   return dilationPasses > 0 ? dilateMask(barrier, w, h, dilationPasses) : barrier;
 }
 
+/** Colours this far apart (of 255, in the channel that differs most) are not
+ *  the same floor. */
+const FLOOR_TONE = 24;
+
+/** The floor's own colour at a click: the commonest one around it. */
+export function floorColour(img: ImageData, x: number, y: number, r = 12): [number, number, number] {
+  const { width: w, height: h, data } = img;
+  const seen = new Map<number, number>();
+  let best = 0;
+  let colour: [number, number, number] = [255, 255, 255];
+  for (let j = Math.max(0, Math.floor(y) - r); j <= Math.min(h - 1, Math.floor(y) + r); j++)
+    for (let i = Math.max(0, Math.floor(x) - r); i <= Math.min(w - 1, Math.floor(x) + r); i++) {
+      const o = (j * w + i) * 4;
+      // Close shades count together (scans).
+      const k = ((data[o] >> 3) << 10) | ((data[o + 1] >> 3) << 5) | (data[o + 2] >> 3);
+      const n = (seen.get(k) ?? 0) + 1;
+      seen.set(k, n);
+      if (n > best) [best, colour] = [n, [data[o], data[o + 1], data[o + 2]]];
+    }
+  return colour;
+}
+
+/** Everything that isn't the floor's colour: finds walls drawn in light grey
+ *  or a pale colour, and white ones on a dark sheet. */
+export function notFloorMap(img: ImageData, [r, g, b]: [number, number, number]): Uint8Array {
+  const px = img.data;
+  const out = new Uint8Array(img.width * img.height);
+  for (let i = 0, o = 0; i < out.length; i++, o += 4)
+    if (Math.abs(px[o] - r) > FLOOR_TONE || Math.abs(px[o + 1] - g) > FLOOR_TONE || Math.abs(px[o + 2] - b) > FLOOR_TONE) out[i] = 1;
+  return out;
+}
+
 /**
  * Clean the barrier map so the fill covers whole rooms. Strategy:
  *  1. Dilate the raw barrier 1px (re-attaches door hardware split by

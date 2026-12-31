@@ -20,6 +20,8 @@ const LONG_M = 8;
 const MAX_DASH = 60;
 const MIN_GAP = 1;
 const MAX_GAP = 14;
+/** Even gaps as wide as this (m) are the doors of a row of rooms. */
+const DOOR_GAP_M = 0.55;
 /** A line this close to its printed size is a dimension line. */
 const DIM_FIT = 0.015;
 /** Points either side of a line that still count as on it. */
@@ -63,7 +65,7 @@ export function notWallLines(segs: Seg[], pointsPerMeter: number, clear: number,
     const dashes = lines.map((line) => {
       const left = line.filter((p) => !p.dash);
       const sized = dimLines[dir].filter((d) => Math.abs(d.at - line[0].at) <= ON_LINE).map((d) => ({ a: d.a, b: d.b }));
-      const runs = [...line.filter((p) => p.dash).map((p) => ({ a: p.a, b: p.b })), ...sized, ...dashRuns(left)];
+      const runs = [...line.filter((p) => p.dash).map((p) => ({ a: p.a, b: p.b })), ...sized, ...dashRuns(left, Math.min(MAX_GAP, DOOR_GAP_M * pointsPerMeter))];
       return { runs, sized, left: left.filter((p) => !inRun(p, runs)) };
     });
     // Solid strokes only from here: a grid line beside it isn't a wall face.
@@ -103,7 +105,7 @@ function byLine(ps: Piece[]): Piece[][] {
 }
 
 /** Stretches of a line drawn as dashes: 4+ pieces with the same small gap. */
-function dashRuns(line: Piece[]): { a: number; b: number }[] {
+function dashRuns(line: Piece[], maxGap: number): { a: number; b: number }[] {
   const out: { a: number; b: number }[] = [];
   // Overlapping strokes are one piece.
   const ps: { a: number; b: number }[] = [];
@@ -116,7 +118,7 @@ function dashRuns(line: Piece[]): { a: number; b: number }[] {
   while (i < ps.length - 3) {
     const gap = ps[i + 1].a - ps[i].b;
     let j = i + 1;
-    if (gap <= MAX_GAP) while (j < ps.length - 1 && Math.abs(ps[j + 1].a - ps[j].b - gap) <= Math.max(0.25, gap * 0.15)) j++;
+    if (gap <= maxGap) while (j < ps.length - 1 && Math.abs(ps[j + 1].a - ps[j].b - gap) <= Math.max(0.25, gap * 0.15)) j++;
     const lens = ps.slice(i, j + 1).map((p) => p.b - p.a).sort((p, q) => p - q);
     if (j - i >= 3 && gap >= MIN_GAP && lens[lens.length >> 1] <= MAX_DASH) {
       out.push({ a: ps[i].a, b: ps[j].b });
