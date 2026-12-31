@@ -1088,6 +1088,7 @@ await section('Price Book', async () => {
   await retype(prodField, '150');
   const coats = field('Coats');
   await retype(coats, '2.5');
+  await page.waitForTimeout(200); // it rounds a moment after the last key
   check('coats 2.5 is refused or rounded visibly', ['2', '3'].includes(await coats.inputValue()), `box shows ${await coats.inputValue()}`);
   await retype(coats, '2');
   const sundries = field('Sundries');

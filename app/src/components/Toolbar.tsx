@@ -92,6 +92,11 @@ interface ToolbarProps {
   onRenamePage(): void;
 }
 
+/** A long menu in a small window scrolls instead of running off the bottom. */
+const fitBelow = (e: HTMLElement | null) => {
+  if (e) e.style.maxHeight = `${Math.max(160, window.innerHeight - e.getBoundingClientRect().top - 8)}px`;
+};
+
 export default function Toolbar(props: ToolbarProps) {
   const { plan, pageNum, numPages, scale, mode, units } = props;
   const [pageText, setPageText] = useState(String(pageNum));
@@ -248,7 +253,7 @@ export default function Toolbar(props: ToolbarProps) {
             <span>Edit ▾</span>
           </button>
           {moreOpen && (
-            <div className="fit-menu fit-menu-left">
+            <div className="fit-menu fit-menu-left" ref={fitBelow}>
               <button
                 disabled={props.activeCount === 0 && !props.canUndo}
                 onClick={() => {

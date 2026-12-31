@@ -5390,6 +5390,7 @@ input[type='range'] {
 
 /* Edit menu opens to the right, so it can't run off the left edge. */
 .fit-menu.fit-menu-left {
+  overflow-y: auto;
   left: 0;
   right: auto;
 }
