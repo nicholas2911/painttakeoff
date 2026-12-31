@@ -11,11 +11,11 @@ ipcRenderer.on('open-pdf-path', (_event, p) => {
   if (pdfCb) pdfCb(p);
   else pendingPdfs.push(p);
 });
-let sideCb = null;
-let lastSideState = null;
-ipcRenderer.on('side-window-state', (_event, state) => {
-  lastSideState = state;
-  if (sideCb) sideCb(state);
+const sideCbs = new Map(); // by the window's name
+const lastSideStates = new Map();
+ipcRenderer.on('side-window-state', (_event, name, state) => {
+  lastSideStates.set(name, state);
+  sideCbs.get(name)?.(state);
 });
 let updateCb = null;
 let lastUpdateState = null;
@@ -52,15 +52,16 @@ contextBridge.exposeInMainWorld('painttakeoff', {
       ipcRenderer.on('window-maximize-change', (_event, maximized) => cb(maximized));
     },
   },
-  /** The second sheet's own window: 'minimize', 'full' (screen) or 'next'
-   *  (monitor). */
+  /** The second sheet's own window, and the Measurements list's: 'minimize',
+   *  'full' (screen) or 'next' (monitor). */
   sideWindow: {
-    act(what) {
-      ipcRenderer.send('side-window', what);
+    act(what, name) {
+      ipcRenderer.send('side-window', what, name);
     },
-    onState(cb) {
-      sideCb = cb;
-      if (cb && lastSideState) cb(lastSideState);
+    onState(cb, name) {
+      if (cb) sideCbs.set(name, cb);
+      else sideCbs.delete(name);
+      if (cb && lastSideStates.has(name)) cb(lastSideStates.get(name));
     },
   },
   /** Auto-update events (packaged builds only; manual download flow). */

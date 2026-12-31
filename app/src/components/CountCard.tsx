@@ -52,6 +52,13 @@ export default function CountCard(props: {
   alike: Spot[][];
   drawAlike(at: Spot, canvas: HTMLCanvasElement): Promise<void>;
   onAddAlike(i: number): void;
+  onAddAllAlike(): void;
+  /** Copies left out: they're in another count already. */
+  left: { n: number; name: string } | null;
+  /** The sheet may show this floor twice: how many are on the drawing that was
+   *  boxed. */
+  twice: number | null;
+  onOneDrawing(): void;
   onRename(label: string): void;
   onCountAs(as: CountAs): void;
   onStricter(): void;
@@ -124,8 +131,21 @@ export default function CountCard(props: {
       )}
       {props.canRetune && c.points.length > 1 && (
         <button className="tool count-sheets" onClick={props.onOnlyBoxed} disabled={props.busy} title="Take off every match but the one you boxed. Then click the others yourself.">
-          Too many wrong ones? Keep just the one I boxed
+          Keep only the one I boxed
         </button>
+      )}
+      {props.left && (
+        <div className="count-help" role="status">
+          Left out {props.left.n} already counted as “{props.left.name}”.
+        </div>
+      )}
+      {props.twice !== null && (
+        <div className="qa-printed off count-twice" role="status">
+          <span>This sheet seems to show the same floor more than once. Count one drawing only, unless these are separate units.</span>
+          <button className="tool" onClick={props.onOneDrawing} disabled={props.busy}>
+            Only this drawing ({props.twice})
+          </button>
+        </div>
       )}
       {props.alike.length > 0 && (
         <div className="count-alikes">
@@ -135,6 +155,11 @@ export default function CountCard(props: {
               <Alike key={`${spots[0].x},${spots[0].y}`} spots={spots} busy={props.busy} draw={props.drawAlike} onAdd={() => props.onAddAlike(i)} />
             ))}
           </div>
+          {props.alike.length > 1 && (
+            <button className="tool count-sheets" onClick={props.onAddAllAlike} disabled={props.busy}>
+              Add all {props.alike.reduce((n, l) => n + l.length, 0)}
+            </button>
+          )}
         </div>
       )}
       {props.picker ?? (<>

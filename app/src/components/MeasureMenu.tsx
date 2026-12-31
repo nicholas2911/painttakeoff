@@ -1,10 +1,13 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import type { CountAs, Measurement } from '../measure/measureStore';
 import { choiceName, choiceOf, choicesFor, type MeasureChoice } from '../measure/choices';
 import { activeTool } from '../tools/registry';
 
 interface Props {
   m: Measurement;
+  /** The window it opens in, when that's the list's own. */
+  win: Window | null;
   /** Where the menu opens (client px). */
   x: number;
   y: number;
@@ -42,16 +45,17 @@ export default function MeasureMenu(props: Props) {
   const [name, setName] = useState(m.label);
   const [pos, setPos] = useState({ x: props.x, y: props.y });
 
+  const win = props.win ?? window;
   // Keep the menu on screen.
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
     const r = el.getBoundingClientRect();
     setPos({
-      x: Math.max(4, Math.min(props.x, window.innerWidth - r.width - 4)),
-      y: Math.max(4, Math.min(props.y, window.innerHeight - r.height - 4)),
+      x: Math.max(4, Math.min(props.x, win.innerWidth - r.width - 4)),
+      y: Math.max(4, Math.min(props.y, win.innerHeight - r.height - 4)),
     });
-  }, [props.x, props.y]);
+  }, [props.x, props.y, win]);
 
   useEffect(() => {
     const onDown = (e: MouseEvent) => {
@@ -63,13 +67,13 @@ export default function MeasureMenu(props: Props) {
         props.onClose();
       }
     };
-    window.addEventListener('mousedown', onDown, true);
-    window.addEventListener('keydown', onKey, true);
-    window.addEventListener('wheel', props.onClose, { passive: true });
+    win.addEventListener('mousedown', onDown, true);
+    win.addEventListener('keydown', onKey, true);
+    win.addEventListener('wheel', props.onClose, { passive: true });
     return () => {
-      window.removeEventListener('mousedown', onDown, true);
-      window.removeEventListener('keydown', onKey, true);
-      window.removeEventListener('wheel', props.onClose);
+      win.removeEventListener('mousedown', onDown, true);
+      win.removeEventListener('keydown', onKey, true);
+      win.removeEventListener('wheel', props.onClose);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -89,7 +93,7 @@ export default function MeasureMenu(props: Props) {
   // What a run or a drawn shape can be priced as.
   const choices: MeasureChoice[] = choicesFor(m);
 
-  return (
+  const menu = (
     <div
       ref={ref}
       className="measure-menu"
@@ -200,4 +204,5 @@ export default function MeasureMenu(props: Props) {
       </button>
     </div>
   );
+  return props.win ? createPortal(menu, props.win.document.body) : menu;
 }

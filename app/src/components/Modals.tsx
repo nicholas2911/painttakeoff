@@ -447,6 +447,7 @@ export function ShortcutsModal(props: { onClose(): void }) {
           t.shortcuts.map((r): [string, string] => [r.keys, all.length > 1 ? `${r.what} (${t.name} tab)` : r.what]),
         ),
         ['P', 'Show / hide the Measurements list'],
+        ['Shift + P', 'The Measurements list in its own window, for another monitor · again to put it back'],
         ['N', 'Show names on the plan'],
         ['Ctrl + S', 'Nothing needed — everything saves as you go'],
         ['Drag a box by its top', 'Moves it off the plan; double-click puts it back'],

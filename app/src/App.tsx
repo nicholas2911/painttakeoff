@@ -104,7 +104,7 @@ import {
 } from './pdf/projectStore';
 import QuickAreaCard, { conventionAreas, matchConvention, roomToCheck, type AreaConvention, type QaValues } from './components/QuickAreaCard';
 import CountCard from './components/CountCard';
-import { COUNT_ALIKE_MAX, COUNT_DEFAULT_STEP, COUNT_STEPS, CountSheet, countSymbol, countSymbolOn, type CountExample } from './pdf/countSymbols';
+import { COUNT_ALIKE_MAX, COUNT_DEFAULT_STEP, COUNT_STEPS, CountSheet, countSymbol, onOneDrawing, countSymbolOn, type CountExample } from './pdf/countSymbols';
 import { readRoomPlan } from './pdf/wallPicture';
 import { followCount } from './measure/foundCounts';
 import OpeningPopover from './components/OpeningPopover';
@@ -133,7 +133,8 @@ import { markedPlanPdf } from './pdf/markedPlan';
 import HistoryPanel from './components/HistoryPanel';
 import CardActionSheet from './components/CardActionSheet';
 import SidePane, { type Beside } from './components/SidePane';
-import { openSideWindow } from './components/sideWindow';
+import { useOwnWindow } from './components/OwnWindow';
+import { openOwnWindow } from './components/sideWindow';
 import { BackChip, CountedSheet } from './components/SheetJump';
 import { useSheetLinks } from './pdf/useSheetLinks';
 import { sheetKey, type SheetLink } from './pdf/sheetLinks';
@@ -319,6 +320,7 @@ export default function App() {
   const [qa, setQa] = useState<QaSession | null>(null);
   /** Quick Area's prepared page (~20 MB of masks) — dropped on page change. */
   const moveSideRef = useRef<() => void>(() => {});
+  const moveListRef = useRef<() => void>(() => {});
   const roomFinderRef = useRef<{ raster: PageRaster; ppm: number | null; finder: RoomFinder } | null>(null);
   /** Room areas printed on the current page (read once per page). */
   const areaLabelsRef = useRef<{ key: string; labels: Promise<AreaLabel[]>; lines: Promise<TextLine[]> } | null>(null);
@@ -410,7 +412,7 @@ export default function App() {
   // ---- symbol counting ----
   /** The last search: its count, page, example box (page points) and the
    *  strictness rung — Stricter / Looser re-run it. */
-  const [countRun, setCountRun] = useState<{ id: string; page: number; box: { x: number; y: number; w: number; h: number }; step: number; others: PagePoint[][] } | null>(null);
+  const [countRun, setCountRun] = useState<{ id: string; page: number; box: { x: number; y: number; w: number; h: number }; step: number; others: PagePoint[][]; left?: { n: number; name: string }; drawing?: PagePoint[] } | null>(null);
   const [countBusy, setCountBusy] = useState(false);
   /** Looking for the symbol on the other sheets: "Looking on sheet 3 of 10…".
    *  Leaving Count or the project bumps the stop number, which ends it. */
@@ -1661,8 +1663,17 @@ export default function App() {
           showToast('Nothing to count in that box — drag it around one symbol.');
           return;
         }
-        const points = hits;
         const items = activeMeasurements;
+        // One already counted as something else isn't counted (and priced) again,
+        // unless that is what was boxed.
+        const near = Math.min(box.w, box.h) / 3;
+        const mid = { x: box.x + box.w / 2, y: box.y + box.h / 2 };
+        const counted = items.filter((m): m is CountMeasurement => m.kind === 'count' && m.id !== existingId);
+        const inOne = (p: PagePoint) => counted.find((m) => m.points.some((q) => pointDistance(p, q) < near));
+        const again = !!inOne(mid);
+        const taken = again ? [] : hits.filter(inOne);
+        const points = taken.length ? hits.filter((p) => !taken.includes(p)) : hits;
+        const free = again ? others : others.map((l) => l.filter((p) => !inOne(p))).filter((l) => l.length);
         let id = existingId;
         let next: Measurement[];
         if (id && items.some((m) => m.id === id && m.kind === 'count')) {
@@ -1677,7 +1688,7 @@ export default function App() {
         }
         persistActive(pageNum, next);
         setSelectedId(id);
-        setCountRun({ id, page: pageNum, box, step, others: others.slice(0, COUNT_ALIKE_MAX) });
+        setCountRun({ id, page: pageNum, box, step, others: free.slice(0, COUNT_ALIKE_MAX), left: taken.length ? { n: taken.length, name: inOne(taken[0])!.label } : undefined, drawing: onOneDrawing(cached.sheet, points, box) ?? undefined });
         if (hits.length === 500) showToast('Stopped at 500 — box just one symbol, not a piece of wall.');
       } finally {
         setCountBusy(false);
@@ -1713,6 +1724,13 @@ export default function App() {
       const token = ++countStop.current;
       const found: string[] = [];
       let total = 0;
+      // As on the first sheet: one already counted as something else isn't
+      // counted (and priced) again, unless that is what was boxed.
+      const near = Math.min(run.box.w, run.box.h) / 3;
+      const inOne = (list: Measurement[], own: Measurement | undefined, p: PagePoint) =>
+        list.some((m) => m.kind === 'count' && m !== own && m.points.some((q) => pointDistance(p, q) < near));
+      const again = inOne(measurementsRef.current[run.page] ?? [], src, { x: run.box.x + run.box.w / 2, y: run.box.y + run.box.h / 2 });
+      let left = 0;
       let failed = 0;
       setCountBusy(true);
       try {
@@ -1736,6 +1754,11 @@ export default function App() {
           if (now?.kind !== 'count') return;
           const before = measurementsRef.current[n] ?? [];
           const old = before.find((m) => m.kind === 'count' && m.foundFrom === src.id);
+          if (!again) {
+            const free = points.filter((p) => !inOne(before, old, p));
+            left += points.length - free.length;
+            points = free;
+          }
           if (!points.length && !old) continue;
           const rest = before.filter((m) => m !== old);
           persistMeasurements(
@@ -1753,7 +1776,7 @@ export default function App() {
         showToast(
           (found.length
             ? `Found ${total} more: ${found.slice(0, 4).join(', ')}${found.length > 4 ? ` and ${found.length - 4} more sheets` : ''}. Check them on each sheet.`
-            : 'None on the other sheets.') + missed,
+            : 'None on the other sheets.') + (left ? ` Left out ${left} already counted as something else.` : '') + missed,
         );
       } finally {
         setCountProgress(null);
@@ -1864,7 +1887,7 @@ export default function App() {
   );
 
   // Right-click menu on a measurement (plan or list).
-  const [measureMenu, setMeasureMenu] = useState<{ id: string; x: number; y: number } | null>(null);
+  const [measureMenu, setMeasureMenu] = useState<{ id: string; x: number; y: number; win?: Window | null } | null>(null);
   useEffect(() => setMeasureMenu(null), [pageNum, plan]);
 
   /** Centre the view on some points and zoom so they fill the screen. */
@@ -2244,7 +2267,10 @@ export default function App() {
           void areaLabelsRef.current.labels.then((labels) => {
             if (fillSeq !== qaFillSeq.current) return;
             const hit = printedAreaInRoom(labels, room.area, p);
-            if (!hit) return;
+            if (!hit) {
+              setQaValues((v) => (v ? { ...v, noSize: true } : v));
+              return;
+            }
             // A room that matches its printed area teaches how this sheet
             // measures (inside faces, wall centres or outside of the walls).
             const match =
@@ -3028,7 +3054,8 @@ export default function App() {
           if (mode !== 'measure') changeMode('measure');
           break;
         case 'p':
-          if (plan)
+          if (plan && e.shiftKey) moveListRef.current();
+          else if (plan)
             setPanelOpen((open) => {
               savePanelOpen(!open);
               return !open;
@@ -3456,7 +3483,7 @@ export default function App() {
       setSideWin(null);
       return;
     }
-    const win = openSideWindow();
+    const win = openOwnWindow('second-sheet');
     if (!win) {
       showToast('The second window couldn’t open. Your browser may be blocking it.');
       return;
@@ -3469,30 +3496,37 @@ export default function App() {
   useEffect(() => {
     if (!sideOpen) setSideWin(null);
   }, [sideOpen]);
-  const lastSide = useRef<Window | null>(null);
+  // Closed with its own ×: so is the second sheet.
+  useOwnWindow(sideWin, () => {
+    setSideWin(null);
+    setBeside(null);
+  });
+  /** The Measurements list's own window, when it isn't on the plan. */
+  const [listWin, setListWin] = useState<Window | null>(null);
+  const moveListOut = () => {
+    if (listWin) {
+      setListWin(null);
+      return;
+    }
+    const win = openOwnWindow('measurements-list');
+    if (!win) {
+      showToast('The list’s window couldn’t open. Your browser may be blocking it.');
+      return;
+    }
+    savePanelOpen(true);
+    setPanelOpen(true);
+    setListWin(win);
+  };
+  moveListRef.current = moveListOut;
+  const listOpen = panelOpen && !!plan;
   useEffect(() => {
-    if (lastSide.current !== sideWin) lastSide.current?.close();
-    lastSide.current = sideWin;
-    if (!sideWin) return;
-    // Closed with its own ×: so is the second sheet.
-    let done = false;
-    const gone = () => {
-      if (done || !sideWin.closed) return;
-      done = true;
-      setSideWin(null);
-      setBeside(null);
-    };
-    const timer = window.setInterval(gone, 300);
-    const leaving = () => window.setTimeout(gone, 20);
-    sideWin.addEventListener('pagehide', leaving);
-    const close = () => sideWin.close();
-    window.addEventListener('pagehide', close);
-    return () => {
-      done = true;
-      window.clearInterval(timer);
-      window.removeEventListener('pagehide', close);
-    };
-  }, [sideWin]);
+    if (!listOpen) setListWin(null);
+  }, [listOpen]);
+  useOwnWindow(listWin, () => {
+    setListWin(null);
+    savePanelOpen(false);
+    setPanelOpen(false);
+  });
   const nameOfPage = useCallback((n: number) => pagePropsMap[n]?.label ?? '', [pagePropsMap]);
   const sheetLinks = useSheetLinks(plan, pageNum, nameOfPage);
   const [asking, setAsking] = useState<SheetLink | null>(null);
@@ -4224,6 +4258,8 @@ export default function App() {
         onBeside={() => setBeside((b) => (b === null ? 'same' : null))}
         besideOpen={beside !== null}
         onBesideOut={moveSideOut}
+        onListOut={moveListOut}
+        listOut={!!listWin}
         besideOut={!!sideWin}
         onNotes={() => changeMode('note')}
         onChanges={(() => {
@@ -4481,7 +4517,12 @@ export default function App() {
             onChecked={(id) => editMeasurement(id, (m) => (m.kind === 'area' ? (({ check: _done, ...rest }) => rest)(m) : m))}
             onSetCountAs={setCountAs}
             onDelete={deleteMeasurement}
-            onRowMenu={scratchActive ? undefined : (id, x, y) => setMeasureMenu({ id, x, y })}
+            onRowMenu={scratchActive ? undefined : (id, x, y) => setMeasureMenu({ id, x, y, win: listWin })}
+            key={listWin ? 'out' : 'in'}
+            win={listWin}
+            dark={theme === 'dark'}
+            pageLabel={pageLabelOf(pageNum)}
+            onMoveOut={moveListOut}
             onCopyToPages={scratchActive ? undefined : () => void openCopyToPages()}
             onClose={() => {
               savePanelOpen(false);
@@ -4545,6 +4586,15 @@ export default function App() {
               alike={alike}
               drawAlike={drawAlike}
               onAddAlike={(i) => sel && persistActive(pageNum, activeMeasurements.map((m) => (m === sel ? { ...sel, points: [...sel.points, ...alike[i]] } : m)))}
+              onAddAllAlike={() => sel && persistActive(pageNum, activeMeasurements.map((m) => (m === sel ? { ...sel, points: [...sel.points, ...alike.flat()] } : m)))}
+              left={run?.left ?? null}
+              twice={run?.drawing && sel && sel.points.length > run.drawing.length ? run.drawing.length : null}
+              onOneDrawing={() => {
+                if (!run?.drawing || !sel) return;
+                const { drawing } = run;
+                persistActive(pageNum, activeMeasurements.map((m) => (m === sel ? { ...sel, points: drawing } : m)));
+                setCountRun({ ...run, others: [], drawing: undefined });
+              }}
               onRename={(label) => sel && updateActiveCount(sel.id, { label })}
               onCountAs={(countAs) => sel && updateActiveCount(sel.id, { countAs })}
               onStricter={() => run && void runCount(run.box, run.step - 1, run.id)}
@@ -4710,6 +4760,7 @@ export default function App() {
           <MeasureMenu
             key={m.id}
             m={m}
+            win={measureMenu.win ?? null}
             x={measureMenu.x}
             y={measureMenu.y}
             rooms={pageMeasurements

@@ -54,6 +54,12 @@ const ALIKE = 0.6;
  *  has a symbol that is drawn with something different on it each time (a
  *  diffuser and its duct). */
 const VARIED_MIN = 10;
+/** …or this many, when the symbol is a drawing of the thing itself (a toilet, a
+ *  fan) and not a small sign: a pipe or a label touches each one somewhere
+ *  else, while two kinds of a sign differ by one small stroke. */
+const FIXTURE_MIN = 4;
+const FIXTURE_STROKES = 25;
+const FIXTURE_LENGTH = 120;
 /** Share of the common strokes such a copy may lack (hidden by its duct). */
 const VARIED_LACK = 0.12;
 /** This many the same make a kind to be sure of. */
@@ -79,6 +85,24 @@ const turnBack = (m: number[], p: P): P => [m[0] * p[0] + m[2] * p[1], m[1] * p[
 
 /** The page's strokes, to look up by length and by place. */
 export class StrokeIndex {
+  /** Is most of the drawing round these spots there again, `by` away? */
+  repeats(spots: Spot[], by: Spot, round: number): boolean {
+    const xs = spots.map((p) => p.x);
+    const ys = spots.map((p) => p.y);
+    const lines = this.near(Math.min(...xs) - round, Math.min(...ys) - round, Math.max(...xs) + round, Math.max(...ys) + round)
+      .filter((s) => len(s) > 6)
+      .sort((p, q) => len(q) - len(p))
+      .slice(0, 300);
+    if (lines.length < 20) return false;
+    const there = lines.filter((s) =>
+      this.sameLength(len(s)).some(
+        (o) =>
+          (Math.abs(o.x0 - s.x0 - by.x) < 0.5 && Math.abs(o.y0 - s.y0 - by.y) < 0.5) || (Math.abs(o.x1 - s.x0 - by.x) < 0.5 && Math.abs(o.y1 - s.y0 - by.y) < 0.5),
+      ),
+    );
+    return there.length >= lines.length * 0.6;
+  }
+
   private byLength = new Map<number, Seg[]>();
   private cells = new Map<number, Seg[]>();
   private static CELL = 8;
@@ -354,7 +378,8 @@ function countFrom(page: StrokeIndex, boxed: Seg[], exact: boolean): StrokeCount
   let mine = kinds[0];
   let shared: Line[] | null = null;
   if (!exact) {
-    if (copies.length >= VARIED_MIN && kinds.length > copies.length / 2) {
+    const fixture = core.length >= FIXTURE_STROKES && core.reduce((n, e) => n + e.l, 0) >= FIXTURE_LENGTH;
+    if (copies.length >= (fixture ? FIXTURE_MIN : VARIED_MIN) && kinds.length > copies.length / 2) {
       // Partly there counts partly: a diagonal ends sooner at a bigger ring.
       const lack = (e: Line) => places.reduce((n, p) => n + lacking(page, p, [e], hw, hh), 0) / places.length;
       shared = core.filter((e) => lack(e) <= e.l * 0.5);

@@ -86,6 +86,45 @@ export function notWallLines(segs: Seg[], pointsPerMeter: number, clear: number,
   return out;
 }
 
+/** Thickest a section line drawn as a filled bar can be (m), and how far off
+ *  straight. A wall this long is thicker. */
+const BAR_M = 0.05;
+const BAR_TILT = 0.006;
+
+/** The edges of long thin filled bars that run on their own through other
+ *  lines: some programs fill in a heavy section line as a sliver, a hair off
+ *  straight, instead of drawing it with a thick pen. */
+export function sectionBars(segs: Seg[], pointsPerMeter: number): Set<Seg> {
+  const out = new Set<Seg>();
+  const wide = Math.max(1.5, BAR_M * pointsPerMeter);
+  for (const dir of ['h', 'v'] as const) {
+    const of = (s: Seg) => {
+      const [a0, at0, a1, at1] = dir === 'h' ? [s.x0, s.y0, s.x1, s.y1] : [s.y0, s.x0, s.y1, s.x1];
+      return { s, a: Math.min(a0, a1), b: Math.max(a0, a1), at: (at0 + at1) / 2, off: Math.abs(at1 - at0), dash: false };
+    };
+    const all = segs.map(of);
+    const long = all.filter((l) => !l.s.pen && l.b - l.a >= LONG_M * pointsPerMeter && l.off <= (l.b - l.a) * BAR_TILT);
+    if (long.length < 2) continue;
+    const own = all.filter((l) => l.off < 0.2 && l.b - l.a > 0.3).sort((p, q) => p.at - q.at);
+    const other = segs
+      .map((s): Piece => (dir === 'h' ? { a: Math.min(s.y0, s.y1), b: Math.max(s.y0, s.y1), at: (s.x0 + s.x1) / 2, dash: Math.abs(s.x1 - s.x0) > 0.2 } : { a: Math.min(s.x0, s.x1), b: Math.max(s.x0, s.x1), at: (s.y0 + s.y1) / 2, dash: Math.abs(s.y1 - s.y0) > 0.2 }))
+      .filter((p) => !p.dash && p.b - p.a > 0.3)
+      .sort((p, q) => p.at - q.at);
+    for (const l of long) {
+      const edges = long.filter((o) => Math.abs(o.at - l.at) <= wide && Math.abs(o.a - l.a) <= wide && Math.abs(o.b - l.b) <= wide);
+      if (edges.length < 2) continue;
+      // (Its own edges aren't lines beside it.)
+      // The other face of a wall would be one line, maybe broken by doors:
+      // not the furniture it passes on its way through the building.
+      const pair = WALL_PAIR_M * pointsPerMeter;
+      const near = own.slice(lower(own, l.at - pair), lower(own, l.at + pair)).filter((o) => !edges.some((e) => e.s === o.s));
+      const face = Math.max(0, ...byLine(near).map((ps) => covered(l, ps)));
+      if (face <= (l.b - l.a) * 0.4 && runsThrough(l, other)) out.add(l.s);
+    }
+  }
+  return out;
+}
+
 /** The dimension line's own stroke: it runs a little past its end marks, or on
  *  through the next dimensions of a chain. */
 function onSized(p: Piece, sized: { a: number; b: number }[]): boolean {
@@ -93,8 +132,8 @@ function onSized(p: Piece, sized: { a: number; b: number }[]): boolean {
 }
 
 /** Pieces grouped by the line they're on (input sorted by `at`). */
-function byLine(ps: Piece[]): Piece[][] {
-  const out: Piece[][] = [];
+function byLine<T extends Piece>(ps: T[]): T[][] {
+  const out: T[][] = [];
   for (const p of ps) {
     const last = out[out.length - 1];
     if (last && p.at - last[0].at <= ON_LINE) last.push(p);
@@ -137,7 +176,23 @@ function isLoneLine(p: Piece, own: Piece[], crossing: Piece[], pair: number): bo
     if (Math.abs(q.at - p.at) <= ON_LINE) continue;
     beside += Math.max(0, Math.min(p.b, q.b) - Math.max(p.a, q.a));
   }
-  if (beside > (p.b - p.a) * 0.4) return false;
+  return beside <= (p.b - p.a) * 0.4 && runsThrough(p, crossing);
+}
+
+/** How much of `p` has one of these beside it (sorted by where they start). */
+function covered(p: Piece, ps: Piece[]): number {
+  let sum = 0;
+  let to = p.a;
+  for (const q of ps) {
+    const b = Math.min(q.b, p.b);
+    if (b <= to) continue;
+    sum += b - Math.max(q.a, to);
+    to = b;
+  }
+  return sum;
+}
+
+function runsThrough(p: Piece, crossing: Piece[]): boolean {
   let through = 0;
   for (let i = lower(crossing, p.a + 1); i < crossing.length && crossing[i].at < p.b - 1; i++)
     if (crossing[i].a < p.at - 1.5 && crossing[i].b > p.at + 1.5 && ++through >= 4) return true;

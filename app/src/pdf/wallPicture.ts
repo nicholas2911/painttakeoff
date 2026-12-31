@@ -3,7 +3,7 @@ import type { PixelLine, PlanFacts } from '../measure/quickArea';
 import { areaLabelsFromLines } from './areaLabels';
 import { pageSegments, readDimensions, type Seg } from './dimensionCheck';
 import { watchPaths, type Pt, type Stroke } from './pathWatch';
-import { notWallLines } from './planLines';
+import { notWallLines, sectionBars } from './planLines';
 import { roomMarks } from './roomNames';
 import { readPageLines } from './scaleNotes';
 
@@ -337,14 +337,30 @@ async function wallPicture(page: PDFPageProxy, scale: number, pointsPerMeter: nu
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
   if (!ctx) throw new Error('no canvas');
 
-  const offAt = lookup([...off], (s) => [(s.x0 + s.x1) / 2, (s.y0 + s.y1) / 2], 4);
-  const isOff = (a: Pt, b: Pt) => {
+  const isIn = (set: Set<Seg>) => {
+    const at = lookup([...set], (s) => [(s.x0 + s.x1) / 2, (s.y0 + s.y1) / 2], 4);
     const near = (p: number, q: number) => Math.abs(p - q) < 0.6;
-    return offAt((a[0] + b[0]) / 2, (a[1] + b[1]) / 2).some(
-      (s) =>
-        (near(s.x0, a[0]) && near(s.y0, a[1]) && near(s.x1, b[0]) && near(s.y1, b[1])) ||
-        (near(s.x0, b[0]) && near(s.y0, b[1]) && near(s.x1, a[0]) && near(s.y1, a[1])),
-    );
+    return (a: Pt, b: Pt) =>
+      at((a[0] + b[0]) / 2, (a[1] + b[1]) / 2).some(
+        (s) =>
+          (near(s.x0, a[0]) && near(s.y0, a[1]) && near(s.x1, b[0]) && near(s.y1, b[1])) ||
+          (near(s.x0, b[0]) && near(s.y0, b[1]) && near(s.x1, a[0]) && near(s.y1, a[1])),
+      );
+  };
+  const isOff = isIn(off);
+  const bars = sectionBars(segs, pointsPerMeter);
+  const isBarEdge = isIn(bars);
+  /** Is the path a section line, filled in as a sliver? (With the short hook
+   *  at its end that points the way.) */
+  const isBar = () => {
+    if (!bars.size) return false;
+    let [all, bar] = [0, 0];
+    for (const l of path.lines()) {
+      const n = Math.hypot(l.b[0] - l.a[0], l.b[1] - l.a[1]);
+      all += n;
+      if (n > 4 && isBarEdge(l.a, l.b)) bar += n;
+    }
+    return bar > all * 0.8;
   };
   const wordAt = lookup(await words(page), (t) => [t.x, t.y], 40);
 
@@ -364,7 +380,7 @@ async function wallPicture(page: PDFPageProxy, scale: number, pointsPerMeter: nu
   ctx.fillText = ctx.strokeText = () => {};
   ctx.stroke = function (letter?: Path2D) {
     // A path handed over whole is a letter's outline.
-    if (letter || isTag()) return;
+    if (letter || isTag() || isBar()) return;
     const lines = path.lines();
     const arcs = doorSwings(lines, pointsPerMeter);
     for (const d of arcs) doors.push(d);
@@ -372,7 +388,7 @@ async function wallPicture(page: PDFPageProxy, scale: number, pointsPerMeter: nu
     path.strokeOnly(lines.filter((l) => !swing.has(l) && (l.curve || !off.size || !isOff(l.a, l.b))));
   };
   ctx.fill = function (how?: Path2D | CanvasFillRule) {
-    if (how instanceof Path2D || typeof ctx.fillStyle !== 'string' || isTag()) return;
+    if (how instanceof Path2D || typeof ctx.fillStyle !== 'string' || isTag() || isBar()) return;
     path.raw.fill(how);
   };
   try {

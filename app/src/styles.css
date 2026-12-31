@@ -6992,6 +6992,23 @@ input.price-empty::placeholder {
   min-height: 0;
   border-left: 0;
 }
+.measure-panel.alone {
+  position: static;
+  flex: 1;
+  width: auto;
+  min-height: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+.measure-panel.alone .mp-header {
+  cursor: default;
+}
+.mp-header .mp-out {
+  margin-left: auto;
+  padding: 3px 8px;
+  font-size: 12px;
+}
 .side-title {
   align-self: center;
   min-width: 0;

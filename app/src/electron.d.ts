@@ -12,8 +12,8 @@ export interface PaintTakeoffBridge {
     onMaximizeChange(cb: (maximized: boolean) => void): void;
   };
   sideWindow?: {
-    act(what: 'minimize' | 'full' | 'next'): void;
-    onState(cb: ((state: { full: boolean; monitors: number }) => void) | null): void;
+    act(what: 'minimize' | 'full' | 'next' | 'main', name: string): void;
+    onState(cb: ((state: { full: boolean; monitors: number }) => void) | null, name: string): void;
   };
   updates?: {
     onState(cb: (state: UpdateState) => void): void;

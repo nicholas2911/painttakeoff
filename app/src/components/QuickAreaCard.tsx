@@ -25,6 +25,8 @@ export interface QaValues {
    *  pageConvention: how this sheet's other rooms matched their printed
    *  areas, when one did. */
   printed?: { m2: number; text: string; rooms: number; pageConvention?: AreaConvention } | null;
+  /** The plan was read and has no size printed in this room. */
+  noSize?: boolean;
   /** Wall area to add to the floor area to reach the wall centres / the
    *  outside of the walls (m²). */
   bandsM2?: { centre: number; outside: number } | null;
@@ -192,6 +194,11 @@ export default function QuickAreaCard(props: {
           the outside of the walls: {formatArea(areas.outside, units)}
         </div>
       )}
+      {!printed && v.noSize && (
+        <div className="qa-around" data-testid="qa-nosize">
+          No printed size found for this room, so the app can’t check it. Make sure the blue covers the whole room.
+        </div>
+      )}
       {printed && leaked && (
         <div className="qa-printed off">
           <span>
@@ -308,9 +315,11 @@ export default function QuickAreaCard(props: {
         <input type="checkbox" checked={props.keepGoing} onChange={props.onToggleKeepGoing} />
         <span>Keep going: clicking the next room keeps this one</span>
       </label>
-      <p className="qa-hint">
-        Rough only — odd shapes or open doorways may measure better with the Measure tool.
-      </p>
+      {!v.noSize && (
+        <p className="qa-hint">
+          Rough only — odd shapes or open doorways may measure better with the Measure tool.
+        </p>
+      )}
     </div>
   );
 }

@@ -1,6 +1,6 @@
 /* Reading real plans: grid and section lines aren't walls (Quick Area), the
  * plan's own letters settle look-alike tags (Count), and thin symbols. */
-import { notWallLines } from '../app/src/pdf/planLines';
+import { notWallLines, sectionBars } from '../app/src/pdf/planLines';
 import { measureDimensions, type DimText, type Seg } from '../app/src/pdf/dimensionCheck';
 import { exampleText, isTypeText, keepSameText, sameText, type PageWord } from '../app/src/pdf/countText';
 import { countRasterScale, findSymbols, trimToInk, type InkRaster } from '../app/src/measure/symbolMatch';
@@ -48,6 +48,17 @@ const covers = (ls: Seg[], x: number, y: number) => ls.some((l) => Math.abs(l.x0
   check('…one of another length might be a wall', !cover(sized(400 / PPM), 300, 250));
   check('…and a wall with a size printed by it stays', !cover(notWallLines(walls, PPM, 6, measureDimensions([text(588 / PPM, 400, 195)], walls)), 300, 200));
   check('a real dash pattern counts', covers(notWallLines([...walls, { ...v(300, 110, 480), dash: true }], PPM, 3), 300, 250));
+}
+
+// ---- a section line filled in as a sliver ----
+{
+  const walls = [h(100, 100, 700), h(106, 106, 694), h(500, 100, 700), h(494, 106, 694), v(100, 100, 500), v(106, 106, 494), v(700, 100, 500), v(694, 106, 494)];
+  for (const y of [200, 300, 400]) walls.push(h(y, 106, 694), h(y + 5, 106, 694));
+  const sliver = (x: number, wide: number): Seg[] => [{ x0: x, y0: 60, x1: x + 1, y1: 560 }, { x0: x + 1, y0: 560, x1: x + 1 + wide, y1: 560 }, { x0: x + 1 + wide, y0: 560, x1: x + wide, y1: 60 }, { x0: x + wide, y0: 60, x1: x, y1: 60 }];
+  check('a section line filled in as a sliver isn’t a wall', sectionBars([...walls, ...sliver(300, 1)], PPM).size === 2);
+  check('…a filled wall is', sectionBars([...walls, ...sliver(300, 4)], PPM).size === 0);
+  check('…and so is a sliver with a second face beside it', sectionBars([...walls, ...sliver(300, 1), v(308, 60, 560)], PPM).size === 0);
+  check('…and one nothing runs through', sectionBars([...sliver(300, 1)], PPM).size === 0);
 }
 
 // ---- rooms on a drawn plan ----

@@ -134,6 +134,15 @@ await page.locator('.dash-card').first().click();
 await page.waitForFunction(() => document.querySelector('.pdf-canvas')?.width > 400);
 await page.waitForTimeout(600);
 side = await out();
+// By its own ×, the way people close it.
+await app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows().find((x) => /second sheet/.test(x.getTitle())); w.unmaximize(); w.setBounds({ x: 160, y: 130, width: 760, height: 560 }); });
+await page.waitForTimeout(500);
+await side.getByRole('button', { name: 'Close this window' }).click();
+await until(async () => (await wins(app)).length === 1);
+await page.waitForTimeout(400);
+side = await out();
+all = await wins(app);
+check('closed with its own ×: it comes back where it was', Math.abs(mine().b.x - 160) <= 2 && Math.abs(mine().b.y - 130) <= 2 && Math.abs(mine().b.width - 760) <= 2 && !mine().full, JSON.stringify(mine()));
 const over = app.waitForEvent('close', { timeout: 8000 }).then(() => true, () => false);
 await app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows().find((x) => !/second sheet/.test(x.getTitle())); setTimeout(() => w.close(), 50); });
 check('closing the app closes both, and it’s not left running', await over);

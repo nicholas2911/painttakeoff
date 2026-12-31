@@ -81,6 +81,9 @@ interface ToolbarProps {
   /** The second sheet into its own window, or back. */
   onBesideOut(): void;
   besideOut: boolean;
+  /** The Measurements list into its own window, or back. */
+  onListOut(): void;
+  listOut: boolean;
   onNotes(): void;
   /** Null when no PDF here took over from an older one. */
   onChanges: (() => void) | null;
@@ -327,6 +330,15 @@ export default function Toolbar(props: ToolbarProps) {
                 title="A window of its own, to put on another monitor (Shift+B)"
               >
                 {props.besideOut ? 'Put the second sheet beside the plan' : 'Second sheet in its own window'}
+              </button>
+              <button
+                onClick={() => {
+                  setMoreOpen(false);
+                  props.onListOut();
+                }}
+                title="A window of its own, to put on another monitor (Shift+P)"
+              >
+                {props.listOut ? 'Put the Measurements list on the plan' : 'Measurements list in its own window'}
               </button>
               <button
                 onClick={() => {

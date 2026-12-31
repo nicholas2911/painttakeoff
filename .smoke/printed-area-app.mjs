@@ -28,6 +28,7 @@ const store = { x: ox + office.w + 4, y: oy, w: 3 * PT_PER_M, h: 5 * PT_PER_M };
 const WT = 0.2 * PT_PER_M; // double-line wall thickness
 const lab = { x: 470, y: 200, w: 4 * PT_PER_M, h: 4 * PT_PER_M };
 const staff = { x: lab.x + lab.w + 2 * WT + 40, y: 200, w: 3 * PT_PER_M, h: 4 * PT_PER_M };
+const spare = { x: 200, y: 420, w: 4 * PT_PER_M, h: 3 * PT_PER_M }; // no size printed
 const dbl = (r) => `${r.x.toFixed(2)} ${r.y.toFixed(2)} ${r.w.toFixed(2)} ${r.h.toFixed(2)} re S ${(r.x - WT).toFixed(2)} ${(r.y - WT).toFixed(2)} ${(r.w + 2 * WT).toFixed(2)} ${(r.h + 2 * WT).toFixed(2)} re S`;
 const wall = (r) => `${(r.x - 2).toFixed(2)} ${(r.y - 2).toFixed(2)} ${(r.w + 4).toFixed(2)} ${(r.h + 4).toFixed(2)} re S`;
 const text = (x, y, s, size = 7) => `BT /F1 ${size} Tf ${x.toFixed(2)} ${y.toFixed(2)} Td (${s}) Tj ET`;
@@ -35,6 +36,8 @@ const content = [
   '4 w 0 0 0 RG',
   wall(office),
   wall(store),
+  wall(spare),
+  text(spare.x + 30, spare.y + 50, 'SPARE ROOM'),
   text(office.x + 40, office.y + office.h / 2 + 4, 'OFFICE'),
   text(office.x + 40, office.y + office.h / 2 - 6, '20.0 m2'),
   text(store.x + 25, store.y + store.h / 2 + 4, 'STORE'),
@@ -171,6 +174,19 @@ check('the distance around typed in: no note', (await around.count()) === 0);
 await page.getByRole('button', { name: 'Keep this room' }).click();
 await page.waitForTimeout(500);
 check('…and nothing to check', (await bar.count()) === 0);
+// A room with no size printed in it: the app says it can't check it.
+const none = page.getByTestId('qa-nosize');
+const [sx, sy] = toScreen(spare.x + spare.w * 0.8, spare.y + spare.h * 0.2);
+await page.mouse.click(sx, sy);
+await none.waitFor({ timeout: 8000 }).catch(() => {});
+check('no size printed: it says it can’t check the room', ((await none.textContent().catch(() => '')) ?? '').includes('can’t check it') && (await page.locator('.qa-printed').count()) === 0);
+if (process.argv.includes('--shots')) await page.screenshot({ path: path.join(shots, 'nosize-card.png') });
+await page.getByRole('button', { name: 'Keep this room' }).click();
+await page.waitForTimeout(400);
+check('…and the room isn’t marked in the list', (await bar.count()) === 0);
+await clickRoom(office);
+check('the next room has a size: that note is gone', (await none.count()) === 0 && (await page.locator('.qa-printed').count()) === 1);
+await page.getByRole('button', { name: 'Cancel' }).click();
 
 
 await browser.close();

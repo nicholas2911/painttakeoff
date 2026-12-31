@@ -73,15 +73,19 @@ if (!gotLock) app.quit();
 
 let mainWin = null;
 
-// ---------- the second sheet in its own window ----------
+// ---------- the second sheet and the measurements list in their own windows ----------
 // The page opens it (src/components/sideWindow.ts) and draws in it; here it
 // gets its place: where it was last time, or on the other monitor.
-const sidePlaceFile = () => path.join(app.getPath('userData'), 'second-window.json');
-function sidePlace(main) {
+const SIDE = {
+  'second-sheet': { file: 'second-window.json', title: 'Second sheet', min: [480, 360] },
+  'measurements-list': { file: 'list-window.json', title: 'Measurements', min: [340, 320], width: 440 },
+};
+const sidePlaceFile = (name) => path.join(app.getPath('userData'), SIDE[name].file);
+function sidePlace(main, name) {
   const areas = screen.getAllDisplays().map((d) => d.workArea);
   try {
-    const p = JSON.parse(fs.readFileSync(sidePlaceFile(), 'utf8'));
-    const ok = [p.x, p.y, p.width, p.height].every(Number.isInteger) && p.width >= 480 && p.height >= 360;
+    const p = JSON.parse(fs.readFileSync(sidePlaceFile(name), 'utf8'));
+    const ok = [p.x, p.y, p.width, p.height].every(Number.isInteger) && p.width >= SIDE[name].min[0] && p.height >= SIDE[name].min[1];
     // Only where there's still a monitor: enough of its top edge to drag.
     const seen = areas.some((a) => p.x + p.width - 120 > a.x && p.x + 120 < a.x + a.width && p.y >= a.y - 10 && p.y + 40 < a.y + a.height);
     if (ok && seen) {
@@ -96,8 +100,9 @@ function sidePlace(main) {
   const here = screen.getDisplayMatching(main.getBounds());
   const other = screen.getAllDisplays().find((d) => d.id !== here.id);
   const a = (other ?? here).workArea;
-  const [width, height] = [Math.round(a.width * 0.7), Math.round(a.height * 0.8)];
-  return { x: a.x + Math.round((a.width - width) / (other ? 2 : 1)), y: a.y + Math.round((a.height - height) / 2), width, height, full: !!other };
+  const narrow = SIDE[name].width;
+  const [width, height] = [narrow ?? Math.round(a.width * 0.7), Math.round(a.height * 0.8)];
+  return { x: a.x + Math.round((a.width - width) / (other ? 2 : 1)), y: a.y + Math.round((a.height - height) / 2), width, height, full: !!other && !narrow };
 }
 
 /** To the next monitor, left to right: as big as it was, or filling it. */
@@ -126,55 +131,69 @@ function sideToNextMonitor(side) {
   side.setFullScreen(false);
 }
 
-/** The second window, while there is one. */
-let sideWin = null;
+/** These windows, while they're open, by name. */
+const sideWins = new Map();
 // Its buttons are drawn, and pressed, by the main window's page.
-ipcMain.on('side-window', (e, act) => {
+ipcMain.on('side-window', (e, act, name) => {
+  const sideWin = sideWins.get(name);
   if (!sideWin || sideWin.isDestroyed() || !mainWin || e.sender !== mainWin.webContents) return;
   if (act === 'minimize') sideWin.minimize();
   else if (act === 'full') sideWin.setFullScreen(!sideWin.isFullScreen());
   else if (act === 'next') sideToNextMonitor(sideWin);
+  // Something it opened is in the main window (which can't come forward by
+  // itself while this one is in use).
+  else if (act === 'main') {
+    if (mainWin.isMinimized()) mainWin.restore();
+    mainWin.focus();
+  }
 });
 
 function allowSideWindow(win) {
-  let full = false;
+  const full = new Map();
   win.webContents.setWindowOpenHandler(({ url, frameName }) => {
-    if (frameName !== 'second-sheet' || (url && url !== 'about:blank')) return { action: 'deny' };
-    const { full: f, ...place } = sidePlace(win);
-    full = f;
+    if (!Object.hasOwn(SIDE, frameName) || (url && url !== 'about:blank')) return { action: 'deny' };
+    const { full: f, ...place } = sidePlace(win, frameName);
+    full.set(frameName, f);
+    const [minWidth, minHeight] = SIDE[frameName].min;
     return {
       action: 'allow',
-      overrideBrowserWindowOptions: { ...place, frame: false, fullscreenable: true, minWidth: 480, minHeight: 360, minimizable: true, maximizable: true, resizable: true, autoHideMenuBar: true, title: 'Second sheet', backgroundColor: '#e8ecf1' },
+      overrideBrowserWindowOptions: { ...place, frame: false, fullscreenable: true, minWidth, minHeight, minimizable: true, maximizable: true, resizable: true, autoHideMenuBar: true, title: SIDE[frameName].title, backgroundColor: '#e8ecf1' },
     };
   });
-  win.webContents.on('did-create-window', (side) => {
+  win.webContents.on('did-create-window', (side, { frameName: name }) => {
     side.removeMenu();
-    sideWin = side;
+    sideWins.set(name, side);
     let isFull = false; // (these come before isFullScreen() says so)
     const tell = () => {
-      if (!win.isDestroyed() && !side.isDestroyed()) win.webContents.send('side-window-state', { full: isFull, monitors: screen.getAllDisplays().length });
+      if (!win.isDestroyed() && !side.isDestroyed()) win.webContents.send('side-window-state', name, { full: isFull, monitors: screen.getAllDisplays().length });
     };
     side.on('enter-full-screen', () => ((isFull = true), tell()));
     side.on('leave-full-screen', () => ((isFull = false), tell()));
     for (const e of ['display-added', 'display-removed']) screen.on(e, tell);
     tell();
-    if (full) side.maximize();
-    // It shows a sheet and nothing else.
+    if (full.get(name)) side.maximize();
+    // It shows what the app draws in it and nothing else.
     side.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     side.webContents.on('will-navigate', (e) => e.preventDefault());
     // The main window draws for both: it must not doze off when it's covered.
     win.webContents.setBackgroundThrottling(false);
-    side.on('close', () => {
+    // Kept as it moves: its own × closes it without a 'close' first, and by
+    // 'closed' it can't be asked any more.
+    let place = null;
+    const keep = () => {
+      if (!side.isDestroyed()) place = { ...side.getNormalBounds(), full: isFull || side.isMaximized() };
+    };
+    for (const e of ['move', 'resize', 'maximize', 'unmaximize', 'enter-full-screen', 'leave-full-screen', 'close']) side.on(e, keep);
+    keep();
+    side.on('closed', () => {
       try {
-        fs.writeFileSync(sidePlaceFile(), JSON.stringify({ ...side.getNormalBounds(), full: side.isMaximized() || side.isFullScreen() }));
+        if (place) fs.writeFileSync(sidePlaceFile(name), JSON.stringify(place));
       } catch {
         /* it opens in the usual place next time */
       }
-    });
-    side.on('closed', () => {
-      if (sideWin === side) sideWin = null;
+      if (sideWins.get(name) === side) sideWins.delete(name);
       for (const e of ['display-added', 'display-removed']) screen.off(e, tell);
-      if (!win.isDestroyed()) win.webContents.setBackgroundThrottling(true);
+      if (!win.isDestroyed() && !sideWins.size) win.webContents.setBackgroundThrottling(true);
     });
   });
 }

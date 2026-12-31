@@ -36,6 +36,34 @@ export const COUNT_DEFAULT_STEP = 2;
 /** Most kinds of look-alike offered on the card. */
 export const COUNT_ALIKE_MAX = 6;
 
+/** The spots of `points` on the same drawing as the boxed one, when the sheet
+ *  has that floor twice (a plan for the drains and one for the water pipes);
+ *  null when it hasn't. Two flats alike look the same to this: ask. */
+export function onOneDrawing(sheet: CountSheet, points: Pt[], box: Rect): Pt[] | null {
+  if (sheet.scanned || points.length < 2 || points.length > 200) return null;
+  const mid = { x: box.x + box.w / 2, y: box.y + box.h / 2 };
+  const me = points.reduce((a, b) => (Math.hypot(b.x - mid.x, b.y - mid.y) < Math.hypot(a.x - mid.x, a.y - mid.y) ? b : a));
+  const lines = sheet.lines(false);
+  // The second drawing may be a slightly different one.
+  const off = Math.min(box.w, box.h) / 3;
+  const gap = (p: Pt, l: Pt[]) => Math.min(...l.filter((q) => q !== p).map((q) => Math.hypot(p.x - q.x, p.y - q.y)));
+  let left = points;
+  for (const there of points) {
+    if (there === me || !left.includes(there)) continue;
+    const by = { x: there.x - me.x, y: there.y - me.y };
+    if (Math.hypot(by.x, by.y) < 4 * Math.max(box.w, box.h)) continue;
+    const again = left.filter((q) => q !== me && left.some((p) => p !== q && Math.hypot(p.x + by.x - q.x, p.y + by.y - q.y) < off));
+    if (again.length < left.length / 3) continue;
+    const here = left.filter((p) => !again.includes(p));
+    if (!here.includes(me)) continue;
+    // Either the walls round them are there again too, or it's the same group
+    // of symbols a good way off (rows of lights are as close as each other).
+    const group = here.length >= 3 && again.length === here.length && Math.min(...again.map((q) => gap(q, here))) > 2 * Math.max(...here.map((p) => gap(p, here)));
+    if (group || lines.repeats(here, by, 60)) left = here;
+  }
+  return left.length < points.length ? left : null;
+}
+
 /** Fewer copies by strokes than this and the picture has a look too. */
 const SURE = 3;
 

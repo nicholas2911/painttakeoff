@@ -56,6 +56,18 @@ const box = (x: number, y: number) => ({ x: x - 5, y: y - 5, w: 10, h: 15 });
   check('a copy under a duct or a leader still counts', strokeCount(busy, box(50, 50))!.mine.length === 9);
   check('and so it does as the example', strokeCount(busy, box(210, 50))?.mine.length === 9, String(strokeCount(busy, box(210, 50))?.mine.length));
 
+  // A drawing of the thing itself, with another pipe on each: all the same.
+  // The same number of small signs, each with its own mark, stay apart.
+  const oval = (a: number, b: number): L[] => Array.from({ length: 20 }, (_, i) => [a * Math.cos((i * Math.PI) / 10), b * Math.sin((i * Math.PI) / 10), a * Math.cos(((i + 1) * Math.PI) / 10), b * Math.sin(((i + 1) * Math.PI) / 10)] as L);
+  const wc = [...oval(9, 12), ...oval(6, 9), [-10, 13, 10, 13], [-10, 13, -10, 21], [10, 13, 10, 21], [-10, 21, 10, 21]] as L[];
+  const pipe: L[] = [[0, 2, 30, 30], [-6, 0, -30, 0], [3, 9, 3, 40], [-9, -10, 12, -9], [0, -20, 0, 5]];
+  const wcs = new StrokeIndex(pipe.flatMap((p, i) => put([...wc, p, [p[0], p[1], p[0] + 3 + i, p[1] + 5]], 100 + i * 90, 100)));
+  const found = strokeCount(wcs, { x: 88, y: 86, w: 24, h: 37 })?.mine.length;
+  check('toilets with a pipe on each are all toilets', found === 5, String(found));
+  const signs = new StrokeIndex(pipe.flatMap((_, i) => put([...outlet, [-3, -2 + i, 3, -1.4 + i * 0.7]], 100 + i * 40, 100)));
+  const own = strokeCount(signs, { x: 95, y: 95, w: 10, h: 15 })?.mine.length;
+  check('small signs with a mark of their own aren’t mixed up', own === 1, String(own));
+
   // Another sheet.
   const other = new StrokeIndex([...put(outlet, 300, 300), ...put(outlet, 340, 300, 1), ...put([...outlet, ...slash], 380, 300)]);
   const there = strokeCountOn(other, plain.model);

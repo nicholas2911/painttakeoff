@@ -101,6 +101,7 @@ export function tourParts(trade: TradeTool, manyTrades: boolean): TourPart[] {
       faq: [
         ['It missed a few.', 'Look at the near matches it offers and add the right ones.'],
         ['It counted something wrong.', 'Click that marker to fix the count.'],
+        ['It says the same floor is there twice.', 'Some sheets draw one floor two times, for two kinds of work. Click Only this drawing so nothing is priced double.'],
         ['Can it check my other sheets?', 'Yes. After counting, ask it to look on the other sheets too.'],
       ],
     },
@@ -164,6 +165,7 @@ export function tourParts(trade: TradeTool, manyTrades: boolean): TourPart[] {
       points: ['edit'],
       faq: [
         ['Can I measure on the second one?', 'No, it’s for looking. You measure in the main window, and the second one stays clean.'],
+        ['The list of measurements covers my plan.', 'Click Own window at the top of the list, or press Shift + P, and put it on your other monitor.'],
         ['What are the blue underlines?', 'Sheet numbers. In Move Around, click one to go to that sheet. A button takes you back.'],
         ['It asks “Is this sheet A3?”', 'The number on that sheet can’t be read, so the app counted from the sheets around it. Say yes, or pick the right one and it remembers.'],
         ['I don’t see any underlines.', 'That sheet is a scan, or it doesn’t mention another sheet in your plans.'],

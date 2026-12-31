@@ -1,0 +1,101 @@
+/* The Measurements list in its own window: everything the list does on the plan
+ * works from there, and the plan stays in step.
+ *   LIST_SHOTS=dir node list-window-app.mjs */
+import { checker, launch, line, newPerson, openSample, trade } from './fresh.mjs';
+const { check, done } = checker();
+const browser = await launch();
+const page = await newPerson(browser);
+await openSample(page);
+await trade(page, 'Walls & Ceilings');
+await line(page, [9, 10], [9, 21], [24, 21]);
+await line(page, [30, 10], [30, 21]);
+const items = () => page.evaluate(async () => {
+  const d = await new Promise((r) => { const q = indexedDB.open('painttakeoff'); q.onsuccess = () => r(q.result); q.onerror = () => r(null); }).catch(() => null);
+  d?.close();
+  return document.querySelector('.statusbar')?.textContent ?? '';
+});
+const count = async (p) => p.locator('.mp-row').count();
+const out = async (how) => {
+  const [w] = await Promise.all([page.waitForEvent('popup'), how()]);
+  w.on('pageerror', (e) => page.errors.push(`list window: ${e.message}`));
+  await w.locator('.measure-panel').waitFor();
+  await w.waitForTimeout(500);
+  return w;
+};
+const onPlan = page.locator('.measure-panel');
+if (!(await onPlan.count())) await page.keyboard.press('p');
+await onPlan.waitFor();
+const rows = await count(page);
+let w = await out(() => onPlan.getByRole('button', { name: 'Own window' }).click());
+check('Own window: the list opens in one of its own', (await w.locator('.measure-panel').count()) === 1 && (await onPlan.count()) === 0);
+check('…with every measurement on it', rows === 2 && (await count(w)) === 2, `${rows} ${await count(w)}`);
+check('…named for its sheet', /^Measurements · /.test(await w.title()), await w.title());
+check('…looking like the app', (await w.locator('.mp-header').evaluate((e) => getComputedStyle(e).display)) === 'flex');
+const [size, b] = [await w.evaluate(() => [innerWidth, innerHeight]), await w.locator('.measure-panel').boundingBox()];
+check('…and filling the window', Math.abs(b.width - size[0]) < 2 && b.y + b.height >= size[1] - 2, JSON.stringify([size, b]));
+if (process.env.LIST_SHOTS) await w.screenshot({ path: `${process.env.LIST_SHOTS}/list-window.png` });
+
+await line(page, [40, 10], [40, 21]);
+check('a wall drawn on the plan shows up there', (await count(w)) === 3, `${await count(w)}`);
+await w.locator('.mp-label').first().click();
+await w.locator('.mp-rename').fill('North wall');
+await w.keyboard.press('Enter');
+await w.waitForTimeout(300);
+check('a name typed there is kept', (await w.locator('.mp-label').allTextContents()).includes('North wall'), String(await w.locator('.mp-label').allTextContents()));
+const before = await items();
+const height = w.locator('.mp-list .mp-row input').first();
+await height.click();
+await height.fill('12');
+await height.press('Enter');
+await page.waitForTimeout(500);
+check('a height typed there changes the totals on the plan', (await items()) !== before, `${before} | ${await items()}`);
+
+await w.locator('.mp-row').nth(1).click({ button: 'right' });
+check('right click opens the menu there, not on the plan', (await w.locator('.measure-menu').count()) === 1 && (await page.locator('.measure-menu').count()) === 0);
+const m = await w.locator('.measure-menu').boundingBox();
+check('…all of it in the window', m.x >= 0 && m.y >= 0 && m.x + m.width <= size[0] && m.y + m.height <= size[1], JSON.stringify(m));
+await w.keyboard.press('Escape');
+check('…and Esc closes it', (await w.locator('.measure-menu').count()) === 0);
+await w.locator('.mp-row').nth(1).locator('.mp-value').click();
+await w.keyboard.press('Delete');
+await page.waitForTimeout(300);
+check('Delete takes off the row that’s picked', (await count(w)) === 2, `${await count(w)}`);
+await w.keyboard.press('Control+z');
+await page.waitForTimeout(300);
+check('Ctrl+Z there brings it back', (await count(w)) === 3, `${await count(w)}`);
+await w.locator('.mp-label').first().click();
+await w.locator('.mp-rename').press('Delete');
+check('Delete while typing a name deletes no wall', (await count(w)) === 3);
+await w.keyboard.press('Escape');
+
+await page.getByRole('button', { name: /Switch to (dark|light)|Dark|theme/i }).first().click().catch(() => {});
+await page.waitForTimeout(300);
+check('it follows the app’s colours', (await w.evaluate(() => document.documentElement.dataset.theme)) === (await page.evaluate(() => document.documentElement.dataset.theme)));
+
+await w.getByRole('button', { name: 'Put it on the plan' }).click();
+await page.waitForTimeout(700);
+check('Put it on the plan: back where it was', w.isClosed() && (await onPlan.count()) === 1);
+w = await out(() => page.keyboard.press('Shift+P'));
+check('Shift+P does the same as the button', (await onPlan.count()) === 0);
+const [second] = await Promise.all([page.waitForEvent('popup'), page.keyboard.press('Shift+B')]);
+await second.locator('.viewer').waitFor();
+check('the second sheet can have its window at the same time', !w.isClosed() && (await w.locator('.mp-row').count()) === 3);
+await second.close();
+await page.waitForTimeout(700);
+check('…and closing that one leaves the list', !w.isClosed());
+await w.close();
+await page.waitForTimeout(700);
+check('its own × closes the list', (await onPlan.count()) === 0);
+await page.keyboard.press('p');
+check('…and P opens it on the plan again', (await onPlan.count()) === 1);
+w = await out(() => page.keyboard.press('Shift+P'));
+await page.keyboard.press('p');
+await page.waitForTimeout(700);
+check('P closes it from the main window', w.isClosed() && (await onPlan.count()) === 0);
+w = await out(() => page.keyboard.press('Shift+P'));
+await page.reload({ waitUntil: 'networkidle' });
+await page.waitForTimeout(600);
+check('leaving the plan closes it', w.isClosed());
+check('no errors', page.errors.length === 0, page.errors.join(' | '));
+await browser.close();
+done();

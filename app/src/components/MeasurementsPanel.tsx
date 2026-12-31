@@ -2,6 +2,9 @@ import { useMovable } from '../useMovable';
 import { useSelectOnFocus } from '../useSelectOnFocus';
 import { parseNumber } from './NumberBox';
 import { useState } from 'react';
+import { createPortal } from 'react-dom';
+import { useWindowFrame, WindowBar } from './OwnWindow';
+import { isListKey } from './sideWindow';
 import { choiceName, choiceOf, listSections, sectionOf, shapeOf, takesOpenings } from '../measure/choices';
 import type {
   CountAs,
@@ -136,6 +139,12 @@ interface PanelPage {
 type KindFilter = 'all' | 'walls' | 'ceilings' | 'trim' | 'rooms' | 'openings' | 'counts' | (string & {});
 
 interface PanelProps {
+  /** Its own window, when it isn't on the plan. */
+  win: Window | null;
+  dark: boolean;
+  pageLabel: string;
+  /** Into its own window, or back on the plan. */
+  onMoveOut(): void;
   items: Measurement[];
   /** Every project page (1-based, labelled) with its measurements. */
   pages: PanelPage[];
@@ -198,6 +207,31 @@ function Section(props: {
 export default function MeasurementsPanel(props: PanelProps) {
   const { items, units, deduct } = props;
   const movable = useMovable<HTMLDivElement>('list', '.mp-header');
+  const { win } = props;
+  const title = `Measurements · ${props.pageLabel}`;
+  const frame = useWindowFrame(win, 'measurements-list', title, props.dark, (e) => {
+    const at = win?.document.activeElement;
+    if (at?.closest('input:not([type=checkbox]), select, textarea, .measure-menu')) return;
+    if (e.key.toLowerCase() === 'p' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      if (e.shiftKey) props.onMoveOut();
+      else props.onClose();
+    } else if (isListKey(e)) {
+      e.preventDefault();
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: e.key, code: e.code, shiftKey: e.shiftKey, ctrlKey: e.ctrlKey, metaKey: e.metaKey, cancelable: true }));
+    }
+  });
+  // What some buttons here open (wall types, copy to other pages) is in the
+  // main window: bring that one to the front.
+  const toMain = () => {
+    const open = () => document.querySelectorAll('.modal').length;
+    const before = open();
+    window.setTimeout(() => {
+      if (open() <= before) return;
+      const bridge = window.painttakeoff?.sideWindow;
+      if (bridge) bridge.act('main', 'measurements-list');
+      else window.focus();
+    }, 120);
+  };
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editText, setEditText] = useState('');
   // Session-only filters. pageChoice null = follow the viewer's page.
@@ -476,11 +510,18 @@ export default function MeasurementsPanel(props: PanelProps) {
     ));
   };
 
-  return (
-    <div className="measure-panel movable" ref={movable}>
+  const panel = (
+    <div className={win ? 'measure-panel alone' : 'measure-panel movable'} ref={win ? undefined : movable} onClick={win ? toMain : undefined}>
       <div className="mp-header">
         <span>Measurements on this page</span>
-        <button className="mp-close" onClick={props.onClose} title="Close panel">✕</button>
+        <button
+          className="tool mp-out"
+          onClick={props.onMoveOut}
+          title={win ? 'Close this window and show the list on the plan (Shift+P)' : 'Open the list in a window you can put on another monitor (Shift+P)'}
+        >
+          {win ? 'Put it on the plan' : 'Own window'}
+        </button>
+        {!win && <button className="mp-close" onClick={props.onClose} title="Close panel">✕</button>}
       </div>
       <div className="mp-default-height">
         <span>Default ceiling height</span>
@@ -831,5 +872,13 @@ export default function MeasurementsPanel(props: PanelProps) {
         <span><i className="mp-dot count" /> counts</span>
       </div>
     </div>
+  );
+  if (!win) return panel;
+  return createPortal(
+    <div className="side-window">
+      <WindowBar name="measurements-list" title={title} frame={frame} onClose={props.onClose} />
+      {panel}
+    </div>,
+    win.document.body,
   );
 }
