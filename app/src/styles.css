@@ -4528,6 +4528,34 @@ input[type='range'] {
   flex: 1 1 200px;
 }
 
+.qa-around {
+  margin: 2px 0 8px;
+  padding: 6px 9px;
+  border-radius: var(--radius-sm);
+  background: var(--warn-soft);
+  color: var(--warn);
+  font-size: 12.5px;
+}
+.mp-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 5px;
+  padding: 5px 8px;
+  border-radius: var(--radius-sm);
+  background: var(--warn-soft);
+  color: var(--warn);
+  font-size: 12px;
+}
+.mp-check > span {
+  flex: 1;
+}
+.mp-check .tool {
+  flex: none;
+  padding: 3px 8px;
+  font-size: 12px;
+}
+
 .qa-printed .tool {
   padding: 3px 8px;
   font-size: 12px;

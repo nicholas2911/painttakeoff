@@ -98,6 +98,8 @@ async function measure(url: string, pageNum: number, points: { x: number; y: num
     } catch {
       /* no text */
     }
+    // Does the app see the printed size, so it can say when the room doesn't fit it?
+    const seen = printedAreaInRoom(await readAreaLabels(await doc!.getPage(pageNum)), { ...room.area, pointsPerPixel: 1 / r.scale }, points[i])?.label.m2 ?? null;
     let png: string | null = null;
     if (withImage) {
       let bandsDbg: { centre: Uint8Array; outside: Uint8Array } | undefined;
@@ -111,7 +113,7 @@ async function measure(url: string, pageNum: number, points: { x: number; y: num
     const bands = 'wallBands' in room ? room.wallBands : undefined;
     const centreAreaM2 = bands ? nums.floorAreaM2 + bands.centrePx * m2PerPx : null;
     const outsideAreaM2 = bands ? nums.floorAreaM2 + bands.outsidePx * m2PerPx : null;
-    return { ok: true, pointIndex: i, floorAreaM2: nums.floorAreaM2, centreAreaM2, outsideAreaM2, perimeterM: nums.perimeterM, perimeterEdgeM, planName, sealPx: room.sealPx, tRender, tFill, png };
+    return { ok: true, pointIndex: i, floorAreaM2: nums.floorAreaM2, centreAreaM2, outsideAreaM2, perimeterM: nums.perimeterM, perimeterEdgeM, planName, seen, sealPx: room.sealPx, tRender, tFill, png };
   }
   return { ok: false, tRender, png: withImage ? overlay(r, null, points[0].x * r.scale, points[0].y * r.scale) : null };
 }

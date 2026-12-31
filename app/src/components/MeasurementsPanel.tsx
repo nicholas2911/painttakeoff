@@ -167,6 +167,8 @@ interface PanelProps {
   onSetOpeningSf(id: string, m2: number): void;
   onSetOpeningAssignment(id: string, assignedTo: string | null): void;
   onSetCountAs(id: string, countAs: CountAs): void;
+  /** The user looked at a room marked to check. */
+  onChecked(id: string): void;
   onDelete(id: string): void;
   /** Right-click on a row: the measurement's menu. */
   onRowMenu?(id: string, clientX: number, clientY: number): void;
@@ -455,6 +457,21 @@ export default function MeasurementsPanel(props: PanelProps) {
               ? ' · walls drawn separately'
               : ' · wall area'}
         </span>
+        {m.kind === 'area' && m.check && (
+          <span className="mp-check">
+            <span>⚠ The plan says {formatArea(m.check.planM2, units)}. Check the floor and the distance around.</span>
+            <button
+              className="tool"
+              title="You’ve checked this room: take the mark off"
+              onClick={(e) => {
+                e.stopPropagation();
+                props.onChecked(m.id);
+              }}
+            >
+              It’s right
+            </button>
+          </span>
+        )}
       </>
     ));
   };

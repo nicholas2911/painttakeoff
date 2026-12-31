@@ -132,7 +132,46 @@ check("STAFF: 'Use plan's area' mentions the inside area", ((await staffBtn.text
 await staffBtn.click();
 const staffFloor = parseFloat(await floorIn.inputValue());
 check('STAFF: plan figure less the walls (≈15.56 m²)', Math.abs(staffFloor / toUi(15.56) - 1) <= 0.04, String(staffFloor));
-if (process.argv.includes('--shots')) await page.screenshot({ path: path.join(path.dirname(new URL(import.meta.url).pathname.slice(1)), '__printed-area.png') });
+// The plan's area doesn't fix the walls: they're priced from the distance around.
+const around = page.getByTestId('qa-around');
+check('STAFF: the walls still go by the blue area, and it says so', (await around.count()) === 1);
+const shots = process.argv[process.argv.indexOf('--shots') + 1];
+if (process.argv.includes('--shots')) await page.screenshot({ path: path.join(shots, 'check-card.png') });
+await page.getByRole('button', { name: 'Keep this room' }).click();
+const bar = page.locator('.totals-bar').getByRole('button', { name: /to check/ });
+await bar.waitFor({ timeout: 5000 }).catch(() => {});
+check('kept anyway: the bar says one room to check', (await bar.count()) === 1 && (await bar.textContent()).includes('1 room to check'));
+if (!(await page.locator('.measure-panel').count())) await bar.click();
+const mark = page.locator('.mp-check');
+await mark.waitFor({ timeout: 5000 }).catch(() => {});
+check('…and so does its line in the list', ((await mark.textContent().catch(() => '')) ?? '').includes('The plan says'));
+if (process.argv.includes('--shots')) await page.screenshot({ path: path.join(shots, 'check-list.png') });
+await page.reload({ waitUntil: 'networkidle' });
+const saved = await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('pt:v1:measure:')).map((k) => localStorage.getItem(k)).join(''));
+check('…after a restart too', saved.includes('"check":{"planM2":17'));
+await page.locator('.dash-card').first().click();
+await page.locator('.pdf-canvas').first().waitFor();
+await bar.waitFor({ timeout: 8000 }).catch(() => {});
+if (!(await mark.count())) await bar.click();
+await mark.getByRole('button').click();
+await page.waitForTimeout(300);
+check('It’s right takes the mark off', (await mark.count()) === 0 && (await bar.count()) === 0);
+await page.waitForTimeout(500);
+// Typed in, both the floor and the distance around: nothing left to check.
+await page.getByRole('button', { name: 'Quick Area', exact: true }).click();
+await page.waitForTimeout(800);
+const again = await page.locator('.pdf-canvas').first().boundingBox();
+Object.assign(layer, again);
+await clickRoom(staff);
+await staffBtn.click();
+const aroundIn = page.locator('.qa-row', { hasText: 'Perimeter' }).locator('input');
+await aroundIn.fill('55');
+await aroundIn.press('Tab');
+check('the distance around typed in: no note', (await around.count()) === 0);
+await page.getByRole('button', { name: 'Keep this room' }).click();
+await page.waitForTimeout(500);
+check('…and nothing to check', (await bar.count()) === 0);
+
 
 await browser.close();
 console.log('errors:', errors.length ? errors : 'none');

@@ -407,6 +407,8 @@ function finderOn(img: ImageData, facts: PlanFacts, floor?: [number, number, num
         // Judge "is this a room" AFTER growing back: a strong seal shrinks a
         // small room (a 2 m² office) to a sliver first.
         if (maskPixelCount(grown) < pixels(min)) return null;
+        // Nor when what was taken in past the lines ran off the building.
+        if (isSheetLeak({ ...mask, data: grown })) return null;
         // The room's solid region: the fill plus its interior pockets (text
         // counters, fixture interiors). No wall pixels are added — area stays
         // net of the wall lines.

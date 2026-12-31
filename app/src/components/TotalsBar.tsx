@@ -24,6 +24,9 @@ interface Props {
   /** Opens the tool's main window (Paint: the quote). */
   onOpenQuote(): void;
   priceTitle?: string;
+  /** Rooms whose size doesn't fit what the plan prints. */
+  toCheck: number;
+  onShowCheck(): void;
 }
 
 const SQFT_PER_M2 = 10.7639;
@@ -68,6 +71,11 @@ export default function TotalsBar(props: Props) {
       ) : (
         <button className="tb-price tb-needs" title="Put in your own prices to see what this job comes to" onClick={props.onOpenQuote}>
           No price yet · {props.needs} still needed
+        </button>
+      )}
+      {props.toCheck > 0 && (
+        <button className="tb-price tb-needs" title="The plan prints another size for these. Click to see them" onClick={props.onShowCheck}>
+          ⚠ {props.toCheck} room{props.toCheck === 1 ? '' : 's'} to check
         </button>
       )}
     </span>

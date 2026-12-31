@@ -28,6 +28,8 @@ export interface QaValues {
   /** Wall area to add to the floor area to reach the wall centres / the
    *  outside of the walls (m²). */
   bandsM2?: { centre: number; outside: number } | null;
+  /** What the blue area itself came to, before any number was typed over. */
+  filled?: { floorAreaM2: number; perimeterM: number };
 }
 
 /** The floor area under each convention (m²). */
@@ -56,6 +58,29 @@ export function matchConvention(
     if (Math.abs(gap) <= MATCH && (!best || Math.abs(gap) < Math.abs(best.gap))) best = { key, gap };
   }
   return best;
+}
+
+/** This far from the printed area (on the nearest of the three ways to
+ *  measure) and the blue area isn't this room. */
+const WRONG = 0.1;
+/** …or this far on the way this sheet's other rooms were measured. */
+const WRONG_HERE = 0.2;
+
+/** The plan's area for a room whose blue area doesn't fit it, while a number
+ *  from that blue area is still in use; null when all is well. The plan
+ *  prints no distance around, and the walls are priced from that. */
+export function roomToCheck(v: QaValues): { planM2: number } | null {
+  const { printed, filled } = v;
+  if (!printed || !filled) return null;
+  const fits = (floorAreaM2: number) => {
+    const all: Partial<Record<AreaConvention, number>> = conventionAreas({ floorAreaM2, bandsM2: v.bandsM2 }) ?? { net: floorAreaM2 };
+    const off = (m2: number) => Math.abs(m2 / printed.m2 - 1);
+    const here = printed.pageConvention && all[printed.pageConvention];
+    return Object.values(all).some((m2) => off(m2) <= WRONG) && !(here && off(here) > WRONG_HERE);
+  };
+  if (fits(filled.floorAreaM2)) return null;
+  const typedAround = Math.abs(v.perimeterM - filled.perimeterM) > 0.005;
+  return typedAround && fits(v.floorAreaM2) ? null : { planM2: printed.m2 };
 }
 
 export interface QaCutout {
@@ -107,6 +132,7 @@ export default function QuickAreaCard(props: {
   const planAreaAsNet = printed
     ? Math.max(0.1, printed.m2 - (planConvention === 'net' || !v.bandsM2 ? 0 : v.bandsM2[planConvention]))
     : 0;
+  const toCheck = roomToCheck(v);
   const pct = (g: number) => `${g > 0 ? '+' : ''}${(g * 100).toFixed(0)}%`;
 
   // Exact values in the box's units; rounding is only for showing them, so
@@ -225,6 +251,11 @@ export default function QuickAreaCard(props: {
         <span>Perimeter, rough ({units === 'metric' ? 'm' : 'ft'})</span>
         {numInput(lenToUi(v.perimeterM), (x) => props.onChange({ ...v, perimeterM: lenFromUi(x) }))}
       </label>
+      {toCheck && v.perimeterM === v.filled?.perimeterM && (
+        <div className="qa-around" data-testid="qa-around">
+          This is the distance around the blue area, and the walls are priced from it. If the blue area isn’t the whole room, type the real distance.
+        </div>
+      )}
       <label className="qa-row">
         <span>Ceiling height ({units === 'metric' ? 'm' : 'ft'})</span>
         {numInput(lenToUi(v.wallHeightM), (x) => props.onChange({ ...v, wallHeightM: lenFromUi(x) }), 70)}

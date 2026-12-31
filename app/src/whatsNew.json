@@ -184,6 +184,7 @@
     "Saving a supplier’s costs never changes your own prices by itself.",
     "PDFs now ask where to save, like Excel files and backups. The app starts in the folder you used last.",
     "The second sheet can open in its own window, to put on another monitor. Press Shift+B, or click Own window on the second sheet. It moves with your plan and stays clean while you measure in the main window. It has its own minimize, full screen and close buttons, and one that sends it to your next monitor.",
-    "Quick Area finds closed rooms it used to miss: walls drawn in light grey or pale colours, tiled floors, one big room that fills the sheet, and rooms that ran into the one next door through a shut door. Where the plan prints a room’s size, it also carries on past a sofa or a narrow opening instead of stopping halfway."
+    "Quick Area finds closed rooms it used to miss: walls drawn in light grey or pale colours, tiled floors, one big room that fills the sheet, and rooms that ran into the one next door through a shut door. Where the plan prints a room’s size, it also carries on past a sofa or a narrow opening instead of stopping halfway.",
+    "When a room doesn’t fit the size printed on the plan, the app now says that the walls are off too, not only the floor. If you keep it anyway, it’s marked “to check” in your list and along the bottom until you say it’s right."
   ]
 }

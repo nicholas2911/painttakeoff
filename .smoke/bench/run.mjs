@@ -97,14 +97,28 @@ console.log(`${cases.length} cases, ${dropped.length} dropped by the audit (skip
 // ---- run ----
 const browser = await chromium.launch({ executablePath: EXE });
 const pageErrors = [];
-let page = null;
+// Several rooms at once, each in its own tab: they don't depend on each other.
+const LANES = parseInt(arg('--lanes', '4'), 10);
+const pages = [];
 /** A fresh harness tab (after a renderer crash the old one is dead). */
-async function newHarness() {
-  if (page && !page.isClosed()) await page.close().catch(() => {});
-  page = await browser.newPage();
+async function newHarness(lane) {
+  if (pages[lane] && !pages[lane].isClosed()) await pages[lane].close().catch(() => {});
+  const page = (pages[lane] = await browser.newPage());
   page.on('pageerror', (e) => pageErrors.push(e.message));
   await page.goto(`http://127.0.0.1:${port}/`);
   await page.waitForFunction(() => window.benchReady === true, null, { timeout: 30000 });
+}
+/** Run every item, each lane taking the next one; results in order. */
+async function inLanes(items, fn) {
+  const out = [];
+  let next = 0;
+  await Promise.all(pages.map(async (_, lane) => {
+    while (next < items.length) {
+      const i = next++;
+      out[i] = await fn(items[i], i, lane);
+    }
+  }));
+  return out;
 }
 // Files come from a local HTTP server (streamed, range-capable via pdf.js
 // chunking) — Playwright's route.fulfill pushes the whole body through the
@@ -139,13 +153,13 @@ const server = http.createServer((req, res) => {
 });
 await new Promise((r) => server.listen(0, '127.0.0.1', r));
 const port = server.address().port;
-await newHarness();
+await Promise.all(Array.from({ length: LANES }, (_, lane) => newHarness(lane)));
 const crashes = [];
 
-async function runCase(c) {
+async function runCase(c, lane) {
   let r;
   try {
-    r = await page.evaluate(
+    r = await pages[lane].evaluate(
       ([url, pg, pts, ppm, eng]) => window.bench.measure(url, pg, pts, ppm, false, eng),
       [`/pdf/${encodeURIComponent(c.file)}`, c.page, c.points, POINTS_PER_METER / c.ratio, ENGINE],
     );
@@ -155,7 +169,7 @@ async function runCase(c) {
     if (/closed|crash/i.test(msg)) {
       crashes.push(`${c.file} p${c.page}`);
       console.log(`  renderer crashed on ${c.file} p${c.page} — restarting harness`);
-      await newHarness();
+      await newHarness(lane);
     }
   }
   const dev = r.ok ? (r.floorAreaM2 - c.truthM2) / c.truthM2 : null;
@@ -164,26 +178,25 @@ async function runCase(c) {
 
 const t0 = Date.now();
 // Each page's scale is the printed one, or the audit's.
-const results = [];
-for (const c of cases) {
-  if (results.length % 50 === 0) console.log(`  ${results.length}/${cases.length}  ${c.file} p${c.page}`);
-  results.push(await runCase(c));
-}
+const results = await inLanes(cases, (c, i, lane) => {
+  if (i % 50 === 0) console.log(`  ${i}/${cases.length}  ${c.file} p${c.page}`);
+  return runCase(c, lane);
+});
 const elapsed = (Date.now() - t0) / 1000;
 
 // ---- crops of the worst cases, for eyeballing ----
 if (!ONLY) fs.rmSync(DEBUG, { recursive: true, force: true });
 fs.mkdirSync(DEBUG, { recursive: true });
 const worst = [...results].sort((a, b) => Math.abs(b.dev ?? 9) - Math.abs(a.dev ?? 9)).slice(0, N_IMAGES);
-for (const [i, c] of worst.entries()) {
-  if (c.error) continue;
-  const r = await page.evaluate(
+await inLanes(worst, async (c, i, lane) => {
+  if (c.error) return;
+  const r = await pages[lane].evaluate(
     ([url, pg, pts, ppm, eng]) => window.bench.measure(url, pg, pts, ppm, true, eng),
     [`/pdf/${encodeURIComponent(c.file)}`, c.page, c.points, POINTS_PER_METER / c.ratio, ENGINE],
   );
   if (r.png) fs.writeFileSync(path.join(DEBUG, `${ONLY ? 'x' : ''}${String(i + 1).padStart(2, '0')}-${c.file.replace(/\.pdf$/, '')}-p${c.page}.png`), Buffer.from(r.png.split(',')[1], 'base64'));
   c.debugImage = `${String(i + 1).padStart(2, '0')}`;
-}
+});
 await browser.close();
 server.close();
 

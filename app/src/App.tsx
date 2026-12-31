@@ -102,7 +102,7 @@ import {
   saveThumbs,
   type ProjectMeta,
 } from './pdf/projectStore';
-import QuickAreaCard, { conventionAreas, matchConvention, type AreaConvention, type QaValues } from './components/QuickAreaCard';
+import QuickAreaCard, { conventionAreas, matchConvention, roomToCheck, type AreaConvention, type QaValues } from './components/QuickAreaCard';
 import CountCard from './components/CountCard';
 import { COUNT_ALIKE_MAX, COUNT_DEFAULT_STEP, COUNT_STEPS, CountSheet, countSymbol, countSymbolOn, type CountExample } from './pdf/countSymbols';
 import { readRoomPlan } from './pdf/wallPicture';
@@ -2213,6 +2213,7 @@ export default function App() {
             name: !kept && prev && prev.name !== lastAuto ? prev.name : fallbackName,
             floorAreaM2: nums.floorAreaM2,
             perimeterM: nums.perimeterM,
+            filled: nums,
             // The next room keeps the ceiling height you set on the last one.
             wallHeightM: kept?.wallHeightM ?? prev?.wallHeightM ?? defaultHeightM,
             printed: null,
@@ -2295,7 +2296,7 @@ export default function App() {
           ];
           setQa({ ...qa, cutouts });
           const nums = qaNumbers({ ...qa, cutouts });
-          setQaValues((v) => (v ? { ...v, ...nums } : v));
+          setQaValues((v) => (v ? { ...v, ...nums, filled: nums } : v));
         }
       } finally {
         setQaBusy(false);
@@ -2335,7 +2336,7 @@ export default function App() {
       ];
       setQa({ ...qa, cutouts });
       const nums = qaNumbers({ ...qa, cutouts });
-      setQaValues((v) => (v ? { ...v, ...nums } : v));
+      setQaValues((v) => (v ? { ...v, ...nums, filled: nums } : v));
       showToast('Cut-out added.');
     },
     [qa, scale, qaComposite, qaNumbers, showToast],
@@ -2383,6 +2384,7 @@ export default function App() {
       small.getContext('2d')?.drawImage(src, x0, y0, w, h, 0, 0, small.width, small.height);
       return small.toDataURL('image/png');
     };
+    const check = roomToCheck(qaValues);
     const m: AreaMeasurement = {
       id: newId(),
       kind: 'area',
@@ -2392,6 +2394,7 @@ export default function App() {
       wallHeightM: qaValues.wallHeightM,
       wallAreaM2: qaValues.perimeterM * qaValues.wallHeightM,
       cutouts: qa.cutouts.map((c) => ({ areaM2: c.areaM2, kind: c.kind })),
+      ...(check ? { check } : {}),
       maskDataUrl: shrink(full),
       cutoutsDataUrl: cutCanvas ? shrink(cutCanvas) : undefined,
       maskRect: { qx: (x0 / W) * qa.raster.pageW, qy: (y0 / H) * qa.raster.pageH, qw: (w / W) * qa.raster.pageW, qh: (h / H) * qa.raster.pageH },
@@ -2399,9 +2402,11 @@ export default function App() {
     };
     persistActive(pageNum, [...activeMeasurements, m]);
     showToast(
-      `Saved ${m.label}: ${formatArea(m.floorAreaM2, units)}, walls ≈ ${formatArea(m.wallAreaM2, units)}.${
-        scratchActive ? ' (scratch — not counted)' : ''
-      }`,
+      check
+        ? `Saved ${m.label}, but the plan says ${formatArea(check.planM2, units)}. It’s marked to check in your list.`
+        : `Saved ${m.label}: ${formatArea(m.floorAreaM2, units)}, walls ≈ ${formatArea(m.wallAreaM2, units)}.${
+            scratchActive ? ' (scratch — not counted)' : ''
+          }`,
     );
     if (!scratchActive) maybeShowRenameTip();
     cancelQa();
@@ -3409,6 +3414,10 @@ export default function App() {
   const onHits = useCallback((hits: Hit[], at: Hit | null) => setFound({ hits, at }), []);
   const finds = useMemo(() => found.hits.filter((h) => h.page === pageNum).map((h) => ({ x: h.x, y: h.y, w: h.w, h: h.h, on: h === found.at || (!!found.at && h.x === found.at.x && h.y === found.at.y && h.from === found.at.from) })), [found, pageNum]);
   const findPages = useMemo(() => selectedPages.map((i) => i + 1), [selectedPages]);
+  /** Rooms kept although the plan prints another size, on any page in the job. */
+  const roomsToCheck = findPages.flatMap((page) =>
+    (measurements[page] ?? []).flatMap((m) => (m.kind === 'area' && m.check ? [{ page, id: m.id }] : [])),
+  );
   const zoomRef = useRef(zoomToPoints);
   zoomRef.current = zoomToPoints;
   /** Go to a place on a sheet, once that sheet is there. */
@@ -4469,6 +4478,7 @@ export default function App() {
             panelExtra={trade.panelExtra}
             onSetOpeningSf={setOpeningSf}
             onSetOpeningAssignment={setOpeningAssignment}
+            onChecked={(id) => editMeasurement(id, (m) => (m.kind === 'area' ? (({ check: _done, ...rest }) => rest)(m) : m))}
             onSetCountAs={setCountAs}
             onDelete={deleteMeasurement}
             onRowMenu={scratchActive ? undefined : (id, x, y) => setMeasureMenu({ id, x, y })}
@@ -4575,7 +4585,7 @@ export default function App() {
               const cutouts = qa.cutouts.filter((_, idx) => idx !== i);
               setQa({ ...qa, cutouts });
               const nums = qaNumbers({ ...qa, cutouts });
-              setQaValues((v) => (v ? { ...v, ...nums } : v));
+              setQaValues((v) => (v ? { ...v, ...nums, filled: nums } : v));
             }}
             onAccept={acceptQa}
             onCancel={cancelQa}
@@ -4737,6 +4747,15 @@ export default function App() {
             pageLabel={pageLabelOf(pageNum)}
             onOpenQuote={trade.openMain}
             priceTitle={tradeTool.mainTitle}
+            toCheck={roomsToCheck.length}
+            onShowCheck={() => {
+              const at = roomsToCheck.find((r) => r.page === pageNum) ?? roomsToCheck[0];
+              if (!at) return;
+              if (at.page !== pageNum) gotoPageDirect(at.page);
+              savePanelOpen(true);
+              setPanelOpen(true);
+              setSelectedId(at.id);
+            }}
           />
         )}
         {toast && <span className="toast">{toast}</span>}
