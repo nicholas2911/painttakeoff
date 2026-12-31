@@ -86,11 +86,27 @@ export default function SidePane(props: Props) {
   useEffect(() => {
     if (win) win.document.title = title;
   }, [win, title]);
+  // The installed app draws the window's own bar; a browser has one already.
+  const bridge = win ? window.painttakeoff?.sideWindow : undefined;
+  const [frame, setFrame] = useState({ full: false, monitors: 1 });
+  const isFull = useRef(false);
+  isFull.current = frame.full;
+  useEffect(() => {
+    if (!bridge) return;
+    bridge.onState(setFrame);
+    return () => bridge.onState(null);
+  }, [bridge]);
   const now = useRef(props);
   now.current = props;
   useEffect(() => {
     if (!win) return;
     const key = (e: KeyboardEvent) => {
+      const bar = window.painttakeoff?.sideWindow;
+      if (bar && (e.key === 'F11' || (e.key === 'Escape' && isFull.current))) {
+        e.preventDefault();
+        if (!e.repeat) bar.act('full');
+        return;
+      }
       if (win.document.activeElement?.tagName === 'SELECT') return;
       if (e.key.toLowerCase() === 'b' && !e.ctrlKey && !e.metaKey && !e.altKey) {
         if (e.shiftKey) now.current.onMoveOut();
@@ -232,7 +248,47 @@ export default function SidePane(props: Props) {
   );
   return (
     <>
-      {win ? createPortal(pane, win.document.body) : pane}
+      {!win
+        ? pane
+        : createPortal(
+            <div className="side-window">
+              {bridge && (
+                <div className="titlebar">
+                  <span className="side-title">{title}</span>
+                  <div className="tb-drag" />
+                  {frame.monitors > 1 && (
+                    <button className="tb-report" onClick={() => bridge.act('next')} title="Move this window to your next monitor">
+                      Next monitor
+                    </button>
+                  )}
+                  <div className="tb-buttons">
+                    <button className="win-btn" onClick={() => bridge.act('minimize')} title="Minimize" aria-label="Minimize">
+                      <svg width="12" height="12" viewBox="0 0 12 12">
+                        <line x1="1" y1="6" x2="11" y2="6" stroke="currentColor" strokeWidth="1.2" />
+                      </svg>
+                    </button>
+                    <button
+                      className="win-btn"
+                      onClick={() => bridge.act('full')}
+                      title={frame.full ? 'Leave full screen (Esc)' : 'Full screen (F11)'}
+                      aria-label={frame.full ? 'Leave full screen' : 'Full screen'}
+                    >
+                      <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.2">
+                        <path d={frame.full ? 'M4 1v3H1M8 1v3h3M4 11V8H1M8 11V8h3' : 'M1 4V1h3M8 1h3v3M1 8v3h3M8 11h3V8'} />
+                      </svg>
+                    </button>
+                    <button className="win-btn close" onClick={props.onClose} title="Close" aria-label="Close this window">
+                      <svg width="12" height="12" viewBox="0 0 12 12">
+                        <path d="M1 1l10 10M11 1L1 11" stroke="currentColor" strokeWidth="1.2" />
+                      </svg>
+                    </button>
+                  </div>
+                </div>
+              )}
+              {pane}
+            </div>,
+            win.document.body,
+          )}
       <div className="side-dot" ref={dot} aria-hidden />
     </>
   );

@@ -11,6 +11,10 @@ export interface PaintTakeoffBridge {
     isMaximized(): Promise<boolean>;
     onMaximizeChange(cb: (maximized: boolean) => void): void;
   };
+  sideWindow?: {
+    act(what: 'minimize' | 'full' | 'next'): void;
+    onState(cb: ((state: { full: boolean; monitors: number }) => void) | null): void;
+  };
   updates?: {
     onState(cb: (state: UpdateState) => void): void;
     download(): void;

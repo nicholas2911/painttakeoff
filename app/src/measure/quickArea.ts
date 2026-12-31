@@ -245,10 +245,14 @@ export interface PlanFacts {
    *  dimension, a bed or a shelf, or a wall drawn as one line: a fill crosses
    *  them only into floor that fits the room (see piecesOfRoom). */
   open?: ImageData;
+  /** Across the doorways: lines that shut them. */
+  doors?: PixelLine[];
   /** Where rooms are labelled, raster pixels. */
   marks?: Mark[];
   /** Every room has a label, by the look of it. */
   labelled?: boolean;
+  /** Room sizes printed on the plan. */
+  areas?: (Mark & { m2: number })[];
 }
 
 interface Mark {
@@ -302,7 +306,7 @@ export function prepareRoomFinder(img: ImageData, facts: PlanFacts = {}): RoomFi
 function finderOn(img: ImageData, facts: PlanFacts, floor?: [number, number, number]): RoomFinder {
   const w = img.width;
   const h = img.height;
-  const { notWalls = [], open, marks = [], labelled = false } = facts;
+  const { notWalls = [], open, doors = [], marks = [], labelled = false, areas = [] } = facts;
   const { cleaned, sealedAt } = wallMap(img, notWalls, floor);
   const barrier = sealedAt(2);
   // Thick lines only (3 px+), for the furniture pass — built on first use.
@@ -312,6 +316,22 @@ function finderOn(img: ImageData, facts: PlanFacts, floor?: [number, number, num
       const core = dilateMask(erodeMask(cleaned, w, h, 1), w, h, 1);
       const thick = new Uint8Array(cleaned.length);
       for (let i = 0; i < thick.length; i++) if (cleaned[i] && core[i]) thick[i] = 1;
+      // Walls filled in grey, too pale to be lines themselves, are thick too.
+      if (!floor) {
+        const solid = notFloorMap(img, floorColour(img, w / 2, h / 2, Math.max(w, h), 5));
+        const inside = erodeMask(solid, w, h, 2);
+        const body = dilateMask(inside, w, h, 3);
+        for (let i = 0; i < thick.length; i++) if (body[i] && (solid[i] || cleaned[i])) thick[i] = 1;
+      }
+      // A door stays shut, thin as its line is.
+      for (const l of doors) {
+        const n = Math.ceil(Math.max(Math.abs(l.x1 - l.x0), Math.abs(l.y1 - l.y0), 1));
+        for (let k = 0; k <= n; k++) {
+          const x = Math.round(l.x0 + ((l.x1 - l.x0) * k) / n);
+          const y = Math.round(l.y0 + ((l.y1 - l.y0) * k) / n);
+          for (let j = Math.max(0, y - 1); j <= Math.min(h - 1, y + 1); j++) for (let i = Math.max(0, x - 1); i <= Math.min(w - 1, x + 1); i++) thick[j * w + i] = 1;
+        }
+      }
       thickDepth = dilationDepth(thick, w, h, SEAL_MAX);
     }
     return depthWithin(thickDepth, D);
@@ -326,11 +346,42 @@ function finderOn(img: ImageData, facts: PlanFacts, floor?: [number, number, num
       const fillWith = (D: number, min: number) => fillNear(cleaned, sealedAt(D), w, h, bx, by, reach(D), min);
       const pixels = (m2: number) => (pointsPerMeter && pointsPerMeter > 0 ? Math.max(30, m2 * (pointsPerMeter / pointsPerPixel) ** 2) : MIN_ROOM_PX);
 
+      const m2 = pointsPerMeter && pointsPerMeter > 0 ? (pointsPerPixel / pointsPerMeter) ** 2 : 0;
+      /** The one size printed on this floor, or 0. */
+      const printedOn = (m: Uint8Array, r: number) => {
+        const [a, ...more] = m2 ? marksIn(areas, m, w, h, r) : [];
+        return a && !more.length ? a.m2 : 0;
+      };
+      /** A sofa across the room, or an opening as narrow as a door, stops the
+       *  fill halfway. Where the plan prints the room's size and the fill is well
+       *  short of it, the floor past them is taken in too, if no other room is
+       *  labelled there and the size comes out nearer what's printed. */
+      const upToPrinted = (room: Uint8Array, D: number): Uint8Array => {
+        const size = (m: Uint8Array) => maskPixelCount(growWithin(m, cleaned, w, h, D)) * m2;
+        const printedIn = (m: Uint8Array) => printedOn(m, D);
+        let now = size(room);
+        const own = printedIn(room);
+        if (own && now > own * SHORT) return room;
+        for (const wider of [() => thickSealedAt(D), () => sealedAt(Math.max(3, Math.round(D * 0.6)))]) {
+          const wide = fillNear(cleaned, wider(), w, h, bx, by, reach(D), 1);
+          if (!wide || isSheetLeak({ data: wide, width: w, height: h, pointsPerPixel })) continue;
+          const rest = piecesOfRoom(room, wide, w, h, marks, { x: bx, y: by }, PIECE_MAX, D, D + 6);
+          if (!rest) continue;
+          for (let i = 0; i < rest.length; i++) if (room[i]) rest[i] = 1;
+          const printed = printedIn(rest);
+          const then = size(rest);
+          if (!printed || then > printed * OVER || Math.abs(Math.log(then / printed)) >= Math.abs(Math.log(now / printed))) continue;
+          [room, now] = [rest, then];
+        }
+        return room;
+      };
+
       /** From the open floor found (D px short of every wall) to the room. */
       const finish = (floor: Uint8Array, D: number, min: number): RoomFill | null => {
         const mask: FillMask = { data: floor, width: w, height: h, pointsPerPixel };
         if (isSheetLeak(mask)) return null;
-        const data = absorbThinLinePockets(floor, thickSealedAt(D), w, h, bx, by, D);
+        let data = absorbThinLinePockets(floor, thickSealedAt(D), w, h, bx, by, D);
+        if (areas.length && m2) data = upToPrinted(data, D);
         let more: Uint8Array | null = null;
         if (beyondLines) {
           const wide = fillNear(beyondLines.cleaned, beyondLines.sealedAt(D), w, h, bx, by, reach(D), 1);
@@ -344,6 +395,13 @@ function finderOn(img: ImageData, facts: PlanFacts, floor?: [number, number, num
         const grown = growWithin(data, cleaned, w, h, D);
         if (more) {
           more = growWithin(more, beyondLines!.cleaned, w, h, D);
+          // Not when that takes it well past the size printed in it.
+          const printed = printedOn(grown, 4);
+          if (printed) {
+            const now = maskPixelCount(grown) * m2;
+            const then = more.reduce((n, v, i) => n + (v || grown[i] ? 1 : 0), 0) * m2;
+            if (then > printed * OVER && then / printed > printed / now) more = grown;
+          }
           for (let i = 0; i < grown.length; i++) if (more[i]) grown[i] = 1;
         }
         // Judge "is this a room" AFTER growing back: a strong seal shrinks a
@@ -418,13 +476,18 @@ function finderOn(img: ImageData, facts: PlanFacts, floor?: [number, number, num
   };
 }
 
-/** The room labels that stand in a fill (or within a few pixels of it). */
-function marksIn(marks: Mark[], m: Uint8Array, w: number, h: number): Mark[] {
+/** A fill is well short of the printed size under this share of it, and too
+ *  big over this one. */
+const SHORT = 0.9;
+const OVER = 1.15;
+
+/** The room labels that stand in a fill (or within `r` pixels of it). */
+function marksIn<T extends Mark>(marks: T[], m: Uint8Array, w: number, h: number, r = 4): T[] {
   return marks.filter((p) => {
     const cx = Math.round(p.x);
     const cy = Math.round(p.y);
-    for (let y = Math.max(0, cy - 4); y <= Math.min(h - 1, cy + 4); y++)
-      for (let x = Math.max(0, cx - 4); x <= Math.min(w - 1, cx + 4); x++) if (m[y * w + x]) return true;
+    for (let y = Math.max(0, cy - r); y <= Math.min(h - 1, cy + r); y++)
+      for (let x = Math.max(0, cx - r); x <= Math.min(w - 1, cx + r); x++) if (m[y * w + x]) return true;
     return false;
   });
 }
@@ -449,6 +512,8 @@ function piecesOfRoom(
   click: Mark,
   most: number,
   sealPx: number,
+  /** A label may stand this far from the floor it's on (a table under it). */
+  labelReach = 6,
 ): Uint8Array | null {
   const n = room.length;
   const id = new Int32Array(n); // piece each pixel is in, 0 = none
@@ -477,7 +542,7 @@ function piecesOfRoom(
 
   /** The piece a label stands on: 0 = the room, -1 = neither. */
   const pieceAt = (m: Mark): number => {
-    for (let r = 0; r <= 6; r++)
+    for (let r = 0; r <= labelReach; r++)
       for (let y = Math.max(0, Math.round(m.y) - r); y <= Math.min(h - 1, Math.round(m.y) + r); y++)
         for (let x = Math.max(0, Math.round(m.x) - r); x <= Math.min(w - 1, Math.round(m.x) + r); x++) {
           const i = y * w + x;

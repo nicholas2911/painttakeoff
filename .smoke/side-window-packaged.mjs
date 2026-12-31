@@ -27,7 +27,7 @@ async function start() {
 }
 const wins = (app) => app.evaluate(({ BrowserWindow, screen }) => BrowserWindow.getAllWindows().map((w) => ({ title: w.getTitle(), b: w.getNormalBounds(), full: w.isMaximized(), menu: w.isMenuBarVisible(), movable: w.isMovable(), monitor: screen.getDisplayMatching(w.getBounds()).id })));
 const rows = { ...JSON.parse(fs.readFileSync('accepted-prices.json', 'utf8')), 'pt:v1:tools-on': '["walls"]' };
-const until = async (f) => { for (let i = 0; i < 40; i++) { if (await f()) return true; await new Promise((r) => setTimeout(r, 150)); } return false; };
+const until = async (f) => { for (let i = 0; i < 40; i++) { if (await Promise.resolve(f()).catch(() => false)) return true; await new Promise((r) => setTimeout(r, 150)); } return false; };
 
 let { app, page } = await start();
 await page.evaluate((r) => { for (const [k, v] of Object.entries(r)) localStorage.setItem(k, v); }, rows);
@@ -56,6 +56,46 @@ const ink = (p) => p.locator('.overlay-canvas').first().evaluate((c) => { const 
 check('the sheet is drawn in it, with nothing of mine on it', (await drawn(side)) > 200 && (await ink(side)) === 0 && (await ink(page)) > 200, `${await drawn(side)} ${await ink(side)}`);
 check('it looks like the app', (await side.evaluate(() => getComputedStyle(document.querySelector('.side-bar')).position)) === 'absolute');
 if (process.env.SHOTS) await side.screenshot({ path: `${process.env.SHOTS}/side-window.png` });
+
+// Its own buttons.
+const it = (f, a) => app.evaluate(({ BrowserWindow, screen }, [src, a]) => {
+  const w = BrowserWindow.getAllWindows().find((x) => /second sheet/.test(x.getTitle()));
+  return new Function('w', 'screen', 'a', `return (${src})(w, screen, a)`)(w, screen, a);
+}, [f.toString(), a]);
+const press = (name) => side.getByRole('button', { name, exact: true }).click();
+await press('Minimize');
+check('Minimize', await until(() => it((w) => w.isMinimized())));
+await it((w) => w.restore());
+await until(() => it((w) => !w.isMinimized()));
+await press('Full screen');
+check('Full screen: over the whole monitor', await until(() => it((w, s) => { const [b, d] = [w.getBounds(), s.getDisplayMatching(w.getBounds()).bounds]; return w.isFullScreen() && b.width === d.width && b.height === d.height; })));
+await side.getByRole('button', { name: 'Leave full screen' }).waitFor();
+if (process.env.SHOTS) await side.screenshot({ path: `${process.env.SHOTS}/side-full.png` });
+await side.keyboard.press('Escape');
+check('…Esc leaves it', await until(() => it((w) => !w.isFullScreen())));
+await side.keyboard.press('F11');
+check('…F11 too, both ways', (await until(() => it((w) => w.isFullScreen()))) && (await side.keyboard.press('F11'), await until(() => it((w) => !w.isFullScreen()))));
+
+// Every monitor there is, filling it, full screen, and as a plain window.
+if (screens > 1) {
+  const at = () => it((w, s) => { const d = s.getDisplayMatching(w.getBounds()); const b = w.getBounds(); const a = d.workArea; return { id: d.id, on: `${a.width}x${a.height}`, inside: b.x >= a.x - 12 && b.y >= a.y - 12 && b.x + b.width <= a.x + a.width + 12 && b.y + b.height <= a.y + a.height + 12, full: w.isFullScreen(), max: w.isMaximized() }; });
+  for (const how of ['filling it', 'full screen', 'a plain window']) {
+    await it((w, s, h) => { if (h === 'filling it') w.maximize(); else { if (w.isMaximized()) w.unmaximize(); if (h === 'full screen') w.setFullScreen(true); else w.setBounds({ width: 900, height: 700 }); } }, how);
+    await page.waitForTimeout(500);
+    const been = [];
+    for (let i = 0; i < screens; i++) {
+      const from = (await at()).id;
+      await press('Next monitor');
+      await until(async () => (await at()).id !== from);
+      await page.waitForTimeout(600);
+      const now = await at();
+      const fits = await side.evaluate(() => { const v = document.querySelector('.viewer').getBoundingClientRect(); return v.width > 300 && Math.abs(v.right - innerWidth) < 2 && Math.abs(v.bottom - innerHeight) < 2 && document.querySelector('[aria-label="Close this window"]').getBoundingClientRect().right <= innerWidth + 1; });
+      been.push({ ...now, fits, ok: fits && (now.inside || now.full) && now.full === (how === 'full screen') && now.max === (how === 'filling it') });
+    }
+    check(`Next monitor, ${how}: goes round all ${screens} and fits each`, new Set(been.map((x) => x.id)).size === screens && been.every((x) => x.ok), JSON.stringify(been));
+    if (how === 'full screen') { await it((w) => w.setFullScreen(false)); await until(() => it((w) => !w.isFullScreen())); }
+  }
+}
 
 // Put somewhere by hand; the main one minimised: it still draws.
 await app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows().find((x) => /second sheet/.test(x.getTitle())); w.unmaximize(); w.setBounds({ x: 120, y: 90, width: 820, height: 610 }); });
@@ -107,6 +147,13 @@ await page.waitForTimeout(600);
 side = await out();
 all = await wins(app);
 check('its monitor was unplugged: it opens where it can be seen', mine().b.x < 20000 && mine().b.y < 20000, JSON.stringify(mine()));
+await side.getByRole('button', { name: 'Close this window' }).click();
+check('its × closes it, and the app stays', await until(async () => (await wins(app)).length === 1 && (await page.locator('.side-dot').count()) === 0));
+// Left on a much bigger monitor than the ones here.
+fs.writeFileSync(path.join(data, 'second-window.json'), JSON.stringify({ x: 0, y: 0, width: 9000, height: 6000, full: false }));
+side = await out();
+all = await wins(app);
+check('left on a huge monitor: no bigger than this one', mine().b.width < 9000 && mine().b.height < 6000 && (await side.evaluate(() => innerWidth < 8000)), JSON.stringify(mine()));
 check('no errors', errors.length === 0, errors.join(' | '));
 await app.close().catch(() => {});
 done();

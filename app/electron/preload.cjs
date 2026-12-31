@@ -11,6 +11,12 @@ ipcRenderer.on('open-pdf-path', (_event, p) => {
   if (pdfCb) pdfCb(p);
   else pendingPdfs.push(p);
 });
+let sideCb = null;
+let lastSideState = null;
+ipcRenderer.on('side-window-state', (_event, state) => {
+  lastSideState = state;
+  if (sideCb) sideCb(state);
+});
 let updateCb = null;
 let lastUpdateState = null;
 ipcRenderer.on('update-state', (_event, state) => {
@@ -44,6 +50,17 @@ contextBridge.exposeInMainWorld('painttakeoff', {
     },
     onMaximizeChange(cb) {
       ipcRenderer.on('window-maximize-change', (_event, maximized) => cb(maximized));
+    },
+  },
+  /** The second sheet's own window: 'minimize', 'full' (screen) or 'next'
+   *  (monitor). */
+  sideWindow: {
+    act(what) {
+      ipcRenderer.send('side-window', what);
+    },
+    onState(cb) {
+      sideCb = cb;
+      if (cb && lastSideState) cb(lastSideState);
     },
   },
   /** Auto-update events (packaged builds only; manual download flow). */

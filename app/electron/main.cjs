@@ -84,7 +84,12 @@ function sidePlace(main) {
     const ok = [p.x, p.y, p.width, p.height].every(Number.isInteger) && p.width >= 480 && p.height >= 360;
     // Only where there's still a monitor: enough of its top edge to drag.
     const seen = areas.some((a) => p.x + p.width - 120 > a.x && p.x + 120 < a.x + a.width && p.y >= a.y - 10 && p.y + 40 < a.y + a.height);
-    if (ok && seen) return { x: p.x, y: p.y, width: p.width, height: p.height, full: !!p.full };
+    if (ok && seen) {
+      // It may be another monitor by now: no bigger than what's there.
+      const a = screen.getDisplayMatching(p).workArea;
+      const [width, height] = [Math.min(p.width, a.width), Math.min(p.height, a.height)];
+      return { x: Math.min(p.x, a.x + a.width - 120), y: Math.max(p.y, a.y), width, height, full: !!p.full };
+    }
   } catch {
     /* the first time */
   }
@@ -95,6 +100,42 @@ function sidePlace(main) {
   return { x: a.x + Math.round((a.width - width) / (other ? 2 : 1)), y: a.y + Math.round((a.height - height) / 2), width, height, full: !!other };
 }
 
+/** To the next monitor, left to right: as big as it was, or filling it. */
+function sideToNextMonitor(side) {
+  const all = screen.getAllDisplays().sort((a, b) => a.bounds.x - b.bounds.x || a.bounds.y - b.bounds.y);
+  if (all.length < 2) return;
+  const here = screen.getDisplayMatching(side.getBounds());
+  const a = all[(all.findIndex((d) => d.id === here.id) + 1) % all.length].workArea;
+  const [wasFull, wasMax] = [side.isFullScreen(), side.isMaximized()];
+  const go = () => {
+    if (side.isDestroyed()) return;
+    if (side.isMaximized()) side.unmaximize();
+    const b = side.getNormalBounds();
+    const [width, height] = [Math.min(b.width, a.width), Math.min(b.height, a.height)];
+    const to = { x: a.x + Math.round((a.width - width) / 2), y: a.y + Math.round((a.height - height) / 2), width, height };
+    // Twice: the first lands it there, the second sizes it for that
+    // monitor's sharpness.
+    side.setBounds(to);
+    side.setBounds(to);
+    if (wasFull) side.setFullScreen(true);
+    else if (wasMax) side.maximize();
+    side.focus();
+  };
+  if (!wasFull) return go();
+  side.once('leave-full-screen', () => setTimeout(go, 50));
+  side.setFullScreen(false);
+}
+
+/** The second window, while there is one. */
+let sideWin = null;
+// Its buttons are drawn, and pressed, by the main window's page.
+ipcMain.on('side-window', (e, act) => {
+  if (!sideWin || sideWin.isDestroyed() || !mainWin || e.sender !== mainWin.webContents) return;
+  if (act === 'minimize') sideWin.minimize();
+  else if (act === 'full') sideWin.setFullScreen(!sideWin.isFullScreen());
+  else if (act === 'next') sideToNextMonitor(sideWin);
+});
+
 function allowSideWindow(win) {
   let full = false;
   win.webContents.setWindowOpenHandler(({ url, frameName }) => {
@@ -103,11 +144,20 @@ function allowSideWindow(win) {
     full = f;
     return {
       action: 'allow',
-      overrideBrowserWindowOptions: { ...place, frame: true, minWidth: 480, minHeight: 360, minimizable: true, maximizable: true, resizable: true, autoHideMenuBar: true, title: 'Second sheet', backgroundColor: '#e8ecf1' },
+      overrideBrowserWindowOptions: { ...place, frame: false, fullscreenable: true, minWidth: 480, minHeight: 360, minimizable: true, maximizable: true, resizable: true, autoHideMenuBar: true, title: 'Second sheet', backgroundColor: '#e8ecf1' },
     };
   });
   win.webContents.on('did-create-window', (side) => {
     side.removeMenu();
+    sideWin = side;
+    let isFull = false; // (these come before isFullScreen() says so)
+    const tell = () => {
+      if (!win.isDestroyed() && !side.isDestroyed()) win.webContents.send('side-window-state', { full: isFull, monitors: screen.getAllDisplays().length });
+    };
+    side.on('enter-full-screen', () => ((isFull = true), tell()));
+    side.on('leave-full-screen', () => ((isFull = false), tell()));
+    for (const e of ['display-added', 'display-removed']) screen.on(e, tell);
+    tell();
     if (full) side.maximize();
     // It shows a sheet and nothing else.
     side.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
@@ -116,12 +166,14 @@ function allowSideWindow(win) {
     win.webContents.setBackgroundThrottling(false);
     side.on('close', () => {
       try {
-        fs.writeFileSync(sidePlaceFile(), JSON.stringify({ ...side.getNormalBounds(), full: side.isMaximized() }));
+        fs.writeFileSync(sidePlaceFile(), JSON.stringify({ ...side.getNormalBounds(), full: side.isMaximized() || side.isFullScreen() }));
       } catch {
         /* it opens in the usual place next time */
       }
     });
     side.on('closed', () => {
+      if (sideWin === side) sideWin = null;
+      for (const e of ['display-added', 'display-removed']) screen.off(e, tell);
       if (!win.isDestroyed()) win.webContents.setBackgroundThrottling(true);
     });
   });

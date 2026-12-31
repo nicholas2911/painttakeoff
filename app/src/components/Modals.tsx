@@ -409,6 +409,7 @@ export function ShortcutsModal(props: { onClose(): void }) {
         ['Click a sheet number on the plan', 'Go to that sheet (in Move Around, where it’s underlined)'],
         ['B', 'Two sheets side by side · again to close it'],
         ['Shift + B', 'The second sheet in its own window, for another monitor · again to put it back'],
+        ['F11', 'In that window: full screen · again, or Esc, to leave it'],
         ['Ctrl + F', 'Find words on every sheet · Enter goes to the next one'],
         ['Ctrl + O', 'Open another project'],
       ],

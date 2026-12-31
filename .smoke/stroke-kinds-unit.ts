@@ -115,6 +115,21 @@ const PPM = 72 / 0.0254 / 48;
   check('and goes on past it into the rest of the room', at({ open }) > 0.95 && at({ open }) < 1.05, at({ open }).toFixed(2));
   const two = { open, marks: [{ x: 150, y: 150 }, { x: 300, y: 150 }], labelled: true };
   check('but not into a place with a label of its own', at(two) < 0.72, at(two).toFixed(2));
+
+  // A sofa across the room, 45 px (0.76 m) short of the wall: as narrow as a door.
+  const sofa = paint([...wall, [225, 102, 226, 343], [260, 102, 261, 343], [225, 102, 261, 103]]);
+  const past = (f: Parameters<typeof prepareRoomFinder>[1]) => {
+    const r = prepareRoomFinder(sofa, f).fillAt(120, 200, 1, 59);
+    return r ? r.area.data.reduce((n, v) => n + v, 0) / (290 * 287) : 0;
+  };
+  const m2 = (290 * 287) / 59 ** 2;
+  check('a fill stops at a sofa', past({}) < 0.7, past({}).toFixed(2));
+  const printed = past({ areas: [{ x: 120, y: 150, m2 }] });
+  check('…and goes on past it when the plan prints a bigger room', printed > 0.85 && printed < 1.05, printed.toFixed(2));
+  const small = past({ areas: [{ x: 120, y: 150, m2: m2 * 0.6 }] });
+  check('…not when the size printed is this side of it', small < 0.7, small.toFixed(2));
+  const other = past({ areas: [{ x: 120, y: 150, m2 }], marks: [{ x: 120, y: 150 }, { x: 305, y: 200 }] });
+  check('…nor into another room’s label', other < 0.7, other.toFixed(2));
 }
 
 console.log(errors.length ? `errors: ${errors.join('; ')}` : 'errors: none');

@@ -1,5 +1,5 @@
 import { Util, type PDFPageProxy } from 'pdfjs-dist';
-import type { PlanFacts } from '../measure/quickArea';
+import type { PixelLine, PlanFacts } from '../measure/quickArea';
 import { areaLabelsFromLines } from './areaLabels';
 import { pageSegments, readDimensions, type Seg } from './dimensionCheck';
 import { watchPaths, type Pt, type Stroke } from './pathWatch';
@@ -327,8 +327,9 @@ function lookup<T>(items: T[], at: (t: T) => [number, number], cell: number) {
 const TAG_WIDER = 5;
 const TAG_TALLER = 5;
 
-/** `segs`: the page's strokes; `off`: the ones to leave out. */
-async function wallPicture(page: PDFPageProxy, scale: number, pointsPerMeter: number, segs: Seg[], off: Set<Seg>): Promise<ImageData> {
+/** `segs`: the page's strokes; `off`: the ones to leave out; `shut` gets the
+ *  lines drawn across the doorways (pixels). */
+async function wallPicture(page: PDFPageProxy, scale: number, pointsPerMeter: number, segs: Seg[], off: Set<Seg>, shut: PixelLine[] = []): Promise<ImageData> {
   const vp = page.getViewport({ scale });
   const canvas = document.createElement('canvas');
   canvas.width = Math.max(1, Math.round(vp.width));
@@ -387,6 +388,7 @@ async function wallPicture(page: PDFPageProxy, scale: number, pointsPerMeter: nu
       for (const e of d.ends) {
         path.raw.moveTo(...d.hinge);
         path.raw.lineTo(...e);
+        shut.push({ x0: d.hinge[0] * scale, y0: d.hinge[1] * scale, x1: e[0] * scale, y1: e[1] * scale });
       }
     path.raw.stroke();
     return ctx.getImageData(0, 0, canvas.width, canvas.height);
@@ -403,13 +405,16 @@ export async function readRoomPlan(page: PDFPageProxy, scale: number, pointsPerM
   const lone = loneLines(pattern.size ? segs.filter((s) => !pattern.has(s)) : segs, pointsPerMeter);
   const text = await readPageLines(page);
   const areas = text ? areaLabelsFromLines(text.lines) : [];
-  const walls = await wallPicture(page, scale, pointsPerMeter, segs, pattern);
+  const doors: PixelLine[] = [];
+  const walls = await wallPicture(page, scale, pointsPerMeter, segs, pattern, doors);
   const open = lone.size ? await wallPicture(page, scale, pointsPerMeter, segs, new Set([...pattern, ...lone])) : undefined;
   return {
     walls,
     open,
+    doors,
     notWalls: notWallLines(segs, pointsPerMeter, 2 / scale, await readDimensions(page)).map((l) => ({ x0: l.x0 * scale, y0: l.y0 * scale, x1: l.x1 * scale, y1: l.y1 * scale })),
     marks: text ? roomMarks(text.lines, areas).map((m) => ({ x: m.x * scale, y: m.y * scale })) : [],
     labelled: areas.length > 3,
+    areas: areas.map((a) => ({ x: a.x * scale, y: a.y * scale, m2: a.m2 })),
   };
 }

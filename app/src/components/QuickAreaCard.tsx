@@ -201,8 +201,11 @@ export default function QuickAreaCard(props: {
                 {' '}({pct(nearestOther.gap)} to the {CONVENTION_LABEL[nearestOther.key]})
               </>
             )}
-            {(gap > 0.6 || gap < -0.4) && (
-              <span className="qa-printed-hint">A gap that big usually means the scale is off.</span>
+            {gap > 0.6 && <span className="qa-printed-hint">A gap that big usually means the scale is off.</span>}
+            {gap < -0.4 && (
+              <span className="qa-printed-hint">
+                Look at the blue area: does it stop at furniture or an open doorway? Then use the plan’s area. If it fills the whole room, the scale is off.
+              </span>
             )}
           </span>
           <button

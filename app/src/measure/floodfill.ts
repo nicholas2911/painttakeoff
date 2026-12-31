@@ -139,13 +139,13 @@ export function barrierMap(img: ImageData, dilationPasses: number): Uint8Array {
 const FLOOR_TONE = 24;
 
 /** The floor's own colour at a click: the commonest one around it. */
-export function floorColour(img: ImageData, x: number, y: number, r = 12): [number, number, number] {
+export function floorColour(img: ImageData, x: number, y: number, r = 12, step = 1): [number, number, number] {
   const { width: w, height: h, data } = img;
   const seen = new Map<number, number>();
   let best = 0;
   let colour: [number, number, number] = [255, 255, 255];
-  for (let j = Math.max(0, Math.floor(y) - r); j <= Math.min(h - 1, Math.floor(y) + r); j++)
-    for (let i = Math.max(0, Math.floor(x) - r); i <= Math.min(w - 1, Math.floor(x) + r); i++) {
+  for (let j = Math.max(0, Math.floor(y) - r); j <= Math.min(h - 1, Math.floor(y) + r); j += step)
+    for (let i = Math.max(0, Math.floor(x) - r); i <= Math.min(w - 1, Math.floor(x) + r); i += step) {
       const o = (j * w + i) * 4;
       // Close shades count together (scans).
       const k = ((data[o] >> 3) << 10) | ((data[o + 1] >> 3) << 5) | (data[o + 2] >> 3);
