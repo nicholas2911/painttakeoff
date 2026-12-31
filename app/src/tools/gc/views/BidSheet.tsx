@@ -1,4 +1,5 @@
 import MorePapers from '../../../components/MorePapers';
+import RoomsToCheck from '../../../components/RoomsToCheck';
 import { usePaper } from '../../../invoice/paper';
 import { Fragment, useState, type ReactNode } from 'react';
 import NumberBox from '../../../components/NumberBox';
@@ -298,6 +299,7 @@ export default function BidSheet(props: {
             )}
           </div>
         )}
+        <RoomsToCheck toolId="gc" />
         {p.noPrice.length > 0 && (
           <p className="we-note we-warn" data-testid="gc-noprice">
             Not in the price yet: <strong>{p.noPrice.join(', ')}</strong>. Add a quote or a budget, or delete the line if the

@@ -493,7 +493,11 @@ export default function MeasurementsPanel(props: PanelProps) {
         </span>
         {m.kind === 'area' && m.check && (
           <span className="mp-check">
-            <span>⚠ The plan says {formatArea(m.check.planM2, units)}. Check the floor and the distance around.</span>
+            <span>
+              {m.check.planM2 !== undefined
+                ? `⚠ The plan says ${formatArea(m.check.planM2, units)}. Check the floor and the distance around.`
+                : '⚠ Not checked: the app found no printed size to compare it with. Check it against the plan.'}
+            </span>
             <button
               className="tool"
               title="You’ve checked this room: take the mark off"

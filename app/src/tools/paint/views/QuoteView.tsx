@@ -1,4 +1,5 @@
 import MorePapers from '../../../components/MorePapers';
+import RoomsToCheck from '../../../components/RoomsToCheck';
 import { usePaper } from '../../../invoice/paper';
 import { showPercent } from '../../../measure/units';
 import { parseNumber } from '../../../components/NumberBox';
@@ -184,6 +185,8 @@ export default function QuoteView(props: {
           ))}
         </div>
         </div>
+
+        <RoomsToCheck toolId="paint" className="quote-warning" />
 
         <div className="quote-options">
           <div className="quote-options-row">

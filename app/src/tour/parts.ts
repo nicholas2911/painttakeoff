@@ -83,7 +83,8 @@ export function tourParts(trade: TradeTool, manyTrades: boolean): TourPart[] {
       points: ['quickarea'],
       faq: [
         ['It filled two rooms at once.', 'There’s probably an open doorway between them. Cancel it and use Measure instead.'],
-        ['Is it exact?', 'It’s a rough size. Check it against the plan before you price it.'],
+        ['Is it exact?', 'It’s a rough size, and it can come out short where furniture or cupboards touch the walls. Check it against the plan before you price it.'],
+        ['What does “to check” mean?', 'The room is more than 5% off the size printed on the plan, or the plan prints no size for it. It stays marked, on your price too, until you press It’s right.'],
       ],
     },
     {

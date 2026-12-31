@@ -40,7 +40,7 @@ console.log('  handler cases:', handled.join(' '));
 const listed = {
   ArrowLeft: /←/, ArrowRight: /→/, PageUp: /Page Up/, PageDown: /Page Down/, Home: /Home/, End: /End/, g: /\bG\b/,
   f: /\bF\b/, F: /Shift \+ F/, w: /\bW\b/, t: /\bT\b/, C: /Shift \+ C/, q: /\bQ\b/, p: /\bP\b/, n: /\bN\b/, h: /\bH\b/,
-  '?': /\?/, '+': /\+/, '=': /=/, '-': /[−-]/, Enter: /Enter/, Delete: /Delete/, Backspace: /Backspace/, v: /\bV\b/,
+  b: /Shift \+ B/, '?': /\?/, '+': /\+/, '=': /=/, '-': /[−-]/, Enter: /Enter/, Delete: /Delete/, Backspace: /Backspace/, v: /\bV\b/,
   c: /\bC\b/, m: /\bM\b/, a: /\bA\b/, k: /\bK\b/, l: /\bL\b/, o: /\bO\b/, Escape: /Esc/,
 };
 for (const k of handled) check(`handled key "${k}" appears in the ? list`, (listed[k] ?? /$^/).test(listKeys));

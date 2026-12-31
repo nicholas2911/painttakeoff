@@ -23,8 +23,9 @@ export interface QaValues {
   wallHeightM: number;
   /** The room area printed on the plan inside this room, if any.
    *  pageConvention: how this sheet's other rooms matched their printed
-   *  areas, when one did. */
-  printed?: { m2: number; text: string; rooms: number; pageConvention?: AreaConvention } | null;
+   *  areas, when one did; pageSure: enough of them did to hold every room
+   *  on the sheet to it. */
+  printed?: { m2: number; text: string; rooms: number; pageConvention?: AreaConvention; pageSure?: boolean } | null;
   /** The plan was read and has no size printed in this room. */
   noSize?: boolean;
   /** Wall area to add to the floor area to reach the wall centres / the
@@ -42,17 +43,20 @@ export function conventionAreas(v: Pick<QaValues, 'floorAreaM2' | 'bandsM2'>): R
 
 /** The convention whose area is within 5% of the printed one: the sheet's
  *  own convention (learned from its other rooms) when it fits, else the
- *  closest. */
+ *  closest. When the sheet's own is sure, only that one counts: a room 10%
+ *  short to the inside faces often fits "to the wall centres" by luck. */
 export function matchConvention(
   areas: Record<AreaConvention, number> | null,
   printedM2: number,
   netM2: number,
   preferred?: AreaConvention,
+  sure = false,
 ): { key: AreaConvention; gap: number } | null {
   const all: Partial<Record<AreaConvention, number>> = areas ?? { net: netM2 };
   if (preferred && all[preferred] !== undefined) {
     const gap = all[preferred]! / printedM2 - 1;
     if (Math.abs(gap) <= MATCH) return { key: preferred, gap };
+    if (sure) return null;
   }
   let best: { key: AreaConvention; gap: number } | null = null;
   for (const [key, m2] of Object.entries(all) as [AreaConvention, number][]) {
@@ -62,26 +66,29 @@ export function matchConvention(
   return best;
 }
 
-/** This far from the printed area (on the nearest of the three ways to
- *  measure) and the blue area isn't this room. */
-const WRONG = 0.1;
-/** …or this far on the way this sheet's other rooms were measured. */
-const WRONG_HERE = 0.2;
+/** How this sheet prints its rooms, from the ones that matched so far (the
+ *  newest last): the most common way, and sure once it's two ahead. */
+export function sheetConvention(matched: readonly AreaConvention[]): { key?: AreaConvention; sure: boolean } {
+  const n = { net: 0, centre: 0, outside: 0 };
+  for (const k of matched) n[k]++;
+  const top = Math.max(n.net, n.centre, n.outside);
+  const key = [...matched].reverse().find((k) => n[k] === top);
+  const next = Math.max(0, ...(Object.keys(n) as AreaConvention[]).filter((k) => k !== key).map((k) => n[k]));
+  return { key, sure: top - next >= 2 };
+}
 
-/** The plan's area for a room whose blue area doesn't fit it, while a number
- *  from that blue area is still in use; null when all is well. The plan
- *  prints no distance around, and the walls are priced from that. */
-export function roomToCheck(v: QaValues): { planM2: number } | null {
+/** A room someone still has to look at, while a number from its blue area is
+ *  in use; null when all is well. planM2: the plan's area, which the blue
+ *  area doesn't fit; without it, the plan had no size to compare with. The
+ *  plan prints no distance around, and the walls are priced from that. */
+export function roomToCheck(v: QaValues): { planM2?: number } | null {
   const { printed, filled } = v;
-  if (!printed || !filled) return null;
-  const fits = (floorAreaM2: number) => {
-    const all: Partial<Record<AreaConvention, number>> = conventionAreas({ floorAreaM2, bandsM2: v.bandsM2 }) ?? { net: floorAreaM2 };
-    const off = (m2: number) => Math.abs(m2 / printed.m2 - 1);
-    const here = printed.pageConvention && all[printed.pageConvention];
-    return Object.values(all).some((m2) => off(m2) <= WRONG) && !(here && off(here) > WRONG_HERE);
-  };
-  if (fits(filled.floorAreaM2)) return null;
+  if (!filled) return null;
   const typedAround = Math.abs(v.perimeterM - filled.perimeterM) > 0.005;
+  if (!printed) return typedAround && Math.abs(v.floorAreaM2 - filled.floorAreaM2) > 0.005 ? null : {};
+  const fits = (floorAreaM2: number) =>
+    !!matchConvention(conventionAreas({ floorAreaM2, bandsM2: v.bandsM2 }), printed.m2, floorAreaM2, printed.pageConvention, printed.pageSure);
+  if (fits(filled.floorAreaM2)) return null;
   return typedAround && fits(v.floorAreaM2) ? null : { planM2: printed.m2 };
 }
 
@@ -120,7 +127,7 @@ export default function QuickAreaCard(props: {
   // Two rooms' labels in one fill that's also too big: a leak, not a room.
   const leaked = !!printed && printed.rooms > 1 && gap > 0.1;
   const areas = conventionAreas(v);
-  const match = printed ? matchConvention(areas, printed.m2, v.floorAreaM2, printed.pageConvention) : null;
+  const match = printed ? matchConvention(areas, printed.m2, v.floorAreaM2, printed.pageConvention, printed.pageSure) : null;
   // No match: how far the nearest wider measurement is from the plan.
   const nearestOther =
     printed && areas && !match
@@ -196,7 +203,7 @@ export default function QuickAreaCard(props: {
       )}
       {!printed && v.noSize && (
         <div className="qa-around" data-testid="qa-nosize">
-          No printed size found for this room, so the app can’t check it. Make sure the blue covers the whole room.
+          No printed size found, so the app can’t check it. Make sure the blue fills the room, and check it against the plan.
         </div>
       )}
       {printed && leaked && (
@@ -234,6 +241,11 @@ export default function QuickAreaCard(props: {
                 {' '}({pct(nearestOther.gap)} to the {CONVENTION_LABEL[nearestOther.key]})
               </>
             )}
+            {printed.pageSure && nearestOther && Math.abs(nearestOther.gap) <= MATCH && (
+              <span className="qa-printed-hint">
+                The other rooms on this sheet are measured to the {CONVENTION_LABEL[planConvention]}, so this one looks {gap < 0 ? 'short' : 'too big'}.
+              </span>
+            )}
             {gap > 0.6 && <span className="qa-printed-hint">A gap that big usually means the scale is off.</span>}
             {gap < -0.4 && (
               <span className="qa-printed-hint">
@@ -258,7 +270,7 @@ export default function QuickAreaCard(props: {
         <span>Perimeter, rough ({units === 'metric' ? 'm' : 'ft'})</span>
         {numInput(lenToUi(v.perimeterM), (x) => props.onChange({ ...v, perimeterM: lenFromUi(x) }))}
       </label>
-      {toCheck && v.perimeterM === v.filled?.perimeterM && (
+      {toCheck?.planM2 !== undefined && v.perimeterM === v.filled?.perimeterM && (
         <div className="qa-around" data-testid="qa-around">
           This is the distance around the blue area, and the walls are priced from it. If the blue area isn’t the whole room, type the real distance.
         </div>

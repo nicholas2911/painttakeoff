@@ -1,4 +1,5 @@
 import AreaPricesOnPaper from '../../../components/AreaPrices';
+import RoomsToCheck from '../../../components/RoomsToCheck';
 import SentButton from '../../../components/SentButton';
 import Letterhead from '../../../components/Letterhead';
 import { fmtMoney } from '../../../money';
@@ -84,6 +85,9 @@ export default function ClientBid(props: {
             </div>
           </div>
 
+          <div className="client-check">
+            <RoomsToCheck toolId="gc" />
+          </div>
           {p.noPrice.length > 0 && (
             <p className="we-note we-warn">
               Not in this price or listed below: {p.noPrice.join(', ')}. Add a quote or budget first, or list it under Not

@@ -142,9 +142,9 @@ export interface AreaMeasurement {
    *  as well: floor and perimeter only. */
   wallsOff?: true;
   cutouts: AreaCutout[];
-  /** Kept although the plan prints another size for it (roomToCheck), until
-   *  the user says it's right. */
-  check?: { planM2: number };
+  /** Nobody has checked it yet (roomToCheck): the plan prints another size
+   *  for it (planM2), or none. Until the user says it's right. */
+  check?: { planM2?: number };
   /** Tinted overlay of the filled region, and its page-space bounds. */
   maskDataUrl?: string;
   maskRect?: { qx: number; qy: number; qw: number; qh: number };

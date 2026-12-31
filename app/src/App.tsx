@@ -102,7 +102,7 @@ import {
   saveThumbs,
   type ProjectMeta,
 } from './pdf/projectStore';
-import QuickAreaCard, { conventionAreas, matchConvention, roomToCheck, type AreaConvention, type QaValues } from './components/QuickAreaCard';
+import QuickAreaCard, { conventionAreas, matchConvention, roomToCheck, sheetConvention, type AreaConvention, type QaValues } from './components/QuickAreaCard';
 import CountCard from './components/CountCard';
 import { COUNT_ALIKE_MAX, COUNT_DEFAULT_STEP, COUNT_STEPS, CountSheet, countSymbol, onOneDrawing, countSymbolOn, type CountExample } from './pdf/countSymbols';
 import { readRoomPlan } from './pdf/wallPicture';
@@ -330,7 +330,7 @@ export default function App() {
   const qaFillSeq = useRef(0);
   /** Per page: how its printed room areas are measured (learned from rooms
    *  that matched). */
-  const planConventionRef = useRef(new Map<string, AreaConvention>());
+  const planConventionRef = useRef(new Map<string, Map<string, AreaConvention>>());
   const [qaValues, setQaValues] = useState<QaValues | null>(null);
   const [qaBusy, setQaBusy] = useState(false);
   const [qaKeepGoing, setQaKeepGoing] = useState<boolean>(() => {
@@ -2273,19 +2273,26 @@ export default function App() {
             }
             // A room that matches its printed area teaches how this sheet
             // measures (inside faces, wall centres or outside of the walls).
+            // This room's own say is left out, so it can't vouch for itself.
+            const taught = planConventionRef.current.get(key) ?? new Map<string, AreaConvention>();
+            planConventionRef.current.set(key, taught);
+            const labelKey = `${hit.label.x},${hit.label.y}`;
+            taught.delete(labelKey);
+            const sheet = sheetConvention([...taught.values()]);
             const match =
               hit.rooms === 1
                 ? matchConvention(
                     conventionAreas({ floorAreaM2: nums.floorAreaM2, bandsM2 }),
                     hit.label.m2,
                     nums.floorAreaM2,
-                    planConventionRef.current.get(key),
+                    sheet.key,
+                    sheet.sure,
                   )
                 : null;
-            if (match) planConventionRef.current.set(key, match.key);
-            const pageConvention = planConventionRef.current.get(key);
+            if (match) taught.set(labelKey, match.key);
+            const pageConvention = sheet.key ?? match?.key;
             setQaValues((v) =>
-              v ? { ...v, printed: { m2: hit.label.m2, text: hit.label.text, rooms: hit.rooms, pageConvention } } : v,
+              v ? { ...v, printed: { m2: hit.label.m2, text: hit.label.text, rooms: hit.rooms, pageConvention, pageSure: sheet.sure } } : v,
             );
           });
         } else if (qa.sub === 'cutout') {
@@ -2428,10 +2435,10 @@ export default function App() {
     };
     persistActive(pageNum, [...activeMeasurements, m]);
     showToast(
-      check
+      check?.planM2 !== undefined
         ? `Saved ${m.label}, but the plan says ${formatArea(check.planM2, units)}. It’s marked to check in your list.`
         : `Saved ${m.label}: ${formatArea(m.floorAreaM2, units)}, walls ≈ ${formatArea(m.wallAreaM2, units)}.${
-            scratchActive ? ' (scratch — not counted)' : ''
+            scratchActive ? ' (scratch — not counted)' : check ? ' Not checked yet: it’s marked in your list.' : ''
           }`,
     );
     if (!scratchActive) maybeShowRenameTip();
@@ -3441,7 +3448,7 @@ export default function App() {
   const onHits = useCallback((hits: Hit[], at: Hit | null) => setFound({ hits, at }), []);
   const finds = useMemo(() => found.hits.filter((h) => h.page === pageNum).map((h) => ({ x: h.x, y: h.y, w: h.w, h: h.h, on: h === found.at || (!!found.at && h.x === found.at.x && h.y === found.at.y && h.from === found.at.from) })), [found, pageNum]);
   const findPages = useMemo(() => selectedPages.map((i) => i + 1), [selectedPages]);
-  /** Rooms kept although the plan prints another size, on any page in the job. */
+  /** Quick Area rooms nobody has checked yet, on any page in the job. */
   const roomsToCheck = findPages.flatMap((page) =>
     (measurements[page] ?? []).flatMap((m) => (m.kind === 'area' && m.check ? [{ page, id: m.id }] : [])),
   );

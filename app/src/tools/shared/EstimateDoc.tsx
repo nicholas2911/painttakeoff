@@ -11,6 +11,7 @@ import ClientCopy from './ClientCopy';
 import CrewSheet from './CrewSheet';
 import { isBrought } from './brought';
 import MorePapers from '../../components/MorePapers';
+import RoomsToCheck from '../../components/RoomsToCheck';
 import { estimateSheets, saveWorkbook } from './excel';
 import { amount, mergeMaterials, type Scope, type Totals, priceEach, qtyText, rateText } from './lines';
 
@@ -95,7 +96,12 @@ export default function EstimateDoc(props: {
         client={props.client}
         lines={scopes}
         price={e.price}
-        warnings={props.warnings}
+        warnings={
+          <>
+            <RoomsToCheck toolId={props.toolId} />
+            {props.warnings}
+          </>
+        }
         notes={props.notes}
         onBack={back}
       />
@@ -126,6 +132,7 @@ export default function EstimateDoc(props: {
             </div>
           </div>
 
+          <RoomsToCheck toolId={props.toolId} />
           {props.warnings}
           {props.notes?.map((n) => (
             <p className="we-note" key={n}>

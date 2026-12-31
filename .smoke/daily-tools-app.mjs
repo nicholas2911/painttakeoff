@@ -74,7 +74,7 @@ console.log('  bar:', barText);
 check('totals bar shows this page', /Page 5:.*walls [\d,]+ sq ft/.test(barText));
 check('totals bar shows the job', /Job:.*walls [\d,]+ sq ft/.test(barText));
 check('totals bar shows a price', /≈ \$[\d,]+/.test(barText));
-await page.locator('.totals-bar .tb-price').click();
+await page.locator('.totals-bar .tb-price').first().click();
 check('the price opens the quote', await page.locator('.quote-modal, .quote-view, .invoice-modal').first().isVisible().catch(() => false));
 await page.getByRole('button', { name: 'Close', exact: true }).click();
 await page.waitForTimeout(300);
@@ -339,7 +339,7 @@ await page.locator('.quote-modal select, .modal select').first().selectOption({ 
 const grade = (await ls(`pt:v1:quoteoverrides:${srcProject.id}`))?.paintGrade;
 
 // ---- sundries, overhead, Good / Better / Best ----
-const priceNow = async () => Number(((await page.locator('.tb-price').textContent().catch(() => '')) ?? '').replace(/[^\d.]/g, ''));
+const priceNow = async () => Number(((await page.locator('.tb-price').first().textContent().catch(() => '')) ?? '').replace(/[^\d.]/g, ''));
 const priceBefore = await priceNow();
 const pctBox = (n) => page.locator('.quote-opt-pct input').nth(n);
 await pctBox(0).fill('10');

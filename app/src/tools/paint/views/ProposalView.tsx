@@ -1,4 +1,5 @@
 import AreaPricesOnPaper from '../../../components/AreaPrices';
+import RoomsToCheck from '../../../components/RoomsToCheck';
 import SentButton from '../../../components/SentButton';
 import Letterhead from '../../../components/Letterhead';
 import { EditableBlock, EditableItems, OptionsList, SignBlock } from '../../../components/proposalParts';
@@ -49,6 +50,10 @@ export default function ProposalView(props: {
               <div className="inv-billto-label">Project</div>
               <div className="inv-billto-name">{props.projectName}</div>
             </div>
+          </div>
+
+          <div className="client-check">
+            <RoomsToCheck toolId="paint" />
           </div>
 
           <EditableBlock className="prop-intro" label="Introduction" value={d.intro} onChange={(v) => set({ intro: v })} />

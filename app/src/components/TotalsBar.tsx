@@ -74,7 +74,7 @@ export default function TotalsBar(props: Props) {
         </button>
       )}
       {props.toCheck > 0 && (
-        <button className="tb-price tb-needs" title="The plan prints another size for these. Click to see them" onClick={props.onShowCheck}>
+        <button className="tb-price tb-needs" title="Nobody has checked these Quick Area rooms yet. Click to see them" onClick={props.onShowCheck}>
           ⚠ {props.toCheck} room{props.toCheck === 1 ? '' : 's'} to check
         </button>
       )}
